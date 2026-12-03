@@ -1,0 +1,51 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test('sentetik projeyi açar, Orbit görünümünü çizer ve V7 dosyasını indirir', async ({ page }) => {
+  const pageErrors: Error[] = [];
+  page.on('pageerror', error => pageErrors.push(error));
+  await page.goto('/');
+  await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
+  await expect(page.getByRole('heading', { name: 'sentetik-plan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mobilyalar 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '2D Plan' })).toHaveAttribute('aria-pressed', 'true');
+  const canvas = page.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const plan = await canvas.screenshot();
+  await page.getByRole('button', { name: '3D Orbit' }).click();
+  const beforeOrbit = await canvas.screenshot();
+  expect(beforeOrbit.equals(plan)).toBe(false);
+  const bounds = (await canvas.boundingBox())!;
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 85, y - 30, { steps: 8 });
+  await page.mouse.up();
+  expect((await canvas.screenshot()).equals(beforeOrbit)).toBe(false);
+  expect(pageErrors).toEqual([]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  const pendingDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pendingDownload;
+  expect(download.suggestedFilename()).toBe('sentetik-plan-v7.json');
+  const contents = await readFile((await download.path())!);
+  expect(JSON.parse(contents.toString())).toMatchObject({
+    version: 7, units: 'm', format: 'daire-project', view: { is2D: false },
+  });
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: download.suggestedFilename(), mimeType: 'application/json', buffer: contents,
+  });
+  await expect(page.getByRole('heading', { name: 'sentetik-plan-v7' })).toBeVisible();
+});
+
+test('bozuk dosya açık sahneyi değiştirmez', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'bozuk.json', mimeType: 'application/json', buffer: Buffer.from('{"version":4}'),
+  });
+  await expect(page.getByRole('alert')).toContainText('Proje açılamadı.');
+  await expect(page.getByRole('heading', { name: 'Yeni proje' })).toBeVisible();
+});
+

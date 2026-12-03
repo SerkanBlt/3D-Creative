@@ -1,0 +1,49 @@
+# 3D Daire Planlayıcı V7.0
+
+React, TypeScript, Vite ve Three.js ile çalışan plan görüntüleyici. Uygulama boş bir sahneyle başlar. JSON aç düğmesiyle kendi proje dosyanızı yükleyebilir, 2D plan ve 3D Orbit arasında geçebilir ve ayrı bir V7 proje dosyası indirebilirsiniz. 3D Orbit'te sol tuşla döndürün, sağ tuşla kaydırın ve tekerlekle yakınlaştırın.
+
+## Kurulum ve komutlar
+
+Node.js 20.19+ veya 22.12+ ve WebGL 2 destekli bir tarayıcı gerekir. Windows PowerShell'de aşağıdaki komutlar `npm.cmd` kullanır.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
+npm.cmd test
+npm.cmd run build
+npm.cmd run preview
+```
+
+Üretim çıktısı `dist/` klasöründedir. Bu klasör bir statik HTTP sunucusundan kökte veya alt dizinde sunulabilir. `preview` yerel derleme kontrolü içindir.
+
+Tarayıcı testi için Playwright Chromium kurabilir veya kurulu Chrome'u seçebilirsiniz.
+
+```powershell
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
+```
+
+```powershell
+$env:PLAYWRIGHT_CHROME = '1'
+npm.cmd run test:e2e
+```
+
+## Proje yapısı
+
+- `src/project/` proje modeli, JSON okuma/yazma ve geçiş kuralları.
+- `src/scene/` geometri, WebGL sahnesi, kameralar, Orbit kontrolleri ve kaynak temizliği.
+- `src/ui/` React arayüzü, proje özeti ve dosya işlemleri.
+- `src/**/*.test.ts` Vitest birim testleri. `tests/` Playwright tarayıcı testleri.
+
+## Kayıt biçimi
+
+V6.8, proje JSON'unda 1–4 arası şema sürümlerini kullanır. V7 bunları metre birimiyle `format: "daire-project"` ve `version: 7` içeren kayıtlara dönüştürür. Eski sürümlerde eksik mimari listeler V6.8 varsayılanlarıyla tamamlanır. V4'te açıkça boş bırakılan listeler korunur. Mobilyanın merkez koordinatı, zemin ve duvarın köşe koordinatı olarak yorumlanır. Eski XY plan düzlemi, Three.js XZ düzlemine eşlenir.
+
+Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JSON'da taşınır. Yüklenen projenin kaynağı değiştirilmeden V7 dosyası indirilir. V6.8'de düzenlemeye devam etmek için orijinal JSON'u kullanın. Uçuş kayıtları ayrı bir kayıt biçimidir.
+
+## Bu aşamanın kapsamı
+
+V7 şu anda JSON içe/dışa aktarma, sahne özeti ve temel 2D/3D görüntüleme sağlar. Mobilyalar blok veya silindir, kapılar ve pencereler sadeleştirilmiş geometriyle gösterilir. Oda etiketleri, ölçüler ve eski 2D kaydırma görünümü ekrana aktarılmayı bekliyor. Nesne seçimi ve düzenleme, ekleme/silme, snap, geri alma/yenileme, kapı/pencere animasyonları, çarpışmalı uçuş, uçuş kaydı ve otomatik yerel kayıt sonraki aşamaya ait.
+
+Otomatik testler tests/fixtures/sentetik-plan.json dosyasını kullanır. Kişisel proje JSON dosyalarınızı yerelde tutun. Eski şemalar için varsayılanlar src/project/legacy-defaults.json dosyasında bulunur.
+

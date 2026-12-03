@@ -1,0 +1,96 @@
+{
+  "version": 4,
+  "units": "m",
+  "floors": [
+    {
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "w": 4,
+      "d": 3,
+      "surface": "wood"
+    }
+  ],
+  "walls": [
+    {
+      "id": -1,
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "d": 0.15
+    },
+    {
+      "id": -2,
+      "x": 0,
+      "y": 0,
+      "w": 0.15,
+      "d": 3
+    }
+  ],
+  "objects": [
+    {
+      "id": 1,
+      "name": "Deneme masası",
+      "x": 2,
+      "y": 1.5,
+      "z": 0,
+      "w": 1,
+      "d": 0.6,
+      "h": 0.75,
+      "a": 30,
+      "color": "#466650"
+    }
+  ],
+  "windows": [
+    {
+      "id": "win-new-test",
+      "name": "Deneme penceresi",
+      "hostId": -1,
+      "offset": 1,
+      "width": 1,
+      "x": 1,
+      "y": 0,
+      "w": 1,
+      "d": 0.15,
+      "sill": 0.8,
+      "height": 1,
+      "type": "casement",
+      "panes": [
+        {
+          "open": false,
+          "enabled": true,
+          "direction": "left"
+        }
+      ]
+    }
+  ],
+  "doors": [
+    {
+      "id": "door-test",
+      "name": "Deneme Kapısı",
+      "x": 3,
+      "y": 2.9,
+      "len": 0.8,
+      "closed": 0,
+      "open": 90,
+      "isOpen": false
+    }
+  ],
+  "labels": [
+    [
+      2,
+      1,
+      "Deneme odası"
+    ]
+  ],
+  "colors": [
+    "#466650"
+  ],
+  "view": {
+    "is2D": true,
+    "wh": 2.6,
+    "zoom": 1,
+    "dims": true,
+    "panX": 9
+  }
+}

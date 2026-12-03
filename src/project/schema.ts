@@ -1,0 +1,75 @@
+export interface Footprint {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+}
+
+export interface Floor extends Footprint {
+  z: number;
+  surface?: string;
+}
+
+export interface Wall extends Footprint {
+  id: number;
+  z: number;
+  h?: number;
+  color?: string;
+}
+
+export interface Furniture extends Footprint {
+  id: number;
+  z: number;
+  h: number;
+  a: number;
+  name: string;
+  color: string;
+  shape?: string;
+}
+
+export interface Aperture {
+  id: string;
+  name: string;
+  hidden?: boolean;
+}
+
+export interface WindowOpening extends Footprint, Aperture {
+  sill: number;
+  height: number;
+  hostId?: number;
+}
+
+export interface Door extends Aperture {
+  x: number;
+  y: number;
+  len: number;
+  closed: number;
+  open: number;
+  isOpen?: boolean;
+  glass?: boolean;
+  finish?: string;
+}
+
+export interface ProjectView {
+  yaw: number;
+  pitch: number;
+  is2D: boolean;
+  wh: number;
+  zoom: number;
+  darkScene: boolean;
+}
+
+export interface Project {
+  format: 'daire-project';
+  version: 7;
+  units: 'm';
+  floors: Floor[];
+  walls: Wall[];
+  objects: Furniture[];
+  windows: WindowOpening[];
+  doors: Door[];
+  labels: [number, number, string][];
+  view: ProjectView;
+  colors: string[];
+}
+

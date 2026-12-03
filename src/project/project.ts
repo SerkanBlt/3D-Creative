@@ -1,0 +1,151 @@
+import defaults from './legacy-defaults.json';
+import type { Project } from './schema';
+
+type RecordValue = Record<string, unknown>;
+const isRecord = (value: unknown): value is RecordValue =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+const safeID = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value);
+const color = (value: unknown): value is string =>
+  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+function record(value: unknown, message: string): RecordValue {
+  if (!isRecord(value)) throw new Error(message);
+  return value;
+}
+
+function number(value: unknown, fallback: number, min = -Infinity, max = Infinity) {
+  return finite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+function required(row: RecordValue, key: string, min = -Infinity, max = Infinity) {
+  const value = row[key];
+  if (!finite(value) || value < min || value > max) throw new Error('Geçersiz ölçü: ' + key);
+  return value;
+}
+
+function name(value: unknown, fallback: string) {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function rows(value: unknown, key: string): unknown[] {
+  if (!Array.isArray(value) || value.length > 500) throw new Error('Geçersiz proje listesi: ' + key);
+  return value;
+}
+
+function unique<T extends { id: string | number }>(list: T[]) {
+  if (new Set(list.map(item => item.id)).size !== list.length) throw new Error('Tekrarlanan nesne kimliği.');
+  return list;
+}
+
+function footprint(row: RecordValue, minimum: number, maximum = Infinity) {
+  return {
+    x: required(row, 'x'), y: required(row, 'y'),
+    w: required(row, 'w', minimum, maximum), d: required(row, 'd', minimum, maximum),
+  };
+}
+
+function openings(data: RecordValue, kind: 'windows' | 'doors', legacy: boolean) {
+  const standard = defaults[kind];
+  if (legacy && data[kind] === undefined) return standard;
+  const list = unique(rows(data[kind], kind).map(value => {
+    const row = record(value, 'Geçersiz açıklık.');
+    if (typeof row.id !== 'string' || !row.id) throw new Error('Geçersiz açıklık kimliği.');
+    return { ...standard.find(item => item.id === row.id), ...row, id: row.id };
+  }));
+  if (legacy && data.version !== 4) return [...list, ...standard.filter(
+    item => !list.some(row => row.id === item.id),
+  )];
+  return list;
+}
+
+export function migrateProject(input: unknown): Project {
+  const data = record(input, 'Geçersiz proje dosyası.');
+  const legacy = data.format === undefined && [1, 2, 3, 4].some(version => version === data.version);
+  if (!legacy && (data.format !== 'daire-project' || data.version !== 7 || data.units !== 'm')) {
+    throw new Error('Desteklenmeyen proje biçimi veya sürümü.');
+  }
+  const list = (key: 'floors' | 'walls' | 'objects' | 'labels') =>
+    rows(legacy && key !== 'objects' ? data[key] ?? defaults[key] : data[key], key);
+
+  const floors = list('floors').map(value => {
+    const row = record(value, 'Geçersiz zemin.');
+    return { ...row, ...footprint(row, .1, 50), z: number(row.z, 0, -10, 10),
+      surface: name(row.surface, 'wood') };
+  });
+  const walls = unique(list('walls').map(value => {
+    const row = record(value, 'Geçersiz duvar.');
+    if (!safeID(row.id) || row.id >= 0) throw new Error('Geçersiz duvar kimliği.');
+    const area = footprint(row, .05);
+    return { ...row, ...area, id: row.id, z: legacy ? 0 : number(row.z, 0),
+      color: legacy ? '#f6f3eb' : color(row.color) ? row.color : '#f6f3eb',
+      h: number(row.h, Math.min(area.w, area.d) < .09 ? .85 : 2.6, .05, 2.6) };
+  }));
+  const objects = unique(list('objects').map(value => {
+    const row = record(value, 'Geçersiz mobilya.');
+    if (!safeID(row.id) || typeof row.name !== 'string' || !color(row.color)) {
+      throw new Error('Geçersiz mobilya kimliği, adı veya rengi.');
+    }
+    return { ...row, ...footprint(row, .05, 10), id: row.id, name: row.name, color: row.color,
+      h: required(row, 'h', .05, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10) };
+  }));
+  const windows = openings(data, 'windows', legacy).map(value => {
+    const row = record(value, 'Geçersiz pencere.');
+    const host = safeID(row.hostId) ? walls.find(wall => wall.id === row.hostId) : undefined;
+    let area: ReturnType<typeof footprint>;
+    if (host) {
+      const vertical = host.d > host.w;
+      const length = vertical ? host.d : host.w;
+      const width = Math.min(length, number(row.width, 1, .1));
+      const offset = number(row.offset, 0, 0, length - width);
+      area = vertical ? { x: host.x, y: host.y + offset, w: host.w, d: width }
+        : { x: host.x + offset, y: host.y, w: width, d: host.d };
+    } else {
+      area = footprint(row, Number.MIN_VALUE);
+    }
+    const sill = number(row.sill, .75, 0, 2.5);
+    return { ...row, ...area, id: value.id, name: name(row.name, 'Pencere'),
+      sill, height: number(row.height, Math.min(1.4, 2.6 - sill), .1, 2.6 - sill) };
+  });
+  const doors = openings(data, 'doors', legacy).map(value => {
+    const row = record(value, 'Geçersiz kapı.');
+    return { ...row, id: value.id, name: name(row.name, 'Kapı'),
+      x: required(row, 'x'), y: required(row, 'y'), len: required(row, 'len', Number.MIN_VALUE),
+      closed: required(row, 'closed'), open: required(row, 'open') };
+  });
+  const labels = list('labels').map((label): [number, number, string] => {
+    if (!Array.isArray(label) || !finite(label[0]) || !finite(label[1]) || typeof label[2] !== 'string') {
+      throw new Error('Geçersiz oda etiketi.');
+    }
+    return [label[0], label[1], label[2]];
+  });
+  const view = isRecord(data.view) ? data.view : {};
+  return {
+    ...data, format: 'daire-project', version: 7, units: 'm', floors, walls, objects, windows, doors,
+    labels, colors: [...new Set([
+      ...(Array.isArray(data.colors) ? data.colors.filter(color) : []),
+      ...objects.map(item => item.color),
+    ].map(item => item.toLowerCase()))],
+    view: {
+      ...view, yaw: number(view.yaw, -.55), pitch: number(view.pitch, .87, .15, Math.PI / 2),
+      is2D: typeof view.is2D === 'boolean' ? view.is2D : Math.abs(number(view.pitch, 0) - Math.PI / 2) < .0001,
+      wh: number(view.wh, 1.2, 0, 2.6), zoom: number(view.zoom, 1, .4, 10),
+      darkScene: view.darkScene === true,
+    },
+  };
+}
+
+export function parseProject(text: string) {
+  return migrateProject(JSON.parse(text.replace(/^\uFEFF/, '')));
+}
+
+export function serializeProject(project: Project) {
+  return JSON.stringify(project, null, 2) + '\n';
+}
+
+export function newProject() {
+  return migrateProject({ version: 4, floors: [], walls: [], objects: [], windows: [], doors: [], labels: [] });
+}
+
