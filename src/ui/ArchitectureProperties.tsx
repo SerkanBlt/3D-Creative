@@ -1,55 +1,56 @@
-import { useState, type FormEvent } from 'react';
 import { architectureFields, architectureTitle, type ArchitectureSelection } from '../project/architecture';
+import { doorMaterials, floorMaterials } from '../project/materials';
 import type { Project } from '../project/schema';
+import { PropertyPanel } from './PropertyPanel';
 
-const labels: Record<string, string> = {
-  x: 'X konumu (m)', y: 'Y konumu (m)', z: 'Z konumu (m)',
-  w: 'Genişlik (m)', d: 'Derinlik (m)', h: 'Yükseklik (m)',
-  len: 'Kapı kanadı (m)', closed: 'Kapalı açı (°)', open: 'Açık açı (°)',
-  width: 'Pencere açıklığı (m)', offset: 'Duvar boyunca mesafe (m)',
-  sill: 'Denizlik yüksekliği (m)', height: 'Pencere yüksekliği (m)',
-};
+export function currentMaterial(project: Project, { kind, index }: ArchitectureSelection) {
+  switch (kind) {
+    case 'floors': return project.floors[index]?.surface ?? 'wood';
+    case 'walls': return project.walls[index]?.color ?? '#f6f3eb';
+    case 'doors': {
+      const door = project.doors[index];
+      return door?.finish ?? (door?.glass ? 'glass' : 'oak');
+    }
+    case 'windows': return undefined;
+  }
+}
 
 interface Props {
   project: Project;
   selection: ArchitectureSelection;
   snap: boolean;
   setSnap: (value: boolean) => void;
-  apply: (fields: Record<string, number>) => void;
+  apply: (fields: Record<string, number>, material?: string) => void;
   remove: () => void;
 }
 
 export function ArchitectureProperties({ project, selection, snap, setSnap, apply, remove }: Props) {
-  const [error, setError] = useState('');
-  const fields = Object.entries(architectureFields(project, selection));
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    try {
-      apply(Object.fromEntries(fields.map(([key]) => [
-        key, key === 'isOpen' ? Number(data.has(key)) : Number(data.get(key)),
-      ])));
-      setError('');
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Öğe güncellenemedi.');
-    }
-  }
+  const { kind } = selection;
+  const selectedMaterial = currentMaterial(project, selection);
+  const choices = kind === 'floors' ? floorMaterials : doorMaterials;
+  const material = kind === 'windows'
+    ? <div className="property-row"><span>Yüzey</span><span>Cam</span></div>
+    : kind === 'walls'
+      ? <label className="property-row"><span>Renk</span>
+        <input type="color" name="material" defaultValue={selectedMaterial} />
+      </label>
+      : <label className="property-row"><span>Yüzey</span>
+        <select name="material" aria-label="Yüzey" defaultValue={selectedMaterial}>
+          {selectedMaterial && !Object.hasOwn(choices, selectedMaterial) && (
+            <option value={selectedMaterial}>{selectedMaterial}</option>
+          )}
+          {Object.entries(choices).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
+        </select>
+      </label>;
 
   return (
-    <form className="properties" onSubmit={submit}>
-      <h3>{architectureTitle(project, selection)}</h3>
-      <div className="fields">
-        {fields.map(([key, value]) => key === 'isOpen'
-          ? <label className="snap" key={key}><input type="checkbox" name={key} defaultChecked={value === 1} /> Kapı açık</label>
-          : <label key={key}>{labels[key]}<input type="number" name={key} step="any" required defaultValue={value} /></label>)}
-      </div>
-      <label className="snap"><input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)} /> 5 cm konum ızgarası</label>
-      {error && <p className="message" role="alert">{error}</p>}
-      <div className="actions">
-        <button type="submit" className="primary">Uygula</button>
-        <button type="button" onClick={remove}>Öğeyi sil</button>
-      </div>
-    </form>
+    <PropertyPanel title={architectureTitle(project, selection)} icon={kind}
+      values={architectureFields(project, selection)} material={material}
+      snap={snap} setSnap={setSnap} remove={remove} removeLabel="Öğeyi sil"
+      apply={(fields, data) => {
+        const value = data.get('material');
+        apply(fields, typeof value === 'string' ? value : undefined);
+      }}
+    />
   );
 }

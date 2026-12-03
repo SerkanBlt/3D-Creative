@@ -1,10 +1,12 @@
 import type { Furniture, Project } from './schema';
+import { isMaterialColor } from './materials';
+import { moveSelection, type PlanDelta } from './movement';
 import { addArchitecture, removeArchitecture, type ArchitectureKind, type Selection } from './architecture';
 
 export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
 export const furnitureFields = ['x', 'y', 'z', 'w', 'd', 'h', 'a'] as const;
 
-export function editFurniture(project: Project, id: number, fields: FurnitureFields, snap: boolean) {
+export function editFurniture(project: Project, id: number, fields: FurnitureFields, snap: boolean, color?: string) {
   if (!furnitureFields.every(key => Number.isFinite(fields[key]))) {
     throw new Error('Bütün ölçü ve konum alanlarına bir sayı girin.');
   }
@@ -13,9 +15,12 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
     throw new Error('Boyutlar 0,05–10 m, yükseklik konumu −10–10 m arasında olmalı.');
   }
   const position = (value: number) => snap ? Math.round(value * 20) / 20 : value;
-  const next = { ...fields, x: position(fields.x), y: position(fields.y), z: position(fields.z) };
   const object = project.objects.find(item => item.id === id);
-  if (!object || furnitureFields.every(key => object[key] === next[key])) return project;
+  if (!object) return project;
+  if (color !== undefined && !isMaterialColor(color)) throw new Error('Geçerli bir renk seçin.');
+  const next = { ...fields, x: position(fields.x), y: position(fields.y), z: position(fields.z),
+    color: color ?? object.color };
+  if (object.color === next.color && furnitureFields.every(key => object[key] === next[key])) return project;
   return { ...project, objects: project.objects.map(item => item.id === id ? { ...item, ...next } : item) };
 }
 
@@ -34,6 +39,7 @@ type Action =
   | { type: 'open'; project: Project }
   | { type: 'select'; id: Selection }
   | { type: 'edit'; project: Project }
+  | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean }
   | { type: 'add' }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'delete' }
@@ -58,6 +64,8 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       return { ...editor, current: { project, selected: action.id } };
     case 'edit':
       return commit(editor, { project: action.project, selected });
+    case 'move':
+      return commit(editor, { project: moveSelection(project, action.id, action.delta, action.snap), selected: action.id });
     case 'add': {
       if (project.objects.length >= 500) return editor;
       const ids = new Set(project.objects.map(item => item.id));

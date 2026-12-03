@@ -3,7 +3,8 @@ import { newProject, parseProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
 import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
-import { ArchitectureProperties } from './ArchitectureProperties';
+import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
+import { Icon, IconButton } from './IconButton';
 import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection } from '../project/architecture';
 
 export function App() {
@@ -12,6 +13,8 @@ export function App() {
   const furniture = project.objects.find(item => item.id === selected);
   const architecture = typeof selected === 'object' ? selected : null;
   const [snap, setSnap] = useState(true);
+  const [moveTool, setMoveTool] = useState(false);
+  const [shadows, setShadows] = useState(true);
   const [openRevision, setOpenRevision] = useState(0);
   const appliedRevision = useRef(-1);
   const [projectName, setProjectName] = useState('Yeni proje');
@@ -25,7 +28,8 @@ export function App() {
 
   useEffect(() => {
     try {
-      scene.current = new SceneManager(viewport.current!, id => dispatch({ type: 'select', id }));
+      scene.current = new SceneManager(viewport.current!, id => dispatch({ type: 'select', id }),
+        (id, delta, snapMove) => dispatch({ type: 'move', id, delta, snap: snapMove }));
     } catch {
       setSceneError('3D görünümü başlatılamadı. Tarayıcıda WebGL 2 desteğini kontrol edin.');
     }
@@ -40,6 +44,8 @@ export function App() {
   }, [project, openRevision]);
   useEffect(() => { scene.current?.setSelection(selected); }, [project, selected]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
+  useEffect(() => { scene.current?.setMoveTool(moveTool, snap); }, [moveTool, snap]);
+  useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
 
   async function openFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -76,24 +82,29 @@ export function App() {
   return (
     <main className="workspace">
       <header>
-        <h1>3D Daire Planlayıcı <small>V7.1</small></h1>
+        <h1>3D Daire Planlayıcı <small>V7.2</small></h1>
         <div className="actions">
           <input ref={input} type="file" accept=".json,application/json" aria-label="Proje dosyası" hidden onChange={openFile} />
-          <button onClick={() => input.current?.click()}>JSON aç</button>
-          <button className="primary" onClick={download}>V7 JSON indir</button>
+          <IconButton icon="folder" label="JSON aç" onClick={() => input.current?.click()} />
+          <IconButton icon="download" label="V7 JSON indir" className="primary" onClick={download} />
         </div>
       </header>
       {error && <p className="message" role="alert">Proje açılamadı. {error}</p>}
       <div className="content">
         <section className="stage" aria-label="Görünüm">
-          <div className="toolbar">
-            <button aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}>2D Plan</button>
-            <button aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')}>3D Orbit</button>
-            <button onClick={() => scene.current?.frame()}>Ortala</button>
-            <button disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })}>Geri al</button>
-            <button disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })}>Yinele</button>
+          <div className="toolbar" role="group" aria-label="Görünüm araçları">
+            <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
+            <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
+            <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
+            <IconButton icon="sun" label="Gölgeler" aria-pressed={shadows && mode === 'orbit'}
+              disabled={mode === 'plan'} onClick={() => setShadows(!shadows)} />
+            <span className="toolbar-divider" aria-hidden="true" />
+            <IconButton icon="move" label="Taşı" aria-pressed={moveTool} onClick={() => setMoveTool(!moveTool)} />
+            <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
+            <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
           </div>
-          <div className="viewport" ref={viewport} />
+          <div className="viewport" data-move-tool={moveTool} ref={viewport} />
+          {moveTool && <p className="move-hint">Öğeyi sürükle · Ctrl ile hizalamayı geçici kapat · Esc ile iptal et</p>}
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
         </section>
         <aside aria-label="Proje özeti">
@@ -106,7 +117,7 @@ export function App() {
           </dl>
           <div className="furniture-list-heading">
             <h3>Mobilyalar <span>{project.objects.length}</span></h3>
-            <button disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })}>Mobilya ekle</button>
+            <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
           </div>
           <ul>{project.objects.map(object => (
             <li key={object.id}>
@@ -116,36 +127,40 @@ export function App() {
             </li>
           ))}</ul>
           <section aria-label="Mimari öğeler">
-            <h3>Mimari öğeler</h3>
-            <div className="actions">
+            <div className="architecture-list-heading">
+              <h3>Mimari öğeler</h3>
+              <div className="actions">
               {architectureKinds.map(kind => (
-                <button key={kind} disabled={project[kind].length >= 500}
-                  onClick={() => dispatch({ type: 'addArchitecture', kind })}>{architectureNames[kind]} ekle</button>
+                <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'}
+                  disabled={project[kind].length >= 500} onClick={() => dispatch({ type: 'addArchitecture', kind })} />
               ))}
+              </div>
             </div>
             <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
               const item = { kind, index };
               return (
                 <li key={kind + ':' + index}>
                   <button aria-pressed={sameSelection(item, selected)}
-                    onClick={() => dispatch({ type: 'select', id: item })}>{architectureTitle(project, item)}</button>
+                    onClick={() => dispatch({ type: 'select', id: item })}>
+                    <Icon name={kind} />{architectureTitle(project, item)}
+                  </button>
                 </li>
               );
             }))}</ul>
           </section>
           {architecture && (
             <ArchitectureProperties
-              key={JSON.stringify([architecture, architectureFields(project, architecture)])}
+              key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture)])}
               project={project} selection={architecture} snap={snap} setSnap={setSnap}
-              apply={fields => dispatch({ type: 'edit', project: editArchitecture(project, architecture, fields, snap) })}
+              apply={(fields, material) => dispatch({ type: 'edit', project: editArchitecture(project, architecture, fields, snap, material) })}
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
           {furniture && (
             <FurnitureProperties
-              key={[furniture.id, ...furnitureFields.map(field => furniture[field])].join('/')}
+              key={[furniture.id, furniture.color, ...furnitureFields.map(field => furniture[field])].join('/')}
               furniture={furniture} snap={snap} setSnap={setSnap}
-              apply={fields => dispatch({ type: 'edit', project: editFurniture(project, furniture.id, fields, snap) })}
+              apply={(fields, color) => dispatch({ type: 'edit', project: editFurniture(project, furniture.id, fields, snap, color) })}
               remove={() => dispatch({ type: 'delete' })}
             />
           )}

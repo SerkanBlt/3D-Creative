@@ -1,4 +1,5 @@
 import type { Footprint, Project, Wall, WindowOpening } from './schema';
+import { doorMaterials, floorMaterials, isMaterialColor } from './materials';
 
 export const architectureKinds = ['walls', 'floors', 'doors', 'windows'] as const;
 export type ArchitectureKind = typeof architectureKinds[number];
@@ -69,7 +70,7 @@ function replace<T>(items: T[], index: number, value: T) {
 }
 
 export function editArchitecture(
-  project: Project, selection: ArchitectureSelection, values: Record<string, number>, snap: boolean,
+  project: Project, selection: ArchitectureSelection, values: Record<string, number>, snap: boolean, material?: string,
 ): Project {
   const { kind, index } = selection;
   if (!project[kind][index]) return project;
@@ -90,18 +91,29 @@ export function editArchitecture(
 
   switch (kind) {
     case 'floors': {
-      const floor = { ...project.floors[index], ...footprint(.1, 50), z: position('z', -10, 10) };
+      const current = project.floors[index];
+      if (material !== undefined && material !== current.surface && !Object.hasOwn(floorMaterials, material)) {
+        throw new Error('Geçerli bir zemin yüzeyi seçin.');
+      }
+      const floor = { ...current, ...footprint(.1, 50), z: position('z', -10, 10),
+        surface: material ?? current.surface };
       return { ...project, floors: replace(project.floors, index, floor) };
     }
     case 'walls': {
-      const wall = { ...project.walls[index], ...footprint(.05, Infinity),
-        z: position('z'), h: measure('h', .05, 2.6) };
+      const current = project.walls[index];
+      if (material !== undefined && !isMaterialColor(material)) throw new Error('Geçerli bir renk seçin.');
+      const wall = { ...current, ...footprint(.05, Infinity),
+        z: position('z'), h: measure('h', .05, 2.6), color: material ?? current.color };
       const windows = project.windows.map(window =>
         window.hostId === wall.id ? attachedWindow(window, wall) : window);
       return { ...project, walls: replace(project.walls, index, wall), windows };
     }
     case 'doors': {
-      const door = { ...project.doors[index], x: position('x'), y: position('y'),
+      const current = project.doors[index];
+      if (material !== undefined && material !== current.finish && !Object.hasOwn(doorMaterials, material)) {
+        throw new Error('Geçerli bir kapı yüzeyi seçin.');
+      }
+      const door = { ...current, x: position('x'), y: position('y'), finish: material ?? current.finish,
         len: measure('len', Number.MIN_VALUE), closed: measure('closed'), open: measure('open'),
         isOpen: measure('isOpen', 0, 1) === 1 };
       return { ...project, doors: replace(project.doors, index, door) };

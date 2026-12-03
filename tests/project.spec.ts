@@ -96,3 +96,92 @@ test('duvara pencere ekler, duvarı taşır ve işlemi geri alır', async ({ pag
   await page.getByRole('button', { name: 'Uygula' }).click();
   await expect(page.getByLabel('Kapı açık')).toBeChecked();
 });
+
+test('ikonlu araçlar erişilebilir kalır ve malzeme değişikliği geri alınabilir', async ({ page }) => {
+  await page.goto('/');
+  const add = page.getByRole('button', { name: 'Mobilya ekle' });
+  await expect(add.locator('svg')).toHaveCount(1);
+  await expect(add).toHaveAttribute('title', 'Mobilya ekle');
+  await add.click();
+  await expect(page.locator('summary').filter({ hasText: 'Malzeme' })).toBeVisible();
+  await page.getByLabel('Renk', { exact: true }).fill('#b62f45');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  const changed = page.getByRole('button', { name: 'Mobilya 1', exact: true }).locator('i');
+  await expect(changed).toHaveCSS('background-color', 'rgb(182, 47, 69)');
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(page.getByLabel('Renk', { exact: true })).toHaveValue('#668975');
+  await page.getByRole('button', { name: 'Zemin ekle' }).click();
+  await page.getByLabel('Yüzey', { exact: true }).selectOption('tile');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  const pendingDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pendingDownload;
+  const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(project.floors[0]).toMatchObject({ surface: 'tile' });
+});
+
+test('2D ve Orbit sahnelerinde sürükleme tek adımda geri alınır ve Esc ile iptal edilir', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  const move = page.getByRole('button', { name: 'Taşı', exact: true });
+  await move.click();
+  await expect(move).toHaveAttribute('aria-pressed', 'true');
+
+  async function dragFromCenter(dx: number, dy: number, cancel = false) {
+    const bounds = (await page.locator('canvas').boundingBox())!;
+    const x = bounds.x + bounds.width / 2;
+    const y = bounds.y + bounds.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    if (cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+  }
+
+  const x = page.getByLabel('X konumu (m)');
+  const y = page.getByLabel('Y konumu (m)');
+  const undo = page.getByRole('button', { name: 'Geri al' });
+  await dragFromCenter(84, 22);
+  await expect(x).not.toHaveValue('0');
+  const coordinate = Number(await x.inputValue());
+  expect(coordinate * 20).toBeCloseTo(Math.round(coordinate * 20));
+  await undo.click();
+  await expect(x).toHaveValue('0');
+  await expect(y).toHaveValue('0');
+
+  await page.keyboard.down('Control');
+  await dragFromCenter(26, 0);
+  await page.keyboard.up('Control');
+  const unaligned = Number(await x.inputValue());
+  expect(unaligned).toBeGreaterThan(0);
+  expect(Math.abs(unaligned * 20 - Math.round(unaligned * 20))).toBeGreaterThan(.01);
+  await undo.click();
+  await expect(x).toHaveValue('0');
+
+  await page.getByRole('button', { name: '3D Orbit' }).click();
+  await dragFromCenter(75, 15, true);
+  await expect(x).toHaveValue('0');
+  await expect(y).toHaveValue('0');
+  await dragFromCenter(75, 15);
+  await expect(x).not.toHaveValue('0');
+  await undo.click();
+  await expect(x).toHaveValue('0');
+});
+
+test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Zemin ekle' }).click();
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await page.getByRole('button', { name: 'Ortala' }).click();
+  const shadows = page.getByRole('button', { name: 'Gölgeler' });
+  await expect(shadows).toHaveAttribute('aria-pressed', 'true');
+  const canvas = page.locator('canvas');
+  const imageOptions = { style: '.toolbar { visibility: hidden; }' };
+  const withShadows = await canvas.screenshot(imageOptions);
+  await shadows.click();
+  await expect(shadows).toHaveAttribute('aria-pressed', 'false');
+  expect((await canvas.screenshot(imageOptions)).equals(withShadows)).toBe(false);
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await expect(shadows).toBeDisabled();
+});

@@ -1,4 +1,4 @@
-# 3D Daire Planlayıcı V7.1
+# 3D Daire Planlayıcı V7.2
 
 React, TypeScript, Vite ve Three.js ile çalışan plan görüntüleyici. Uygulama boş bir sahneyle başlar. JSON aç düğmesiyle kendi proje dosyanızı yükleyebilir, 2D plan ve 3D Orbit arasında geçebilir ve ayrı bir V7 proje dosyası indirebilirsiniz. 3D Orbit'te sol tuşla döndürün, sağ tuşla kaydırın ve tekerlekle yakınlaştırın.
 
@@ -41,9 +41,13 @@ V6.8, proje JSON'unda 1–4 arası şema sürümlerini kullanır. V7 bunları me
 
 Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JSON'da taşınır. Yüklenen projenin kaynağı değiştirilmeden V7 dosyası indirilir. V6.8'de düzenlemeye devam etmek için orijinal JSON'u kullanın. Uçuş kayıtları ayrı bir kayıt biçimidir.
 
+## V7.2 görüntüleme
+
+Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. 3D Orbit görünümünde **Gölgeler** aracı güneş yönündeki gölgeleri açıp kapatır. Pencere ve cam kapılar ışığı geçiren ayrı bir malzeme kullanır. Bu görüntüleme ayarları için proje dosyası değişikliği gerekmez.
+
 ## V7.1 modelleme
 
-V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere ekleme, seçme ve sayısal düzenleme aynı işlem geçmişini kullanır. Duvar seçiliyken eklenen pencere duvara bağlanır ve duvarla birlikte konumlanır. Duvar silindiğinde pencere mevcut konumuyla sahnede kalır. Sahne içinde doğrudan sürükleme sonraki adıma ait.
+V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere ekleme, seçme ve sayısal düzenleme aynı işlem geçmişini kullanır. Duvar seçiliyken eklenen pencere duvara bağlanır ve duvarla birlikte konumlanır. Duvar silindiğinde pencere mevcut konumuyla sahnede kalır. 2D Plan veya 3D Orbit'te **Taşı** aracını açıp öğeyi yatay düzlemde sürükleyin. Ctrl hizalamayı geçici olarak kapatır, Esc sürüklemeyi iptal eder. Bir duvar taşınırsa bağlı pencereleri de taşınır. Bağlı bir pencere kendi duvarı boyunca kayar ve açıklık fare bırakıldığında güncellenir.
 
 ## V7.0 görüntüleme
 
