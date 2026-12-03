@@ -41,6 +41,12 @@ V6.8, proje JSON'unda 1–4 arası şema sürümlerini kullanır. V7 bunları me
 
 Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JSON'da taşınır. Yüklenen projenin kaynağı değiştirilmeden V7 dosyası indirilir. V6.8'de düzenlemeye devam etmek için orijinal JSON'u kullanın. Uçuş kayıtları ayrı bir kayıt biçimidir.
 
+## Düzenleme ve dosya kaydı
+
+Öğeyi seçip **Dönüştür** aracını açın. Kenar tutamaçları karşı kenarı sabit tutar. Renkli tutamaçlarla döndürebilir, öğeyi yükseltebilir veya yüksekliğini değiştirebilirsiniz. Mobilyalar ve kapılar serbestçe döner. Duvar, zemin ve bağımsız pencereler 90° adımlarla döner. Duvara bağlı pencere, duvarla birlikte döner. **Ctrl+Z** geri alır, **Ctrl+Y** veya **Ctrl+Shift+Z** yineleme yapar.
+
+**Kaydet** mevcut dosya bağlantısını kullanır. **Farklı Kaydet** yeni dosya seçmenizi sağlar. Dosya yazma erişimi sunmayan tarayıcılarda kayıt, benzer adla yeni bir JSON indirmesi olarak yapılır. Öğeye özel kaplama seçenekleri özellik panelinin **Malzeme** bölümündedir.
+
 ## V7.3 uçuş ve animasyon
 
 **Uçuş** simgesiyle birinci şahıs kameraya geçin. **W A S D** ile ilerleyin veya yana kayın, **Q / E** ile alçalın ve yükselin, **Shift** ile hızlanın. Bakmak için sahne üzerinde fareyi sürükleyin. Ok tuşlarıyla ileri veya geri gidebilir ve dönebilirsiniz. **Esc** ile Orbit'e dönün. Uçuşta kamera duvar, zemin, kapı, pencere ve mobilya yüzeylerinde durur ve uygun olduğunda yüzey boyunca kayar.

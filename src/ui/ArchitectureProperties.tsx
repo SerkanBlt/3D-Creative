@@ -2,6 +2,7 @@ import { architectureFields, architectureTitle, type ArchitectureSelection } fro
 import { doorMaterials, floorMaterials } from '../project/materials';
 import type { Project } from '../project/schema';
 import { PropertyPanel } from './PropertyPanel';
+import { CoveringPicker } from './CoveringPicker';
 
 export function currentMaterial(project: Project, { kind, index }: ArchitectureSelection) {
   switch (kind) {
@@ -20,7 +21,7 @@ interface Props {
   selection: ArchitectureSelection;
   snap: boolean;
   setSnap: (value: boolean) => void;
-  apply: (fields: Record<string, number>, material?: string) => void;
+  apply: (fields: Record<string, number>, material?: string, covering?: string) => void;
   remove: () => void;
 }
 
@@ -45,11 +46,15 @@ export function ArchitectureProperties({ project, selection, snap, setSnap, appl
 
   return (
     <PropertyPanel title={architectureTitle(project, selection)} icon={kind}
-      values={architectureFields(project, selection)} material={material}
+      values={architectureFields(project, selection)} material={<>
+        {kind !== 'floors' && <CoveringPicker kind={kind} value={project[kind][selection.index]?.covering} />}
+        {material}
+      </>}
       snap={snap} setSnap={setSnap} remove={remove} removeLabel="Öğeyi sil"
       apply={(fields, data) => {
         const value = data.get('material');
-        apply(fields, typeof value === 'string' ? value : undefined);
+        const covering = data.get('covering');
+        apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined);
       }}
     />
   );

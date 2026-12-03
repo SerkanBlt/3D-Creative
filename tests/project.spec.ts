@@ -280,3 +280,91 @@ test('kapı ve pencere açık durumları sahneye ve proje kaydına uygulanır', 
   expect(project.windows[0].isOpen).toBe(true);
   expect(project.doors[0].isOpen).toBe(true);
 });
+
+test('dönüşüm tutamaçları kenarı, açıyı ve kotu düzenler; kısayollar geri alır ve yineler', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await page.getByRole('button', { name: 'Dönüştür', exact: true }).click();
+  const handle = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 52, y, { steps: 6 });
+  await page.mouse.up();
+  const width = page.getByLabel('Genişlik (m)');
+  expect(Number(await width.inputValue())).toBeGreaterThan(1);
+  await page.getByRole('button', { name: 'Döndür', exact: true }).press('ArrowRight');
+  await expect(page.getByLabel('Dönüş (°)')).toHaveValue('15');
+  await page.getByRole('button', { name: 'Yukarı veya aşağı taşı' }).press('ArrowUp');
+  const z = page.getByLabel('Z konumu (m)');
+  await expect(z).toHaveValue('0.05');
+  await page.keyboard.press('Control+z');
+  await expect(z).toHaveValue('0');
+  await page.keyboard.press('Control+y');
+  await expect(z).toHaveValue('0.05');
+  await page.getByRole('button', { name: '3D Orbit' }).click();
+  const lift = (await page.getByRole('button', { name: 'Yukarı veya aşağı taşı' }).boundingBox())!;
+  await page.mouse.move(lift.x + lift.width / 2, lift.y + lift.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(lift.x + lift.width / 2, lift.y + lift.height / 2 - 60, { steps: 5 });
+  await page.mouse.up();
+  expect(Number(await z.inputValue())).toBeGreaterThan(.05);
+});
+
+test('türe göre kaplama seçer ve Farklı Kaydet ile adlandırılmış bir JSON indirir', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  const covering = page.getByLabel('Kaplama', { exact: true });
+  await covering.selectOption('fabric');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Duvar ekle' }).click();
+  await expect(covering.locator('option[value="fabric"]')).toHaveCount(0);
+  await covering.selectOption('brick');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Pencere ekle' }).click();
+  await covering.selectOption('frosted');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Farklı Kaydet' }).click();
+  await page.getByLabel('Dosya adı', { exact: true }).fill('deneme.json');
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'İndir', exact: true }).click();
+  const saved = await pending;
+  expect(saved.suggestedFilename()).toBe('deneme.json');
+  const project = JSON.parse(await readFile((await saved.path())!, 'utf8'));
+  expect(project.objects[0].covering).toBe('fabric');
+  expect(project.walls[0].covering).toBe('brick');
+  expect(project.windows[0].covering).toBe('frosted');
+});
+
+test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({ page }) => {
+  await page.addInitScript(() => {
+    const mock = { pickCount: 0, writes: [] as string[] };
+    Object.defineProperty(window, 'saveTest', { value: mock });
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: async () => {
+      mock.pickCount += 1;
+      return {
+        name: 'plan.json',
+        createWritable: async () => ({
+          write: async (contents: string) => { mock.writes.push(contents); },
+          close: async () => {},
+          abort: async () => {},
+        }),
+      };
+    } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Proje kaydedildi');
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  const read = () => page.evaluate(() => (window as unknown as { saveTest: { pickCount: number; writes: string[] } }).saveTest);
+  await expect.poll(async () => (await read()).writes.length).toBe(2);
+  const result = await read();
+  expect(result.pickCount).toBe(1);
+  expect(JSON.parse(result.writes[0]).objects).toHaveLength(0);
+  expect(JSON.parse(result.writes[1]).objects).toHaveLength(1);
+});

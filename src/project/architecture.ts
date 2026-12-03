@@ -53,8 +53,8 @@ export function architectureFields(project: Project, selection: ArchitectureSele
       return { x, y, z, w, d, h: h ?? (Math.min(w, d) < .09 ? .85 : 2.6) };
     }
     case 'doors': {
-      const { len, closed, open, isOpen } = project.doors[index];
-      return { x, y, len, closed, open, isOpen: isOpen === false ? 0 : 1 };
+      const { len, closed, open, isOpen, z, h } = project.doors[index];
+      return { x, y, z: z ?? 0, h: h ?? 2.15, len, closed, open, isOpen: isOpen === false ? 0 : 1 };
     }
     case 'windows': {
       const { sill, height, w, d, hostId, width, offset, isOpen } = project.windows[index];
@@ -115,6 +115,8 @@ export function editArchitecture(
         throw new Error('Geçerli bir kapı yüzeyi seçin.');
       }
       const door = { ...current, x: position('x'), y: position('y'), finish: material ?? current.finish,
+        z: values.z === undefined ? current.z : position('z', -10, 10),
+        h: values.h === undefined ? current.h : measure('h', .05, 2.6),
         len: measure('len', Number.MIN_VALUE), closed: measure('closed'), open: measure('open'),
         isOpen: measure('isOpen', 0, 1) === 1 };
       return { ...project, doors: replace(project.doors, index, door) };

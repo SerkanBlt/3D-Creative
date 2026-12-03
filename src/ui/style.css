@@ -236,3 +236,37 @@ aside li svg { color: var(--muted); }
 .flight-keys { margin: .1rem 0 0; color: var(--muted); font-size: .72rem; }
 .flight-timeline .recording { background: #50302c; border-color: #92645b; color: #ffd2c6; }
 .flight-timeline .message { margin: .3rem 0 0; }
+
+.transform-handles { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.toolbar { z-index: 3; }
+.transform-handle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-color: #759680;
+  cursor: grab;
+}
+.transform-handle:active { cursor: grabbing; }
+.transform-handle :is(svg) { width: 1.05rem; height: 1.05rem; }
+.transform-handle.rotate { background: #365747; }
+.transform-handle.elevate { background: #365066; border-color: #759bb3; }
+.transform-handle.height { background: #594b36; border-color: #af976f; }
+.file-status { color: var(--muted); font-size: .78rem; margin: .35rem 1rem 0; }
+.save-dialog {
+  position: fixed;
+  inset: 25% auto auto 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  width: min(23rem, calc(100% - 2rem));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  color: inherit;
+  box-shadow: 0 10px 35px #0008;
+}
+.save-dialog input { display: block; width: 100%; margin: .4rem 0 .8rem; padding: .45rem; }
+.save-dialog .actions { justify-content: flex-end; }

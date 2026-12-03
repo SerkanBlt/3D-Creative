@@ -8,6 +8,7 @@ export interface Footprint {
 export interface Floor extends Footprint {
   z: number;
   surface?: string;
+  covering?: string;
 }
 
 export interface Wall extends Footprint {
@@ -15,6 +16,7 @@ export interface Wall extends Footprint {
   z: number;
   h?: number;
   color?: string;
+  covering?: string;
 }
 
 export interface Furniture extends Footprint {
@@ -26,12 +28,14 @@ export interface Furniture extends Footprint {
   color: string;
   shape?: string;
   model?: string;
+  covering?: string;
 }
 
 export interface Aperture {
   id: string;
   name: string;
   hidden?: boolean;
+  covering?: string;
 }
 
 export interface WindowOpening extends Footprint, Aperture {
@@ -47,6 +51,8 @@ export interface Door extends Aperture {
   x: number;
   y: number;
   len: number;
+  z?: number;
+  h?: number;
   closed: number;
   open: number;
   isOpen?: boolean;

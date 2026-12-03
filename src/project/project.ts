@@ -117,6 +117,7 @@ export function migrateProject(input: unknown): Project {
     const row = record(value, 'Geçersiz kapı.');
     return { ...row, id: value.id, name: name(row.name, 'Kapı'),
       x: required(row, 'x'), y: required(row, 'y'), len: required(row, 'len', Number.MIN_VALUE),
+      z: number(row.z, 0, -10, 10), h: number(row.h, 2.15, .05, 2.6),
       closed: required(row, 'closed'), open: required(row, 'open') };
   });
   const labels = list('labels').map((label): [number, number, string] => {

@@ -46,6 +46,7 @@ export class SceneManager {
   private moveTool = false;
   private snap = true;
   private shadows = true;
+  private projectionListener?: () => void;
 
   constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection) => void,
     private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean) => void,
@@ -78,7 +79,7 @@ export class SceneManager {
     this.observer.observe(host);
   }
 
-  setProject(project: Project, resetView: boolean) {
+  setProject(project: Project, resetView: boolean, animate = true) {
     this.clearDrag();
     const next = createPlan(project);
     this.clearOutlines();
@@ -91,7 +92,7 @@ export class SceneManager {
     this.project = project;
     const motions = next.children.flatMap(mesh => mesh.userData.opening ? [mesh.userData.opening as OpeningMotion] : []);
     this.bounds.setFromObject(next);
-    this.openings.apply(motions, !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.openings.apply(motions, animate && !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
     this.scene.background = new Color(project.view.darkScene ? '#202731' : '#deded6');
@@ -358,6 +359,44 @@ export class SceneManager {
     this.renderer.shadowMap.needsUpdate = true;
   }
 
+  watchProjection(listener: () => void) {
+    this.projectionListener = listener;
+    return () => {
+      if (this.projectionListener === listener) this.projectionListener = undefined;
+    };
+  }
+
+  projectPlanPoint(x: number, y: number, elevation: number) {
+    const camera = this.mode === 'plan' ? this.top : this.camera;
+    const point = new Vector3(x, elevation, y).project(camera);
+    if (point.z < -1 || point.z > 1 || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    if (Math.abs(point.x) > 1.1 || Math.abs(point.y) > 1.1) return;
+    return { x: (point.x + 1) * this.host.clientWidth / 2, y: (1 - point.y) * this.host.clientHeight / 2 };
+  }
+
+  planPointAt(clientX: number, clientY: number, elevation: number) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pointer = new Vector2((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2);
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(pointer, this.mode === 'plan' ? this.top : this.camera);
+    if (Math.abs(raycaster.ray.direction.y) < .04) return;
+    const hit = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -elevation), new Vector3());
+    return hit ? { x: hit.x, y: hit.z } : undefined;
+  }
+
+  planMetersPerPixel(x: number, y: number, elevation: number) {
+    const height = Math.max(1, this.host.clientHeight);
+    if (this.mode === 'plan') return (this.top.top - this.top.bottom) / height;
+    const distance = this.camera.position.distanceTo(new Vector3(x, elevation, y));
+    return 2 * Math.tan(this.camera.fov * Math.PI / 360) * Math.max(.1, distance) / height;
+  }
+
+  previewTransform(project: Project, selection: Selection) {
+    this.setProject(project, false, false);
+    this.setSelection(selection);
+  }
+
   private aspect() {
     return Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
   }
@@ -380,6 +419,7 @@ export class SceneManager {
 
   private draw = () => {
     this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
+    this.projectionListener?.();
   };
 
   dispose() {

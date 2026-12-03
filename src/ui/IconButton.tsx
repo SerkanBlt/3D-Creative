@@ -2,6 +2,10 @@ import type { ButtonHTMLAttributes } from 'react';
 
 const paths = {
   folder: 'M3 19V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 19l4-9h14l-4 9H3Z',
+  save: 'M5 3h12l4 4v14H3V3h2Zm2 0v6h9V3M7 21v-7h10v7',
+  saveAs: 'M3 3h13l4 4v5M3 3v18h8m-4-18v6h8V3m1 16h6m-3-3v6',
+  rotate: 'M3 10a9 9 0 1 1 2 8M3 4v6h6',
+  vertical: 'M12 3v18M8 7l4-4 4 4m-8 10 4 4 4-4',
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
   plan: 'M4 4h16v16H4zM4 11h9m0-7v7m2 2v7',
   cube: 'M12 3 3 8v8l9 5 9-5V8l-9-5ZM3 8l9 5 9-5m-9 5v8',

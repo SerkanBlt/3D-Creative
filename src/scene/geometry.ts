@@ -6,7 +6,7 @@ import { isFurnitureModel } from '../project/furnitureCatalog';
 import { addFurnitureModel } from './furnitureModels';
 import type { Selection } from '../project/architecture';
 import { doorMaterials, materialColor } from '../project/materials';
-import { applyFloorUV, createPlanMaterials } from './surfaces';
+import { applySurfaceUV, createPlanMaterials } from './surfaces';
 import type { OpeningMotion } from './openingAnimation';
 
 export function center(area: Footprint) {
@@ -18,7 +18,9 @@ export function createPlan(project: Project) {
   const materials = createPlanMaterials();
   function box(area: Footprint, bottom: number, height: number, material: MeshStandardMaterial, selection: Selection) {
     if (height <= 0) return;
-    const mesh = new Mesh(new BoxGeometry(area.w, height, area.d), material);
+    const geometry = new BoxGeometry(area.w, height, area.d);
+    if (material.map) applySurfaceUV(geometry, area.w, height, area.d);
+    const mesh = new Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = !material.transparent;
     const [x, y] = center(area);
     mesh.position.set(x, bottom + height / 2, y);
@@ -29,10 +31,7 @@ export function createPlan(project: Project) {
 
   for (const [index, floor] of project.floors.entries()) {
     const mesh = box(floor, floor.z - .04, .04, materials.floor(floor.surface), { kind: 'floors', index });
-    if (mesh) {
-      applyFloorUV(mesh.geometry, floor);
-      mesh.castShadow = false;
-    }
+    if (mesh) mesh.castShadow = false;
   }
   for (const [wallIndex, wall] of project.walls.entries()) {
     const selection = { kind: 'walls', index: wallIndex } as const;
@@ -57,10 +56,10 @@ export function createPlan(project: Project) {
         : { ...wall, x: wall.x + start, w: end - start };
       let bottom = 0;
       for (const cut of cuts) {
-        box(area, wall.z + bottom, Math.min(height, cut.lower) - bottom, materials.solid(wall.color ?? '#f6f3eb'), selection);
+        box(area, wall.z + bottom, Math.min(height, cut.lower) - bottom, materials.solid(wall.color ?? '#f6f3eb', wall.covering), selection);
         bottom = Math.max(bottom, cut.upper);
       }
-      box(area, wall.z + bottom, height - bottom, materials.solid(wall.color ?? '#f6f3eb'), selection);
+      box(area, wall.z + bottom, height - bottom, materials.solid(wall.color ?? '#f6f3eb', wall.covering), selection);
     }
   }
   for (const [index, window] of project.windows.entries()) {
@@ -74,7 +73,7 @@ export function createPlan(project: Project) {
     const half = (vertical ? glass.d : glass.w) / 2;
     const bottom = (host?.z ?? 0) + window.sill;
     const selection = { kind: 'windows', index } as const;
-    const material = materials.glass('#b4dbe7');
+    const material = materials.glass('#b4dbe7', window.covering);
     const left = vertical ? { ...glass, x: glass.x - .018, d: half }
       : { ...glass, y: glass.y - .018, w: half };
     const right = vertical ? { ...glass, y: glass.y + half, d: half }
@@ -91,16 +90,18 @@ export function createPlan(project: Project) {
     }
   }
   for (const [index, door] of project.doors.entries()) {
-    const height = Math.min(project.view.wh, 2.15);
+    const height = Math.min(project.view.wh, door.h ?? 2.15);
     if (door.hidden || height <= 0) continue;
     const finish = door.finish ?? (door.glass ? 'glass' : 'oak');
     const color = materialColor(doorMaterials, finish, 'oak');
-    const material = finish === 'glass' ? materials.glass(color) : materials.solid(color);
-    const mesh = new Mesh(new BoxGeometry(door.len, height, .04), material);
+    const material = finish === 'glass' ? materials.glass(color) : materials.solid(color, door.covering);
+    const geometry = new BoxGeometry(door.len, height, .04);
+    if (material.map) applySurfaceUV(geometry, door.len, height, .04);
+    const mesh = new Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = !material.transparent;
     const target = (door.isOpen === false ? door.closed : door.open) * Math.PI / 180;
     const apply = (angle: number) => {
-      mesh.position.set(door.x + door.len / 2 * Math.cos(angle), height / 2,
+      mesh.position.set(door.x + door.len / 2 * Math.cos(angle), (door.z ?? 0) + height / 2,
         door.y + door.len / 2 * Math.sin(angle));
       mesh.rotation.y = -angle;
     };
@@ -111,13 +112,13 @@ export function createPlan(project: Project) {
   }
   for (const object of project.objects) {
     if (isFurnitureModel(object.model)) {
-      addFurnitureModel(plan, object, object.model, materials.solid);
+      addFurnitureModel(plan, object, object.model, color => materials.solid(color, object.covering));
       continue;
     }
     const cylindrical = object.shape === 'cylinder';
     const geometry = cylindrical ? new CylinderGeometry(.5, .5, object.h, 32)
       : new BoxGeometry(object.w, object.h, object.d);
-    const mesh = new Mesh(geometry, materials.solid(object.color));
+    const mesh = new Mesh(geometry, materials.solid(object.color, object.covering));
     mesh.castShadow = mesh.receiveShadow = true;
     if (cylindrical) mesh.scale.set(object.w, 1, object.d);
     mesh.position.set(object.x, object.z + object.h / 2, object.y);
@@ -137,8 +138,7 @@ export function disposePlan(plan: Group) {
       materials.add(object.material);
     }
   });
-  for (const material of materials) {
-    material.map?.dispose();
-    material.dispose();
-  }
+  const textures = new Set([...materials].flatMap(material => material.map ? [material.map] : []));
+  for (const texture of textures) texture.dispose();
+  for (const material of materials) material.dispose();
 }

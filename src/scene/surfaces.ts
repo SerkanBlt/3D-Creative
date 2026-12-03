@@ -3,18 +3,18 @@ import {
   RepeatWrapping, RGBAFormat, SRGBColorSpace, type BoxGeometry,
 } from 'three';
 import { floorMaterials, materialColor } from '../project/materials';
-import type { Floor } from '../project/schema';
 
 type FloorSurface = keyof typeof floorMaterials;
+type Pattern = FloorSurface | 'brick' | 'plaster' | 'leather';
 const resolution = 128;
-const tileBytes = new Map<FloorSurface, Uint8Array>();
+const tileBytes = new Map<Pattern, Uint8Array>();
 
 function noise(x: number, y: number) {
   const sample = Math.imul(x + 1, 374761393) + Math.imul(y + 1, 668265263);
   return ((Math.imul(sample ^ (sample >>> 13), 1274126177) >>> 0) / 4294967295) - .5;
 }
 
-function surfaceTone(kind: FloorSurface, x: number, y: number) {
+function surfaceTone(kind: Pattern, x: number, y: number) {
   const grain = noise(x, y);
   switch (kind) {
     case 'wood': {
@@ -33,6 +33,14 @@ function surfaceTone(kind: FloorSurface, x: number, y: number) {
     }
     case 'carpet':
       return 218 + grain * 38 + ((x + y) % 2) * 10;
+    case 'brick': {
+      const course = Math.floor(y / 16);
+      const joint = (x + (course % 2) * 16) % 32;
+      if (y % 16 < 2 || joint < 2) return 143 + grain * 14;
+      return 215 + noise(Math.floor((x + (course % 2) * 16) / 32), course) * 32 + grain * 18;
+    }
+    case 'plaster': return 242 + grain * 18 + noise(Math.floor(x / 4), Math.floor(y / 4)) * 10;
+    case 'leather': return 228 + grain * 16 + noise(Math.floor(x / 2), Math.floor(y / 2)) * 20;
     case 'stone': {
       const vein = Math.abs(Math.sin((x + y * 2) * Math.PI / 64 + Math.sin(y * Math.PI / 32) * .7));
       return 225 + vein * 17 + grain * 23;
@@ -40,7 +48,7 @@ function surfaceTone(kind: FloorSurface, x: number, y: number) {
   }
 }
 
-function floorTexture(kind: FloorSurface) {
+function surfaceTexture(kind: Pattern) {
   let data = tileBytes.get(kind);
   if (!data) {
     data = new Uint8Array(resolution * resolution * 4);
@@ -64,20 +72,39 @@ function floorTexture(kind: FloorSurface) {
   return texture;
 }
 
-export function applyFloorUV(geometry: BoxGeometry, floor: Floor) {
+export function applySurfaceUV(geometry: BoxGeometry, width: number, height: number, depth: number) {
   const uv = geometry.getAttribute('uv');
-  for (const face of [2, 3]) {
+  const scales = [[depth, height], [depth, height], [width, depth], [width, depth], [width, height], [width, height]];
+  for (const [face, [u, v]] of scales.entries()) {
     const first = face * 4;
-    for (let index = first; index < first + 4; index += 1) {
-      uv.setXY(index, uv.getX(index) * floor.w, uv.getY(index) * floor.d);
-    }
+    for (let index = first; index < first + 4; index += 1) uv.setXY(index, uv.getX(index) * u, uv.getY(index) * v);
   }
 }
+
+const variedSurfaces: Record<string, { pattern?: Pattern; roughness: number; metalness?: number }> = {
+  wood: { pattern: 'wood', roughness: .55 },
+  fabric: { pattern: 'carpet', roughness: .9 },
+  leather: { pattern: 'leather', roughness: .44 },
+  metal: { roughness: .34, metalness: .43 },
+  plaster: { pattern: 'plaster', roughness: .92 },
+  brick: { pattern: 'brick', roughness: .92 },
+  concrete: { pattern: 'stone', roughness: .83 },
+  lacquer: { roughness: .24 },
+};
 
 export function createPlanMaterials() {
   const floors = new Map<FloorSurface, MeshStandardMaterial>();
   const solids = new Map<string, MeshStandardMaterial>();
   const glass = new Map<string, MeshPhysicalMaterial>();
+  const textures = new Map<Pattern, DataTexture>();
+  function texture(pattern: Pattern) {
+    let value = textures.get(pattern);
+    if (!value) {
+      value = surfaceTexture(pattern);
+      textures.set(pattern, value);
+    }
+    return value;
+  }
   return {
     floor(surface = 'wood') {
       const kind = (Object.hasOwn(floorMaterials, surface) ? surface : 'wood') as FloorSurface;
@@ -85,29 +112,35 @@ export function createPlanMaterials() {
       if (!material) {
         material = new MeshStandardMaterial({
           color: materialColor(floorMaterials, surface, 'wood'),
-          map: floorTexture(kind),
+          map: texture(kind),
           roughness: kind === 'tile' ? .4 : kind === 'carpet' ? .98 : .67,
         });
         floors.set(kind, material);
       }
       return material;
     },
-    solid(color: string) {
-      let material = solids.get(color);
+    solid(color: string, covering = 'smooth') {
+      const key = color + ':' + covering;
+      let material = solids.get(key);
       if (!material) {
-        material = new MeshStandardMaterial({ color, roughness: .7 });
-        solids.set(color, material);
+        const style = Object.hasOwn(variedSurfaces, covering) ? variedSurfaces[covering] : undefined;
+        material = new MeshStandardMaterial({ color, roughness: style?.roughness ?? .7,
+          metalness: style?.metalness ?? 0, map: style?.pattern ? texture(style.pattern) : null });
+        solids.set(key, material);
       }
       return material;
     },
-    glass(color: string) {
-      let material = glass.get(color);
+    glass(color: string, covering = 'clear') {
+      const key = color + ':' + covering;
+      let material = glass.get(key);
       if (!material) {
         material = new MeshPhysicalMaterial({
-          color, roughness: .16, transmission: .88, thickness: .035, ior: 1.47,
+          color: covering === 'tinted' ? '#648f9c' : color,
+          roughness: covering === 'frosted' ? .68 : .16,
+          transmission: covering === 'tinted' ? .68 : .88, thickness: .035, ior: 1.47,
           transparent: true, depthWrite: false, attenuationColor: color, attenuationDistance: 1.2,
         });
-        glass.set(color, material);
+        glass.set(key, material);
       }
       return material;
     },
