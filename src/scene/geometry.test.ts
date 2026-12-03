@@ -25,12 +25,14 @@ it('bağlı pencerenin arkasında duvar yüzeyi bırakmaz', () => {
     windows: [{ id: 'win-new-1', hostId: -1, offset: 1, width: 2, sill: .8, height: 1 }],
   });
   const plan = createPlan(project);
-  const probe = new Vector3(2, 1.2, .1);
+  const probe = new Vector3(1.5, 1.2, .1);
   const solidAtProbe = plan.children.filter((mesh) => mesh instanceof Mesh && !mesh.material.transparent)
     .some(mesh => new Box3().setFromObject(mesh).containsPoint(probe));
   expect(solidAtProbe).toBe(false);
-  expect(plan.children).toHaveLength(6);
-  const glass = plan.children.at(-1) as Mesh<BoxGeometry, MeshPhysicalMaterial>;
+  const panes = plan.children.filter(mesh => mesh instanceof Mesh && mesh.material instanceof MeshPhysicalMaterial);
+  expect(panes).toHaveLength(2);
+  expect(plan.children.filter(mesh => mesh.userData.selection?.kind === 'windows')).toHaveLength(10);
+  const glass = panes[0] as Mesh<BoxGeometry, MeshPhysicalMaterial>;
   expect(glass.material).toBeInstanceOf(MeshPhysicalMaterial);
   expect(glass.material.transmission).toBeGreaterThan(0);
   expect(glass.castShadow).toBe(false);
@@ -90,5 +92,19 @@ it('tanınmayan katalog modelini eski silindir geometrisiyle görüntüler', () 
   expect(plan.children).toHaveLength(1);
   expect((plan.children[0] as Mesh).geometry.type).toBe('CylinderGeometry');
   expect(project.objects[0].model).toBe('future-model');
+  disposePlan(plan);
+});
+
+it('dolabın seçilen sayıda kanadı vardır ve kapaklar açılınca öne çıkar', () => {
+  const project = migrateProject({
+    version: 4, floors: [], walls: [], windows: [], doors: [],
+    objects: [{ id: 4, name: 'Dolap', model: 'cabinet', cabinetDoors: 3, cabinetOpen: true, x: 0, y: 0,
+      w: 1.2, d: .54, h: 1.95, a: 0, color: '#9b8266' }],
+  });
+  const plan = createPlan(project);
+  const leaves = plan.children.filter(mesh => mesh.userData.opening);
+  expect(leaves).toHaveLength(3);
+  expect(leaves.every(leaf => Math.abs(leaf.rotation.y) > 1 && leaf.userData.opening.target === 1)).toBe(true);
+  expect(new Box3().setFromObject(plan).max.z).toBeGreaterThan(.27);
   disposePlan(plan);
 });

@@ -2,6 +2,8 @@ import { BoxGeometry, Color, Mesh, type Group, type MeshStandardMaterial } from 
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { FurnitureModel } from '../project/furnitureCatalog';
 import type { Furniture } from '../project/schema';
+import { cabinetDoorCount } from '../project/openingState';
+import type { OpeningMotion } from './openingAnimation';
 
 // Sizes and centers are relative to the piece's overall width, height and depth.
 type Part = [width: number, height: number, depth: number, x: number, y: number, z: number, shade: number, rounded?: boolean];
@@ -42,16 +44,17 @@ const models: Record<FurnitureModel, Part[]> = {
     [.99, .86, .104, 0, .57, -.448, .72, true],
     [.94, .17, .883, 0, .445, .039, 1.16, true],
     [.91, .08, .59, 0, .563, .183, .88, true],
-    [.415, .095, .19, -.224, .573, -.247, 1.28, true],
-    [.415, .095, .19, .224, .573, -.247, 1.28, true],
+
   ],
   cabinet: [
     [.92, .045, .89, 0, .0225, 0, .58],
-    [1, .955, .92, 0, .5225, -.04, .77, true],
-    [.475, .918, .078, -.245, .523, .459, 1.05, true],
-    [.475, .918, .078, .245, .523, .459, 1.05, true],
-    [.032, .096, .027, -.075, .53, .4865, .51, true],
-    [.032, .096, .027, .075, .53, .4865, .51, true],
+    [1, .055, .92, 0, .9725, -.04, .83, true],
+    [1, .04, .92, 0, .065, -.04, .71],
+    [.055, .86, .92, -.4725, .515, -.04, .78],
+    [.055, .86, .92, .4725, .515, -.04, .78],
+    [.89, .86, .045, 0, .515, -.4775, .65],
+    [.89, .035, .86, 0, .49, -.045, .77],
+    [.89, .035, .86, 0, .73, -.045, .77],
   ],
 };
 
@@ -62,7 +65,7 @@ export function addFurnitureModel(
   const cosine = Math.cos(angle);
   const sine = Math.sin(angle);
   const base = new Color(item.color);
-  for (const [w, h, d, x, y, z, shade, rounded] of models[model]) {
+  function build([w, h, d, x, y, z, shade, rounded]: Part) {
     const width = w * item.w;
     const height = h * item.h;
     const depth = d * item.d;
@@ -71,16 +74,44 @@ export function addFurnitureModel(
       : new BoxGeometry(width, height, depth);
     const material = materialFor('#' + base.clone().multiplyScalar(shade).getHexString());
     const mesh = new Mesh(geometry, material);
-    const localX = x * item.w;
-    const localZ = z * item.d;
-    mesh.position.set(
-      item.x + localX * cosine - localZ * sine,
-      item.z + y * item.h,
-      item.y + localX * sine + localZ * cosine,
-    );
-    mesh.rotation.y = -angle;
+    const position = (x: number, z: number, swing = 0) => {
+      mesh.position.set(item.x + x * cosine - z * sine, item.z + y * item.h,
+        item.y + x * sine + z * cosine);
+      mesh.rotation.y = -(angle + swing);
+    };
+    position(x * item.w, z * item.d);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.selection = item.id;
     plan.add(mesh);
+    return { mesh, position };
+  }
+
+  models[model].forEach(build);
+  if (model === 'bed') {
+    if (item.bedSize === 'single') build([.65, .095, .19, 0, .573, -.247, 1.28, true]);
+    else for (const x of [-.224, .224]) build([.415, .095, .19, x, .573, -.247, 1.28, true]);
+  }
+  if (model === 'cabinet') {
+    const count = cabinetDoorCount(item);
+    const span = .98 / count;
+    for (let index = 0; index < count; index += 1) {
+      const side = index % 2 ? -1 : 1;
+      const pivot = (-.49 + span * (index + (side < 0 ? 1 : 0))) * item.w;
+      const front = .42 * item.d;
+      const leaf = build([span - .015, .905, .062, 0, .52, 0, 1.05, true]);
+      const handle = build([.032, .096, .016, 0, .53, 0, .51, true]);
+      const apply = (open: number) => {
+        const swing = side * open * Math.PI * .46;
+        const place = (part: typeof leaf, x: number, z: number) => part.position(
+          pivot + Math.cos(swing) * x - Math.sin(swing) * z,
+          front + Math.sin(swing) * x + Math.cos(swing) * z, swing,
+        );
+        place(leaf, side * span * item.w / 2, .031 * item.d);
+        place(handle, side * (span - .055) * item.w, .072 * item.d);
+      };
+      const target = Number(item.cabinetOpen === true);
+      leaf.mesh.userData.opening = { key: 'cabinet:' + item.id + ':' + index, target, apply } satisfies OpeningMotion;
+      apply(target);
+    }
   }
 }

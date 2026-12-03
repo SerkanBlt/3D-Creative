@@ -8,11 +8,13 @@ export interface OpeningMotion {
 export class OpeningAnimation {
   private values = new Map<string, number>();
   private request = 0;
+  private complete?: () => void;
 
   constructor(private render: () => void) {}
 
   apply(motions: OpeningMotion[], animate: boolean) {
     cancelAnimationFrame(this.request);
+    this.complete = undefined;
     const previous = this.values;
     this.values = new Map();
     const transitions = motions.flatMap(motion => {
@@ -25,8 +27,7 @@ export class OpeningAnimation {
     });
     if (!transitions.length) return;
     const started = performance.now();
-    const draw = (now: number) => {
-      const progress = Math.max(0, Math.min(1, (now - started) / 380));
+    const drawAt = (progress: number) => {
       const eased = progress * progress * (3 - 2 * progress);
       for (const { motion, initial, distance } of transitions) {
         const value = progress === 1 ? motion.target : initial + distance * eased;
@@ -34,13 +35,28 @@ export class OpeningAnimation {
         this.values.set(motion.key, value);
       }
       this.render();
-      if (progress < 1) this.request = requestAnimationFrame(draw);
     };
+    const draw = (now: number) => {
+      const progress = Math.max(0, Math.min(1, (now - started) / 380));
+      drawAt(progress);
+      if (progress < 1) this.request = requestAnimationFrame(draw);
+      else this.complete = undefined;
+    };
+    this.complete = () => drawAt(1);
     this.request = requestAnimationFrame(draw);
+  }
+
+  finish() {
+    if (!this.complete) return;
+    cancelAnimationFrame(this.request);
+    const complete = this.complete;
+    this.complete = undefined;
+    complete();
   }
 
   dispose() {
     cancelAnimationFrame(this.request);
+    this.complete = undefined;
     this.values.clear();
   }
 }

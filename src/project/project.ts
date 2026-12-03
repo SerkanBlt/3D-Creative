@@ -138,6 +138,8 @@ export function migrateProject(input: unknown): Project {
       is2D: typeof view.is2D === 'boolean' ? view.is2D : Math.abs(number(view.pitch, 0) - Math.PI / 2) < .0001,
       wh: number(view.wh, 1.2, 0, 2.6), zoom: number(view.zoom, 1, .4, 10),
       darkScene: view.darkScene === true,
+      ...(finite(view.sunAzimuth) ? { sunAzimuth: number(view.sunAzimuth, -49, -180, 180) } : {}),
+      ...(finite(view.sunElevation) ? { sunElevation: number(view.sunElevation, 54, 10, 85) } : {}),
     },
   };
 }

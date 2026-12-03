@@ -25,6 +25,8 @@ interface Props {
   icon: IconName;
   values: Record<string, number | undefined>;
   material: ReactNode;
+  modelSettings?: ReactNode;
+  opening?: { isOpen: boolean; label: string; toggle: () => void };
   snap: boolean;
   setSnap: (value: boolean) => void;
   apply: (fields: Record<string, number>, data: FormData) => void;
@@ -32,7 +34,7 @@ interface Props {
   removeLabel: string;
 }
 
-export function PropertyPanel({ title, icon, values, material, snap, setSnap, apply, remove, removeLabel }: Props) {
+export function PropertyPanel({ title, icon, values, material, modelSettings, opening, snap, setSnap, apply, remove, removeLabel }: Props) {
   const [error, setError] = useState('');
   const fields = Object.entries(values);
 
@@ -63,6 +65,7 @@ export function PropertyPanel({ title, icon, values, material, snap, setSnap, ap
       <div className="property-heading">
         <Icon name={icon} /><h3>{title}</h3>
         <div className="actions">
+          {opening && <IconButton icon={opening.isOpen ? 'close' : 'play'} label={opening.label} onClick={opening.toggle} />}
           <IconButton icon="apply" label="Uygula" type="submit" className="primary" />
           <IconButton icon="trash" label={removeLabel} className="delete-button" onClick={remove} />
         </div>
@@ -77,6 +80,7 @@ export function PropertyPanel({ title, icon, values, material, snap, setSnap, ap
       <PropertyGroup icon="dimensions" title="Boyutlar">
         {fields.filter(([key]) => !transformFields.has(key)).map(row)}
       </PropertyGroup>
+      {modelSettings && <PropertyGroup icon="cube" title="Model ayarları">{modelSettings}</PropertyGroup>}
       <PropertyGroup icon="material" title="Malzeme">{material}</PropertyGroup>
       {error && <p className="message" role="alert">{error}</p>}
     </form>

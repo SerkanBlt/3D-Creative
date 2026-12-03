@@ -1,5 +1,6 @@
 import { architectureFields, editArchitecture, sameSelection, type Selection } from './architecture';
 import type { Project, Wall } from './schema';
+import { clingPlacement } from './alignment';
 
 export interface PlanDelta { x: number; y: number }
 const zero: PlanDelta = { x: 0, y: 0 };
@@ -42,8 +43,14 @@ export function placementDelta(project: Project, selection: Selection, raw: Plan
   return { x: coordinate(item.x, raw.x) - item.x, y: coordinate(item.y, raw.y) - item.y };
 }
 
-export function moveSelection(project: Project, selection: Selection, raw: PlanDelta, snap: boolean): Project {
+export function alignedPlacement(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling: boolean) {
   const delta = placementDelta(project, selection, raw, snap);
+  return cling && selection !== null && !wallForWindow(project, selection) && (raw.x || raw.y)
+    ? clingPlacement(project, selection, delta) : { delta, guide: undefined };
+}
+
+export function moveSelection(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling = false): Project {
+  const { delta } = alignedPlacement(project, selection, raw, snap, cling);
   if (selection === null || (!delta.x && !delta.y)) return project;
   if (typeof selection === 'number') {
     return { ...project, objects: project.objects.map(object => object.id === selection

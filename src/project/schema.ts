@@ -28,6 +28,9 @@ export interface Furniture extends Footprint {
   color: string;
   shape?: string;
   model?: string;
+  cabinetDoors?: number;
+  cabinetOpen?: boolean;
+  bedSize?: 'single' | 'double';
   covering?: string;
 }
 
@@ -51,6 +54,7 @@ export interface Door extends Aperture {
   x: number;
   y: number;
   len: number;
+  motion?: 'hinged' | 'sliding';
   z?: number;
   h?: number;
   closed: number;
@@ -67,6 +71,8 @@ export interface ProjectView {
   wh: number;
   zoom: number;
   darkScene: boolean;
+  sunAzimuth?: number;
+  sunElevation?: number;
 }
 
 export interface Project {

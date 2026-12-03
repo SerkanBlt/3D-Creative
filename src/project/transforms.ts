@@ -32,9 +32,11 @@ export function transformTarget(project: Project, selection: Selection): Transfo
   if (!item) return;
   if (kind === 'doors') {
     const door = project.doors[index];
-    const a = door.isOpen === false ? door.closed : door.open;
-    return { x: door.x + Math.cos(radians(a)) * door.len / 2,
-      y: door.y + Math.sin(radians(a)) * door.len / 2, z: door.z ?? 0,
+    const sliding = door.motion === 'sliding';
+    const a = sliding || door.isOpen === false ? door.closed : door.open;
+    const distance = door.len * (sliding && door.isOpen !== false ? 1.5 : .5);
+    return { x: door.x + Math.cos(radians(a)) * distance,
+      y: door.y + Math.sin(radians(a)) * distance, z: door.z ?? 0,
       w: door.len, d: .04, h: Math.min(project.view.wh, door.h ?? 2.15), a,
       orthogonal: false, handles: ['right', 'rotate', 'elevate', 'height'] };
   }

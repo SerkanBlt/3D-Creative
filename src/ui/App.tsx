@@ -9,6 +9,8 @@ import { emptyFlight } from '../scene/FlightControls';
 import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
 import { Icon, IconButton } from './IconButton';
 import { TransformHandles } from './TransformHandles';
+import { SunControl } from './SunControl';
+import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { useProjectFiles } from './useProjectFiles';
 import { applyCovering } from '../project/coverings';
 import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection } from '../project/architecture';
@@ -19,6 +21,11 @@ export function App() {
   const furniture = project.objects.find(item => item.id === selected);
   const architecture = typeof selected === 'object' ? selected : null;
   const [snap, setSnap] = useState(true);
+  const [cling, setCling] = useState(false);
+  const [alignment, setAlignment] = useState('');
+  const [panelVisible, setPanelVisible] = useState(true);
+  const [sunAzimuth, setSunAzimuth] = useState(-49);
+  const [sunElevation, setSunElevation] = useState(54);
   const [moveTool, setMoveTool] = useState(false);
   const [transformTool, setTransformTool] = useState(false);
   const [shadows, setShadows] = useState(true);
@@ -33,13 +40,15 @@ export function App() {
     dispatch({ type: 'open', project: next });
     setOpenRevision(revision => revision + 1);
     setMode(next.view.is2D ? 'plan' : 'orbit');
-  }, () => serializeProject({ ...project, view: { ...project.view, is2D: mode === 'plan' } }));
+    setSunAzimuth(next.view.sunAzimuth ?? -49);
+    setSunElevation(next.view.sunElevation ?? 54);
+  }, () => serializeProject({ ...project, view: { ...project.view, is2D: mode === 'plan', sunAzimuth, sunElevation } }));
 
   useEffect(() => {
     try {
       scene.current = new SceneManager(viewport.current!, id => dispatch({ type: 'select', id }),
-        (id, delta, snapMove) => dispatch({ type: 'move', id, delta, snap: snapMove }),
-        setFlightState, () => setMode('orbit'));
+        (id, delta, snapMove, clingMove) => dispatch({ type: 'move', id, delta, snap: snapMove, cling: clingMove }),
+        setFlightState, () => setMode('orbit'), id => dispatch({ type: 'toggleOpening', id }), setAlignment);
     } catch {
       setSceneError('3D görünümü başlatılamadı. Tarayıcıda WebGL 2 desteğini kontrol edin.');
     }
@@ -54,7 +63,8 @@ export function App() {
   }, [project, openRevision]);
   useEffect(() => { scene.current?.setSelection(selected); }, [project, selected]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
-  useEffect(() => { scene.current?.setMoveTool(moveTool && !transformTool, snap); }, [moveTool, transformTool, snap]);
+  useEffect(() => { scene.current?.setMoveTool(moveTool, snap, cling); }, [moveTool, snap, cling]);
+  useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
 
   useEffect(() => {
@@ -92,6 +102,8 @@ export function App() {
           <IconButton icon="save" label="Kaydet" className="primary" onClick={() => void files.save(false)} />
           <IconButton icon="saveAs" label="Farklı Kaydet" onClick={() => void files.save(true)} />
           <IconButton icon="download" label="V7 JSON indir" onClick={files.exportJSON} />
+          <IconButton icon="panel" label={panelVisible ? 'Sağ paneli gizle' : 'Sağ paneli göster'}
+            aria-pressed={panelVisible} aria-controls="project-panel" onClick={() => setPanelVisible(!panelVisible)} />
         </div>
       </header>
       {files.error && <p className="message" role="alert">{files.error}</p>}
@@ -110,7 +122,7 @@ export function App() {
           </form>
         </dialog>
       )}
-      <div className="content">
+      <div className="content" data-panel-visible={panelVisible}>
         <section className="stage" aria-label="Görünüm">
           <div className="toolbar" role="group" aria-label="Görünüm araçları">
             <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
@@ -118,29 +130,37 @@ export function App() {
             <IconButton icon="flight" label="Uçuş" aria-pressed={mode === 'flight'} disabled={!!sceneError}
               onClick={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} />
             <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
-            <IconButton icon="sun" label="Gölgeler" aria-pressed={shadows && mode !== 'plan'}
-              disabled={mode === 'plan'} onClick={() => setShadows(!shadows)} />
+            <SunControl enabled={shadows} disabled={mode === 'plan'} azimuth={sunAzimuth} elevation={sunElevation}
+              toggle={() => setShadows(!shadows)} setAngles={(azimuth, elevation) => {
+                setSunAzimuth(azimuth); setSunElevation(elevation);
+              }} />
             <span className="toolbar-divider" aria-hidden="true" />
-            <IconButton icon="move" label="Taşı" aria-pressed={moveTool && !transformTool && mode !== 'flight'} disabled={mode === 'flight'}
-              onClick={() => { setMoveTool(transformTool || !moveTool); setTransformTool(false); }} />
+            <IconButton icon="move" label="Taşı" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
+              onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
             <IconButton icon="transform" label="Dönüştür" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
-              onClick={() => { setTransformTool(!transformTool); setMoveTool(false); }} />
+              onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
             <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
             <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
           </div>
           <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport} />
-          {transformTool && mode !== 'flight' && scene.current && selected !== null && (
-            <TransformHandles scene={scene.current} project={project} selection={selected} snap={snap}
+          {moveTool && mode !== 'flight' && scene.current && selected !== null && (
+            <TransformHandles scene={scene.current} project={project} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
-          {transformTool && mode !== 'flight' && <p className="move-hint">
-            {selected === null ? 'Dönüştürmek için bir öğe seçin.' : 'Tutamacı sürükle veya ok tuşlarını kullan · Esc iptal et'}
-          </p>}
           {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
-          {moveTool && mode !== 'flight' && <p className="move-hint">Öğeyi sürükle · Ctrl ile hizalamayı geçici kapat · Esc ile iptal et</p>}
+          {mode !== 'flight' && <div className="alignment-controls" role="group" aria-label="Hizalama">
+            <button type="button" aria-pressed={snap} onClick={() => setSnap(!snap)}>Snap <small>5 cm</small></button>
+            <button type="button" aria-pressed={cling} onClick={() => setCling(!cling)}>Cling</button>
+            {alignment && <span className="alignment-guide">Cling · {alignment}</span>}
+          </div>}
+          {moveTool && mode !== 'flight' && <p className="move-hint">
+            {selected === null ? 'Taşımak veya döndürmek için bir öğe seçin.' :
+              transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Esc iptal et' :
+                'Sürükle veya döndür · Ctrl hizalamayı kapatır · Esc iptal eder'}
+          </p>}
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
         </section>
-        <aside aria-label="Proje özeti">
+        {panelVisible && <aside id="project-panel" aria-label="Proje özeti">
           <h2>{files.name}</h2>
           <dl>
             <div><dt>Zemin</dt><dd>{project.floors.length}</dd></div>
@@ -184,23 +204,30 @@ export function App() {
           </section>
           {architecture && (
             <ArchitectureProperties
-              key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering])}
+              key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,
+                architecture.kind === 'doors' ? project.doors[architecture.index]?.motion : undefined])}
               project={project} selection={architecture} snap={snap} setSnap={setSnap}
-              apply={(fields, material, covering) => dispatch({ type: 'edit',
-                project: applyCovering(editArchitecture(project, architecture, fields, snap, material), architecture, covering) })}
+              apply={(fields, material, covering, motion) => {
+                const edited = editArchitecture(project, architecture, fields, snap, material);
+                dispatch({ type: 'edit', project: applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion) });
+              }}
+              toggleOpening={() => dispatch({ type: 'toggleOpening', id: architecture })}
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
           {furniture && (
             <FurnitureProperties
-              key={[furniture.id, furniture.color, furniture.covering, ...furnitureFields.map(field => furniture[field])].join('/')}
+              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.cabinetDoors, ...furnitureFields.map(field => furniture[field])].join('/')}
               furniture={furniture} snap={snap} setSnap={setSnap}
-              apply={(fields, color, covering) => dispatch({ type: 'edit',
-                project: applyCovering(editFurniture(project, furniture.id, fields, snap, color), furniture.id, covering) })}
+              apply={(fields, color, covering, options) => {
+                const edited = editFurniture(project, furniture.id, fields, snap, color);
+                dispatch({ type: 'edit', project: applyFurnitureOptions(applyCovering(edited, furniture.id, covering), furniture.id, options) });
+              }}
+              toggleOpening={() => dispatch({ type: 'toggleOpening', id: furniture.id })}
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
-        </aside>
+        </aside>}
       </div>
     </main>
   );

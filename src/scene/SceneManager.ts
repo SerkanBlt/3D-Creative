@@ -1,13 +1,14 @@
 import {
-  Box3, BoxGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
+  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
   EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
-import { isMovedTogether, placementDelta, type PlanDelta } from '../project/movement';
+import { alignedPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
 import { createPlan, disposePlan } from './geometry';
+import type { AlignmentGuide } from '../project/alignment';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
@@ -45,12 +46,18 @@ export class SceneManager {
   private drag?: Drag;
   private moveTool = false;
   private snap = true;
+  private cling = false;
+  private sunAzimuth = -49;
+  private sunElevation = 54;
+  private alignmentLines?: LineSegments<BufferGeometry, LineBasicMaterial>;
+  private readonly alignmentMaterial = new LineBasicMaterial({ color: '#ffbe65', depthTest: false, toneMapped: false });
   private shadows = true;
   private projectionListener?: () => void;
 
   constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection) => void,
-    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean) => void,
-    onFlightState: (state: FlightState) => void, onFlightExit: () => void) {
+    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean, cling: boolean) => void,
+    onFlightState: (state: FlightState) => void, onFlightExit: () => void,
+    private readonly onToggleOpening: (id: Selection) => void, private readonly onAlignment: (axes: string) => void) {
     this.flight = new FlightControls(this.camera, this.renderer.domElement, this.draw, onFlightState, onFlightExit);
     this.openings = new OpeningAnimation(() => {
       if (this.mode === 'flight') this.updateColliders();
@@ -66,6 +73,7 @@ export class SceneManager {
     this.renderer.domElement.setAttribute('aria-label', '3D sahne');
     this.renderer.domElement.addEventListener('webglcontextrestored', this.draw);
     this.host.append(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('dblclick', this.toggleAtPointer);
     this.renderer.domElement.addEventListener('pointerdown', this.beginPick, true);
     this.renderer.domElement.addEventListener('pointerup', this.endPick);
     this.renderer.domElement.addEventListener('pointermove', this.previewMove);
@@ -141,13 +149,21 @@ export class SceneManager {
     this.draw();
   }
 
-  setMoveTool(enabled: boolean, snap: boolean) {
+  setSunAngles(azimuth: number, elevation: number) {
+    this.sunAzimuth = azimuth;
+    this.sunElevation = elevation;
+    this.fitLight(this.bounds);
+    this.draw();
+  }
+
+  setMoveTool(enabled: boolean, snap: boolean, cling: boolean) {
     if (!enabled) this.clearDrag();
     this.moveTool = enabled;
     this.snap = snap;
+    this.cling = cling;
   }
 
-  private setPointerRay(event: PointerEvent) {
+  private setPointerRay(event: MouseEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
     const pointer = new Vector2(
@@ -158,16 +174,22 @@ export class SceneManager {
     return true;
   }
 
-  private hitAt(event: PointerEvent) {
+  private hitAt(event: MouseEvent) {
     if (!this.plan || !this.setPointerRay(event)) return undefined;
     return this.raycaster.intersectObjects(this.plan.children, false)[0];
   }
+
+  private toggleAtPointer = (event: MouseEvent) => {
+    if (this.mode === 'flight' || event.button !== 0) return;
+    this.onToggleOpening(this.hitAt(event)?.object.userData.selection ?? null);
+  };
 
   private beginPick = (event: PointerEvent) => {
     if (this.mode === 'flight' || !event.isPrimary || this.drag) return;
     this.pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : undefined;
     const project = this.project;
     if (!this.pointerStart || !this.moveTool || !project || !this.plan) return;
+    this.openings.finish();
     const hit = this.hitAt(event);
     const selected: Selection = hit?.object.userData.selection ?? null;
     if (!hit || selected === null || Math.abs(this.raycaster.ray.direction.y) < .04) return;
@@ -192,6 +214,7 @@ export class SceneManager {
     if (drag.start.distanceTo(new Vector2(event.clientX, event.clientY)) <= 4) {
       if (drag.raw) {
         drag.raw = undefined;
+        this.drawAlignment();
         for (const { mesh, origin } of drag.meshes) mesh.position.copy(origin);
         this.refreshShadows();
         this.draw();
@@ -202,7 +225,9 @@ export class SceneManager {
     const point = this.raycaster.ray.intersectPlane(drag.plane, new Vector3());
     if (!point) return;
     drag.raw = { x: point.x - drag.point.x, y: point.z - drag.point.z };
-    const delta = placementDelta(project, drag.selected, drag.raw, this.snap && !event.ctrlKey);
+    const { delta, guide } = alignedPlacement(project, drag.selected, drag.raw,
+      this.snap && !event.ctrlKey, this.cling && !event.ctrlKey);
+    this.drawAlignment(guide);
     for (const { mesh, origin } of drag.meshes) {
       mesh.position.set(origin.x + delta.x, origin.y, origin.z + delta.y);
     }
@@ -217,7 +242,7 @@ export class SceneManager {
       this.previewMove(event);
       const { selected, raw } = this.drag;
       this.clearDrag();
-      if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey);
+      if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey);
       return;
     }
     const start = this.pointerStart;
@@ -227,10 +252,28 @@ export class SceneManager {
     this.onSelect(this.hitAt(event)?.object.userData.selection ?? null);
   };
 
+  private drawAlignment(guide?: AlignmentGuide) {
+    if (this.alignmentLines) {
+      this.alignmentLines.removeFromParent();
+      this.alignmentLines.geometry.dispose();
+      this.alignmentLines = undefined;
+    }
+    this.onAlignment(guide ? [guide.x !== undefined ? 'X' : '', guide.y !== undefined ? 'Y' : ''].filter(Boolean).join(' / ') : '');
+    if (!guide) return;
+    const { x, y, z } = guide;
+    const points: Vector3[] = [];
+    if (x !== undefined) points.push(new Vector3(x, z, this.bounds.min.z - .5), new Vector3(x, z, this.bounds.max.z + .5));
+    if (y !== undefined) points.push(new Vector3(this.bounds.min.x - .5, z, y), new Vector3(this.bounds.max.x + .5, z, y));
+    this.alignmentLines = new LineSegments(new BufferGeometry().setFromPoints(points), this.alignmentMaterial);
+    this.alignmentLines.renderOrder = 8;
+    this.scene.add(this.alignmentLines);
+  }
+
   private clearDrag() {
     const drag = this.drag;
     if (!drag) return;
     this.drag = undefined;
+    this.drawAlignment();
     for (const { mesh, origin } of drag.meshes) mesh.position.copy(origin);
     const canvas = this.renderer.domElement;
     delete canvas.dataset.dragging;
@@ -341,7 +384,11 @@ export class SceneManager {
     const shadowCamera = this.sunlight.shadow.camera;
     const extent = radius * 1.12;
     this.sunlight.target.position.copy(center);
-    this.sunlight.position.copy(center).add(new Vector3(-.55, 1, .48).normalize().multiplyScalar(radius * 2.5));
+    const azimuth = this.sunAzimuth * Math.PI / 180;
+    const elevation = this.sunElevation * Math.PI / 180;
+    const horizontal = Math.cos(elevation);
+    this.sunlight.position.copy(center).add(new Vector3(Math.sin(azimuth) * horizontal,
+      Math.sin(elevation), Math.cos(azimuth) * horizontal).multiplyScalar(radius * 2.5));
     shadowCamera.left = shadowCamera.bottom = -extent;
     shadowCamera.right = shadowCamera.top = extent;
     shadowCamera.near = radius * .1;
@@ -433,8 +480,10 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.draw);
     this.clearOutlines();
     this.outlineMaterial.dispose();
+    this.alignmentMaterial.dispose();
     this.sunlight.shadow.dispose();
     if (this.plan) disposePlan(this.plan);
+    this.renderer.domElement.removeEventListener('dblclick', this.toggleAtPointer);
     this.renderer.domElement.removeEventListener('pointerdown', this.beginPick, true);
     this.renderer.domElement.removeEventListener('pointerup', this.endPick);
     this.renderer.domElement.removeEventListener('pointermove', this.previewMove);

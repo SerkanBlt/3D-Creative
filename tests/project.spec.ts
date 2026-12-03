@@ -368,3 +368,61 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   expect(JSON.parse(result.writes[0]).objects).toHaveLength(0);
   expect(JSON.parse(result.writes[1]).objects).toHaveLength(1);
 });
+
+test('güneş yönü gölgeyi değiştirir ve sağ panel sahneye yer açar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Zemin ekle' }).click();
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await page.getByRole('button', { name: 'Ortala' }).click();
+  const canvas = page.locator('canvas');
+  const shadow = page.getByRole('button', { name: 'Gölgeler' });
+  const toolbar = page.getByRole('group', { name: 'Görünüm araçları' });
+  const options = { style: '.toolbar, .alignment-controls { visibility: hidden; }' };
+  await page.mouse.move(1, 1);
+  await page.getByRole('heading', { name: 'Yeni proje' }).click();
+  await expect(toolbar).toHaveCSS('opacity', '0.55');
+  const initial = await canvas.screenshot(options);
+  await shadow.hover();
+  await expect(toolbar).toHaveCSS('opacity', '1');
+  const angle = page.getByRole('slider', { name: 'Güneş yönü' });
+  await expect(angle).toBeVisible();
+  await angle.fill('72');
+  await expect.poll(async () => (await canvas.screenshot(options)).equals(initial)).toBe(false);
+  const before = (await canvas.boundingBox())!.width;
+  await page.getByRole('button', { name: 'Sağ paneli gizle' }).click();
+  await expect(page.getByRole('complementary', { name: 'Proje özeti' })).toHaveCount(0);
+  expect((await canvas.boundingBox())!.width).toBeGreaterThan(before);
+  await page.getByRole('button', { name: 'Sağ paneli göster' }).click();
+  await expect(page.getByRole('complementary', { name: 'Proje özeti' })).toBeVisible();
+});
+
+test('kapı ve pencereyi aynı yöntemle açar, dolap ve yatak modellerini ayarlar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Kapı ekle' }).click();
+  await expect(page.getByLabel('Açılma biçimi')).toHaveValue('sliding');
+  await page.getByRole('button', { name: 'Kapıyı aç' }).click();
+  await expect(page.getByLabel('Kapı açık')).toBeChecked();
+  await page.getByRole('button', { name: 'Kapıyı kapat' }).click();
+  await expect(page.getByLabel('Kapı açık')).not.toBeChecked();
+  await page.getByRole('button', { name: 'Pencere ekle' }).click();
+  await page.getByRole('button', { name: 'Pencereyi aç' }).click();
+  await expect(page.getByLabel('Pencere açık')).toBeChecked();
+
+  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Dolap ekle' }).click();
+  await page.getByLabel('Dolap kapı sayısı').selectOption('3');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Dolap kapılarını aç' }).click();
+  await expect(page.getByRole('button', { name: 'Dolap kapılarını kapat' })).toBeVisible();
+  await page.getByRole('button', { name: 'Yatak ekle' }).click();
+  await page.getByLabel('Yatak türü').selectOption('single');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('0.9');
+
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await page.getByRole('button', { name: 'Taşı', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Döndür', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Snap 5 cm' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Cling', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Cling', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});

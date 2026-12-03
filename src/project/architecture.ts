@@ -160,7 +160,7 @@ export function addArchitecture(project: Project, kind: ArchitectureKind, select
       let suffix = 1;
       while (ids.has('door-new-' + suffix)) suffix += 1;
       return { ...project, doors: [...project.doors, {
-        id: 'door-new-' + suffix, name: 'Kapı ' + suffix, x, y, len: .9, closed: 0, open: 90, isOpen: false,
+        id: 'door-new-' + suffix, name: 'Kapı ' + suffix, x, y, len: .9, closed: 0, open: 90, isOpen: false, motion: 'sliding',
       }] };
     }
     case 'windows': {

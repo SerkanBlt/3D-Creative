@@ -3,6 +3,7 @@ import { doorMaterials, floorMaterials } from '../project/materials';
 import type { Project } from '../project/schema';
 import { PropertyPanel } from './PropertyPanel';
 import { CoveringPicker } from './CoveringPicker';
+import { openingIsOpen } from '../project/openingState';
 
 export function currentMaterial(project: Project, { kind, index }: ArchitectureSelection) {
   switch (kind) {
@@ -21,12 +22,16 @@ interface Props {
   selection: ArchitectureSelection;
   snap: boolean;
   setSnap: (value: boolean) => void;
-  apply: (fields: Record<string, number>, material?: string, covering?: string) => void;
+  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string) => void;
+  toggleOpening: () => void;
   remove: () => void;
 }
 
-export function ArchitectureProperties({ project, selection, snap, setSnap, apply, remove }: Props) {
+export function ArchitectureProperties({ project, selection, snap, setSnap, apply, remove, toggleOpening }: Props) {
   const { kind } = selection;
+  const open = openingIsOpen(project, selection);
+  const openingLabel = kind === 'doors' ? 'Kapıyı ' : 'Pencereyi ';
+  const motion = kind === 'doors' ? project.doors[selection.index]?.motion === 'sliding' ? 'sliding' : 'hinged' : undefined;
   const selectedMaterial = currentMaterial(project, selection);
   const choices = kind === 'floors' ? floorMaterials : doorMaterials;
   const material = kind === 'windows'
@@ -51,10 +56,18 @@ export function ArchitectureProperties({ project, selection, snap, setSnap, appl
         {material}
       </>}
       snap={snap} setSnap={setSnap} remove={remove} removeLabel="Öğeyi sil"
+      opening={open === undefined ? undefined : { isOpen: open, label: openingLabel + (open ? 'kapat' : 'aç'), toggle: toggleOpening }}
+      modelSettings={motion && <label className="property-row"><span>Açılma biçimi</span>
+        <select name="motion" aria-label="Açılma biçimi" defaultValue={motion}>
+          <option value="sliding">Sürgülü</option><option value="hinged">Menteşeli</option>
+        </select>
+      </label>}
       apply={(fields, data) => {
         const value = data.get('material');
         const covering = data.get('covering');
-        apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined);
+        const nextMotion = data.get('motion');
+        apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined,
+          typeof nextMotion === 'string' ? nextMotion : undefined);
       }}
     />
   );

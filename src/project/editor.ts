@@ -3,6 +3,7 @@ import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
 import { isMaterialColor } from './materials';
 import { moveSelection, type PlanDelta } from './movement';
 import { addArchitecture, removeArchitecture, type ArchitectureKind, type Selection } from './architecture';
+import { toggleOpening } from './openingState';
 
 export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
 export const furnitureFields = ['x', 'y', 'z', 'w', 'd', 'h', 'a'] as const;
@@ -40,9 +41,10 @@ type Action =
   | { type: 'open'; project: Project }
   | { type: 'select'; id: Selection }
   | { type: 'edit'; project: Project }
-  | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean }
+  | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean }
   | { type: 'add'; model?: FurnitureModel }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
+  | { type: 'toggleOpening'; id: Selection }
   | { type: 'delete' }
   | { type: 'undo' }
   | { type: 'redo' };
@@ -66,7 +68,7 @@ export function updateEditor(editor: Editor, action: Action): Editor {
     case 'edit':
       return commit(editor, { project: action.project, selected });
     case 'move':
-      return commit(editor, { project: moveSelection(project, action.id, action.delta, action.snap), selected: action.id });
+      return commit(editor, { project: moveSelection(project, action.id, action.delta, action.snap, action.cling), selected: action.id });
     case 'add': {
       if (project.objects.length >= 500) return editor;
       const ids = new Set(project.objects.map(item => item.id));
@@ -87,6 +89,8 @@ export function updateEditor(editor: Editor, action: Action): Editor {
         project: addArchitecture(project, action.kind, selected),
         selected: { kind: action.kind, index: project[action.kind].length },
       });
+    case 'toggleOpening':
+      return commit(editor, { project: toggleOpening(project, action.id), selected: action.id });
     case 'delete':
       if (selected === null) return editor;
       if (typeof selected === 'object') {

@@ -32,6 +32,8 @@ const paths = {
   move: 'M12 3v18M3 12h18M9 6l3-3 3 3M6 9l-3 3 3 3m9 3-3 3-3-3m9-3 3-3-3-3',
   transform: 'M12 4v16M4 12h16M12 4l-2 2m2-2 2 2m6 6-2-2m2 2-2 2',
   dimensions: 'M4 7h16v10H4zm4 0v4m4-4v3m4-3v4',
+  panel: 'M3 4h18v16H3zm12 0v16m3-13h1m-1 4h1m-1 4h1',
+  close: 'm6 6 12 12M18 6 6 18',
   material: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0c-3 3-4 6-4 9s1 6 4 9M3 12h18',
   chevron: 'm9 6 6 6-6 6',
 } as const;

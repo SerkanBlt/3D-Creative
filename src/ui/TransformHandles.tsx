@@ -21,6 +21,7 @@ interface Props {
   project: Project;
   selection: Selection;
   snap: boolean;
+  onlyRotation?: boolean;
   apply: (project: Project) => void;
 }
 
@@ -37,7 +38,7 @@ interface Drag {
   lastDraw: number;
 }
 
-export function TransformHandles({ scene, project, selection, snap, apply }: Props) {
+export function TransformHandles({ scene, project, selection, snap, onlyRotation, apply }: Props) {
   const active = useRef<Drag | null>(null);
   const preview = useRef<Project | null>(null);
   const [positions, setPositions] = useState<{ handle: TransformHandle; x: number; y: number }[]>([]);
@@ -51,6 +52,7 @@ export function TransformHandles({ scene, project, selection, snap, apply }: Pro
       }
       const angle = target.a * Math.PI / 180;
       const points = target.handles.flatMap(handle => {
+        if (onlyRotation && handle !== 'rotate') return [];
         const horizontal = handle === 'left' || handle === 'right';
         const u = horizontal ? target.w / 2 * (handle === 'left' ? -1 : 1) : 0;
         const v = handle === 'front' || handle === 'back' ? target.d / 2 * (handle === 'back' ? -1 : 1) : 0;
@@ -98,7 +100,7 @@ export function TransformHandles({ scene, project, selection, snap, apply }: Pro
       window.removeEventListener('keydown', escape);
       cancel();
     };
-  }, [scene, project, selection]);
+  }, [scene, project, selection, onlyRotation]);
 
   function begin(event: PointerEvent<HTMLButtonElement>, handle: TransformHandle) {
     const target = transformTarget(project, selection);
