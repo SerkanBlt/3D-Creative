@@ -176,6 +176,9 @@ export function editArchitecture(
       } else {
         window = { ...current, ...footprint(Number.MIN_VALUE, Infinity), sill, height, isOpen };
       }
+      if (Array.isArray(current.panes) && isOpen !== current.isOpen) {
+        window.panes = current.panes.map(pane => ({ ...pane, open: isOpen === true }));
+      }
       return { ...project, windows: replace(project.windows, index, window) };
     }
   }

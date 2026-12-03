@@ -3,6 +3,8 @@ export const furnitureCatalog = {
   table: { label: 'Masa', w: 1.45, d: .8, h: .75, color: '#a27950' },
   chair: { label: 'Sandalye', w: .48, d: .55, h: .88, color: '#68818a' },
   bed: { label: 'Yatak', w: 1.6, d: 2.05, h: .95, color: '#8b778e' },
+  shelf: { label: 'Raf', w: 1.05, d: .34, h: 1.65, color: '#a48a69' },
+  tub: { label: 'Küvet', w: 1.65, d: .75, h: .58, color: '#ece8de' },
   fridge: { label: 'Buzdolabı', w: .7, d: .68, h: 1.84, color: '#c2c9cb' },
   washer: { label: 'Çamaşır makinesi', w: .6, d: .62, h: .85, color: '#e3e3dc' },
   dryer: { label: 'Kurutma makinesi', w: .6, d: .65, h: .85, color: '#dcded9' },

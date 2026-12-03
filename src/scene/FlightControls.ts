@@ -2,7 +2,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { maxFlightDuration, sampleFlight, type FlightFrame, type FlightPose, type FlightRecording } from '../project/flight';
 import { flyWithCollision, type FlightCollider } from './flightCollision';
 
-export interface FlightState { status: 'idle' | 'recording' | 'playing'; time: number; duration: number }
+export interface FlightState { status: 'idle' | 'recording' | 'playing' | 'auto'; time: number; duration: number }
 export const emptyFlight: FlightState = { status: 'idle', time: 0, duration: 0 };
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
@@ -18,6 +18,8 @@ export class FlightControls {
   private time = 0;
   private recordStart: number | null = null;
   private playing = false;
+  private auto: FlightFrame[] | null = null;
+  private autoTime = 0;
   private raf = 0;
   private lastTick = 0;
   private lastUpdate = 0;
@@ -55,6 +57,7 @@ export class FlightControls {
     if (!this.active) return;
     this.stopRecording();
     this.pause();
+    this.stopAuto();
     this.active = false;
     this.clearInput();
     cancelAnimationFrame(this.raf);
@@ -63,6 +66,7 @@ export class FlightControls {
   reset(pose: FlightPose) {
     if (!this.active) return;
     this.pause();
+    this.stopAuto();
     this.setPose(pose);
     this.canvas.focus({ preventScroll: true });
   }
@@ -79,7 +83,7 @@ export class FlightControls {
     this.render();
   }
 
-  private currentPose(): FlightPose {
+  currentPose(): FlightPose {
     const { x, y, z } = this.camera.position;
     return { x, y, z, yaw: this.yaw, pitch: this.pitch };
   }
@@ -88,13 +92,30 @@ export class FlightControls {
 
   private notify() {
     this.publish({
-      status: this.recordStart !== null ? 'recording' : this.playing ? 'playing' : 'idle',
-      time: this.time, duration: this.duration,
+      status: this.auto ? 'auto' : this.recordStart !== null ? 'recording' : this.playing ? 'playing' : 'idle',
+      time: this.auto ? this.autoTime : this.time, duration: this.auto ? this.auto.at(-1)!.time : this.duration,
     });
   }
 
+  startAuto(frames: FlightFrame[]) {
+    if (!this.active || frames.length < 2) return;
+    this.stopRecording();
+    this.pause();
+    this.clearInput();
+    this.auto = frames;
+    this.autoTime = 0;
+    this.canvas.focus({ preventScroll: true });
+    this.notify();
+  }
+
+  stopAuto() {
+    if (!this.auto) return;
+    this.auto = null;
+    this.notify();
+  }
+
   record() {
-    if (!this.active || this.recordStart !== null) return;
+    if (!this.active || this.auto || this.recordStart !== null) return;
     this.pause();
     this.recordStart = performance.now();
     this.frames = [{ time: 0, ...this.currentPose() }];
@@ -124,7 +145,7 @@ export class FlightControls {
   }
 
   seek(time: number) {
-    if (!this.active || this.recordStart !== null || !this.frames.length) return;
+    if (!this.active || this.auto || this.recordStart !== null || !this.frames.length) return;
     this.playing = false;
     this.time = Math.max(0, Math.min(this.duration, time));
     this.setPose(sampleFlight(this.frames, this.time));
@@ -132,7 +153,7 @@ export class FlightControls {
   }
 
   play() {
-    if (!this.active || this.recordStart !== null || this.frames.length < 2 || this.playing) return;
+    if (!this.active || this.auto || this.recordStart !== null || this.frames.length < 2 || this.playing) return;
     if (this.time >= this.duration) this.time = 0;
     this.clearInput();
     this.setPose(sampleFlight(this.frames, this.time));
@@ -150,10 +171,11 @@ export class FlightControls {
     if (!this.active) return;
     if (event.code === 'Escape') {
       event.preventDefault();
-      this.exit();
+      if (this.auto) this.stopAuto();
+      else this.exit();
       return;
     }
-    if (!this.playing && keys.has(event.code) && !event.altKey && !event.metaKey && !event.ctrlKey) {
+    if (!this.auto && !this.playing && keys.has(event.code) && !event.altKey && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       this.keys.add(event.code);
     }
@@ -168,7 +190,7 @@ export class FlightControls {
   };
 
   private beginLook = (event: PointerEvent) => {
-    if (!this.active || this.playing || !event.isPrimary || event.button !== 0) return;
+    if (!this.active || this.auto || this.playing || !event.isPrimary || event.button !== 0) return;
     this.canvas.focus({ preventScroll: true });
     this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
     this.canvas.setPointerCapture(event.pointerId);
@@ -208,7 +230,21 @@ export class FlightControls {
   private tick = (now: number) => {
     const elapsed = now - this.lastTick;
     this.lastTick = now;
-    if (this.playing) {
+    if (this.auto) {
+      const duration = this.auto.at(-1)!.time;
+      this.autoTime = Math.min(duration, this.autoTime + Math.min(elapsed, 65));
+      const pose = sampleFlight(this.auto, this.autoTime);
+      const destination = new Vector3(pose.x, pose.y, pose.z);
+      const delta = destination.sub(this.camera.position);
+      delta.clampLength(0, Math.min(elapsed, 65) * .0018);
+      const point = flyWithCollision(this.camera.position, delta, this.colliders);
+      this.setPose({ ...pose, x: point.x, y: point.y, z: point.z });
+      if (this.autoTime >= duration) this.stopAuto();
+      else if (now - this.lastUpdate >= 100) {
+        this.notify();
+        this.lastUpdate = now;
+      }
+    } else if (this.playing) {
       this.time = Math.min(this.duration, this.time + elapsed);
       this.setPose(sampleFlight(this.frames, this.time));
       if (this.time >= this.duration) this.pause();

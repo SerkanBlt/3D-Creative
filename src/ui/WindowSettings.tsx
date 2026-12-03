@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { WindowOpening } from '../project/schema';
-import { maxWindowDivisions, windowLayout, type WindowLayout } from '../project/windowLayout';
+import { maxWindowDivisions, windowLayout, windowPanes, type WindowLayout, type WindowPane } from '../project/windowLayout';
 
 export function readWindowGrid(data: FormData): WindowLayout {
   const values = (key: string) => Array.from({ length: Number(data.get(key)) },
@@ -8,8 +8,20 @@ export function readWindowGrid(data: FormData): WindowLayout {
   return { rows: values('rows'), columns: values('columns') };
 }
 
+export function readWindowPanes(data: FormData): WindowPane[] {
+  const panes: WindowPane[] = [];
+  for (let row = 0; row < Number(data.get('rows')); row += 1) {
+    for (let column = 0; column < Number(data.get('columns')); column += 1) {
+      const side = data.get('pane-' + row + '-' + column);
+      if (side === 'left' || side === 'right') panes.push({ row, column, side });
+    }
+  }
+  return panes;
+}
+
 export function WindowSettings({ window }: { window: WindowOpening }) {
   const initial = windowLayout(window);
+  const panes = windowPanes(window);
   const [rows, setRows] = useState(initial.rows.length);
   const [columns, setColumns] = useState(initial.columns.length);
   const counts = Array.from({ length: maxWindowDivisions }, (_, index) => index + 1);
@@ -37,6 +49,15 @@ export function WindowSettings({ window }: { window: WindowOpening }) {
       </label>
       {division('rows', 'Satır', rows, setRows)}
       {division('columns', 'Sütun', columns, setColumns)}
+      {Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
+        const key = 'pane-' + row + '-' + column;
+        const label = 'Kanat ' + (row + 1) + '.' + (column + 1);
+        return <label className="property-row" key={key}><span>{label}</span>
+          <select name={key} aria-label={label} defaultValue={panes.find(pane => pane.row === row && pane.column === column)?.side
+            ?? (!window.panes && column === 0 ? 'left' : 'fixed')}>
+            <option value="fixed">Sabit</option><option value="left">Soldan</option><option value="right">Sağdan</option>
+          </select></label>;
+      }))}
     </>
   );
 }

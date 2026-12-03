@@ -2,7 +2,7 @@ import { BoxGeometry, Color, CylinderGeometry, Mesh, type Group, type MeshStanda
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { FurnitureModel } from '../project/furnitureCatalog';
 import type { Furniture } from '../project/schema';
-import { cabinetDoorCount, cabinetLeafOpen } from '../project/openingState';
+import { cabinetDoorCount, furnitureLeafOpen } from '../project/openingState';
 import type { OpeningMotion } from './openingAnimation';
 
 // Sizes and centers are relative to the piece's overall width, height and depth.
@@ -39,6 +39,11 @@ const shell: Part[] = [
 ];
 
 const models: Record<FurnitureModel, Part[]> = {
+  shelf: [],
+  tub: [[.96, .30, .91, 0, .15, 0, .87, true], [1, .70, .10, 0, .65, -.45, 1, true],
+    [1, .70, .10, 0, .65, .45, 1, true], [.10, .70, .82, -.45, .65, 0, 1, true],
+    [.10, .70, .82, .45, .65, 0, 1, true], [.82, .075, .81, 0, .34, 0, 1, true],
+    [.045, .018, .09, .28, .39, 0, .57, 'round'], [.055, .16, .07, .39, .89, -.14, .57, 'round']],
   fridge: [[1, 1, .85, 0, .5, -.075, .83, true],
     [.97, .61, .12, 0, .31, .416, 1, true], [.97, .36, .12, 0, .813, .416, 1.07, true],
     [.05, .22, .06, -.37, .38, .47, .55, true], [.05, .18, .06, -.37, .77, .47, .55, true]],
@@ -133,10 +138,10 @@ export function addFurnitureModel(
     if (style === 'round' || style === 'disc') geometry.scale(width, height, depth);
     const material = materialFor('#' + base.clone().multiplyScalar(shade).getHexString(), style === 'glass');
     const mesh = new Mesh(geometry, material);
-    const position = (x: number, z: number, swing = 0) => {
-      mesh.position.set(item.x + x * cosine - z * sine, item.z + y * item.h,
+    const position = (x: number, z: number, swing = 0, elevation = y * item.h, pitch = 0) => {
+      mesh.position.set(item.x + x * cosine - z * sine, item.z + elevation,
         item.y + x * sine + z * cosine);
-      mesh.rotation.y = -(angle + swing);
+      mesh.rotation.set(pitch, -(angle + swing), 0, 'YXZ');
     };
     position(x * item.w, z * item.d);
     mesh.castShadow = mesh.receiveShadow = !material.transparent;
@@ -145,11 +150,57 @@ export function addFurnitureModel(
     return { mesh, position };
   }
 
-  models[model].forEach(build);
+  const parts = models[model].map(build);
+  if (model === 'shelf') {
+    const count = (value: number | undefined, fallback: number) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 8 ? value : fallback;
+    const rows = count(item.shelfRows, 3);
+    const columns = count(item.shelfColumns, 2);
+    for (let row = 0; row <= rows; row += 1) {
+      build([1, .025, 1, 0, .0125 + row / rows * .975, 0, .96]);
+    }
+    for (let column = 0; column <= columns; column += 1) {
+      build([.035, .95, .96, -.4825 + column / columns * .965, .5, 0, .84]);
+    }
+    build([.95, .95, .03, 0, .5, -.485, .67]);
+  }
   if (model === 'bed') {
     if (item.bedSize === 'single') build([.65, .095, .19, 0, .573, -.247, 1.28, true]);
     else for (const x of [-.224, .224]) build([.415, .095, .19, x, .573, -.247, 1.28, true]);
   }
+  const appliance: Partial<Record<FurnitureModel, { parts: number[]; pivot: number; down?: boolean }[]>> = {
+    fridge: [{ parts: [1, 3], pivot: -.48 }, { parts: [2, 4], pivot: -.48 }],
+    washer: [{ parts: [1, 2], pivot: -.335 }],
+    dryer: [{ parts: [1, 2], pivot: -.335 }],
+    microwave: [{ parts: [1], pivot: -.475 }],
+    oven: [{ parts: [1, 2], pivot: .07, down: true }],
+    dishwasher: [{ parts: [1, 2], pivot: .025, down: true }],
+  };
+  appliance[model]?.forEach(({ parts: leafParts, pivot, down }, index) => {
+    const target = Number(furnitureLeafOpen(item, index));
+    const apply = (value: number) => {
+      const swing = Math.PI * .48 * value;
+      for (const partIndex of leafParts) {
+        const [, , , x, y, z] = models[model][partIndex];
+        const part = parts[partIndex];
+        const front = .41 * item.d;
+        const dz = z * item.d - front;
+        const cosine = Math.cos(swing);
+        const sine = Math.sin(swing);
+        if (down) {
+          const base = pivot * item.h;
+          const dy = y * item.h - base;
+          part.position(x * item.w, front + dy * sine + dz * cosine, 0, base + dy * cosine - dz * sine, swing);
+        } else {
+          const base = pivot * item.w;
+          const dx = x * item.w - base;
+          part.position(base + dx * cosine - dz * sine, front + dx * sine + dz * cosine, swing);
+        }
+      }
+    };
+    for (const part of leafParts) parts[part].mesh.userData.furnitureLeaf = index;
+    parts[leafParts[0]].mesh.userData.opening = { key: 'appliance:' + item.id + ':' + index, target, apply } satisfies OpeningMotion;
+    apply(target);
+  });
   if (model === 'cabinet') {
     const count = cabinetDoorCount(item);
     const span = .98 / count;
@@ -168,8 +219,8 @@ export function addFurnitureModel(
         place(leaf, side * span * item.w / 2, .031 * item.d);
         place(handle, side * (span - .055) * item.w, .072 * item.d);
       };
-      const target = Number(cabinetLeafOpen(item, index));
-      leaf.mesh.userData.cabinetLeaf = handle.mesh.userData.cabinetLeaf = index;
+      const target = Number(furnitureLeafOpen(item, index));
+      leaf.mesh.userData.furnitureLeaf = handle.mesh.userData.furnitureLeaf = index;
       leaf.mesh.userData.opening = { key: 'cabinet:' + item.id + ':' + index, target, apply } satisfies OpeningMotion;
       apply(target);
     }

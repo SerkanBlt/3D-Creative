@@ -5,6 +5,7 @@ import { createEditor, editFurniture, furnitureFields, updateEditor } from '../p
 import { FurnitureProperties } from './FurnitureProperties';
 import { FurnitureCatalog } from './FurnitureCatalog';
 import { FlightTimeline } from './FlightTimeline';
+import { FlightModeButton } from './FlightModeButton';
 import { emptyFlight } from '../scene/FlightControls';
 import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
 import { Icon, IconButton } from './IconButton';
@@ -128,8 +129,14 @@ export function App() {
           <div className="toolbar" role="group" aria-label="Görünüm araçları">
             <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
             <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
-            <IconButton icon="flight" label="Uçuş" aria-pressed={mode === 'flight'} disabled={!!sceneError}
-              onClick={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} />
+            <FlightModeButton active={mode === 'flight'} auto={flightState.status === 'auto'} disabled={!!sceneError}
+              toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={() => {
+                if (flightState.status === 'auto') scene.current?.flight.stopAuto();
+                else {
+                  scene.current?.startAutoFlight();
+                  setMode('flight');
+                }
+              }} />
             <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
             <SunControl enabled={shadows} disabled={mode === 'plan'} azimuth={sunAzimuth} elevation={sunElevation}
               toggle={() => setShadows(!shadows)} setAngles={(azimuth, elevation) => {
@@ -207,12 +214,12 @@ export function App() {
           {architecture && (
             <ArchitectureProperties
               key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,
-                architecture.kind === 'doors' ? project.doors[architecture.index]?.motion
-                  : architecture.kind === 'windows' ? project.windows[architecture.index]?.grid : undefined])}
+                architecture.kind === 'doors' ? [project.doors[architecture.index]?.motion, project.doors[architecture.index]?.openingSide]
+                  : architecture.kind === 'windows' ? [project.windows[architecture.index]?.grid, project.windows[architecture.index]?.panes?.map(pane => [pane.row, pane.column, pane.side])] : undefined])}
               project={project} selection={architecture} snap={snap} setSnap={setSnap}
-              apply={(fields, material, covering, motion, grid) => {
+              apply={(fields, material, covering, motion, grid, side, panes) => {
                 const edited = editArchitecture(project, architecture, fields, snap, material);
-                dispatch({ type: 'edit', project: applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion), architecture, motion, grid) });
+                dispatch({ type: 'edit', project: applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side), architecture, motion, grid, panes) });
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: architecture })}
               remove={() => dispatch({ type: 'delete' })}
@@ -220,7 +227,7 @@ export function App() {
           )}
           {furniture && (
             <FurnitureProperties
-              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.cabinetDoors, ...furnitureFields.map(field => furniture[field])].join('/')}
+              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
               furniture={furniture} snap={snap} setSnap={setSnap}
               apply={(fields, color, covering, options) => {
                 const edited = editFurniture(project, furniture.id, fields, snap, color);

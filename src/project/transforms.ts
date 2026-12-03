@@ -1,3 +1,4 @@
+import { doorPose } from './doorPose';
 import { architectureFields, editArchitecture, type Selection } from './architecture';
 import { editFurniture } from './editor';
 import type { Project } from './schema';
@@ -32,11 +33,11 @@ export function transformTarget(project: Project, selection: Selection): Transfo
   if (!item) return;
   if (kind === 'doors') {
     const door = project.doors[index];
-    const sliding = door.motion === 'sliding';
-    const a = sliding || door.isOpen === false ? door.closed : door.open;
-    const distance = door.len * (sliding && door.isOpen !== false ? 1.5 : .5);
-    return { x: door.x + Math.cos(radians(a)) * distance,
-      y: door.y + Math.sin(radians(a)) * distance, z: door.z ?? 0,
+    const pose = doorPose(door, door.isOpen !== false);
+    const a = pose.angle * 180 / Math.PI + (pose.sign < 0 ? 180 : 0);
+    const distance = door.len * pose.sign / 2;
+    return { x: pose.x + Math.cos(pose.angle) * distance,
+      y: pose.y + Math.sin(pose.angle) * distance, z: door.z ?? 0,
       w: door.len, d: .04, h: Math.min(project.view.wh, door.h ?? 2.15), a,
       orthogonal: false, handles: project.walls.some(wall => wall.id === door.hostId)
         ? ['right', 'elevate', 'height'] : ['right', 'rotate', 'elevate', 'height'] };

@@ -4,8 +4,8 @@ import type { Project } from '../project/schema';
 import { PropertyPanel } from './PropertyPanel';
 import { CoveringPicker } from './CoveringPicker';
 import { openingIsOpen } from '../project/openingState';
-import { type WindowLayout } from '../project/windowLayout';
-import { WindowSettings, readWindowGrid } from './WindowSettings';
+import { type WindowLayout, type WindowPane } from '../project/windowLayout';
+import { WindowSettings, readWindowGrid, readWindowPanes } from './WindowSettings';
 
 export function currentMaterial(project: Project, { kind, index }: ArchitectureSelection) {
   switch (kind) {
@@ -24,7 +24,7 @@ interface Props {
   selection: ArchitectureSelection;
   snap: boolean;
   setSnap: (value: boolean) => void;
-  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout) => void;
+  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[]) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
@@ -59,17 +59,24 @@ export function ArchitectureProperties({ project, selection, snap, setSnap, appl
       </>}
       snap={snap} setSnap={setSnap} remove={remove} removeLabel="Öğeyi sil"
       opening={open === undefined ? undefined : { isOpen: open, label: openingLabel + (open ? 'kapat' : 'aç'), toggle: toggleOpening }}
-      modelSettings={kind === 'windows' ? <WindowSettings window={project.windows[selection.index]} /> : motion && <label className="property-row"><span>Açılma biçimi</span>
+      modelSettings={kind === 'windows' ? <WindowSettings window={project.windows[selection.index]} /> : motion && <><label className="property-row"><span>Açılma biçimi</span>
         <select name="motion" aria-label="Açılma biçimi" defaultValue={motion}>
           <option value="sliding">Sürgülü</option><option value="hinged">Menteşeli</option>
         </select>
-      </label>}
+      </label><label className="property-row"><span>Açılma tarafı</span>
+        <select name="openingSide" aria-label="Kapı açılma tarafı"
+          defaultValue={project.doors[selection.index].openingSide ?? (motion === 'sliding' ? 'right' : 'left')}>
+          <option value="left">Sol</option><option value="right">Sağ</option>
+        </select>
+      </label></>}
       apply={(fields, data) => {
         const value = data.get('material');
         const covering = data.get('covering');
         const nextMotion = data.get('motion');
+        const side = data.get('openingSide');
         apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined,
-          typeof nextMotion === 'string' ? nextMotion : undefined, kind === 'windows' ? readWindowGrid(data) : undefined);
+          typeof nextMotion === 'string' ? nextMotion : undefined, kind === 'windows' ? readWindowGrid(data) : undefined, typeof side === 'string' ? side : undefined,
+          kind === 'windows' ? readWindowPanes(data) : undefined);
       }}
     />
   );

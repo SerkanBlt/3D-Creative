@@ -9,6 +9,7 @@ import { sameSelection, type Selection } from '../project/architecture';
 import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
 import { createPlan, disposePlan } from './geometry';
 import type { AlignmentGuide } from '../project/alignment';
+import { planAutoFlight } from './autoFlight';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
@@ -92,7 +93,8 @@ export class SceneManager {
 
   setProject(project: Project, resetView: boolean, animate = true) {
     this.clearDrag();
-    const next = createPlan(project);
+    const display = this.mode === 'flight' ? { ...project, view: { ...project.view, wh: 2.6 } } : project;
+    const next = createPlan(display);
     this.clearOutlines();
     if (this.plan) {
       this.scene.remove(this.plan);
@@ -185,9 +187,11 @@ export class SceneManager {
   }
 
   private toggleAtPointer = (event: MouseEvent) => {
-    if (this.mode === 'flight' || event.button !== 0) return;
-    const id: Selection = this.hitAt(event)?.object.userData.selection ?? null;
-    if (typeof id === 'object' && !event.shiftKey) this.onToggleOpening(id);
+    if (event.button !== 0 || event.shiftKey) return;
+    const hit = this.hitAt(event)?.object.userData;
+    const id: Selection = hit?.selection ?? null;
+    if (typeof id === 'object' && id) this.onToggleOpening(id, hit?.windowPane);
+    else if (this.mode === 'flight' && typeof hit?.furnitureLeaf === 'number') this.onToggleOpening(id, hit.furnitureLeaf);
   };
 
   private beginPick = (event: PointerEvent) => {
@@ -205,7 +209,7 @@ export class SceneManager {
       mesh instanceof Mesh && group.some(item => isMovedTogether(project, item, mesh.userData.selection ?? null))
         ? [{ mesh, origin: mesh.position.clone() }] : []);
     this.drag = {
-      pointerId: event.pointerId, selected, group, leaf: hit.object.userData.cabinetLeaf, start: this.pointerStart, point: hit.point,
+      pointerId: event.pointerId, selected, group, leaf: hit.object.userData.furnitureLeaf, start: this.pointerStart, point: hit.point,
       plane: new Plane(new Vector3(0, 1, 0), -hit.point.y), meshes,
     };
     this.pointerStart = undefined;
@@ -260,7 +264,7 @@ export class SceneManager {
     const hit = this.hitAt(event)?.object.userData;
     const id: Selection = hit?.selection ?? null;
     this.onSelect(id, event.shiftKey);
-    if (!event.shiftKey && typeof hit?.cabinetLeaf === 'number') this.onToggleOpening(id, hit.cabinetLeaf);
+    if (!event.shiftKey && typeof hit?.furnitureLeaf === 'number') this.onToggleOpening(id, hit.furnitureLeaf);
   };
 
   private drawAlignment(guide?: AlignmentGuide) {
@@ -339,12 +343,31 @@ export class SceneManager {
     return { x: point.x, y: point.y, z: point.z, yaw: 0, pitch: 0 };
   }
 
+  startAutoFlight() {
+    if (!this.project) return;
+    const position = this.camera.position.clone();
+    const direction = this.camera.getWorldDirection(new Vector3());
+    const useOrbitPose = this.mode === 'orbit';
+    this.setMode('flight');
+    if (useOrbitPose && isClear(position, this.colliders)) {
+      this.flight.reset({ x: position.x, y: position.y, z: position.z,
+        yaw: Math.atan2(-direction.x, -direction.z), pitch: Math.asin(Math.max(-1, Math.min(1, direction.y))) });
+    }
+    this.flight.startAuto(planAutoFlight(this.project, this.flight.currentPose(), this.bounds, this.colliders));
+  }
+
   setMode(mode: 'plan' | 'orbit' | 'flight') {
     if (mode === 'flight' && mode === this.mode) return;
     this.clearDrag();
     this.pointerStart = undefined;
-    if (this.mode === 'flight') this.flight.leave();
+    const wasFlying = this.mode === 'flight';
+    if (wasFlying) this.flight.leave();
     this.mode = mode;
+    if (this.project && (wasFlying || mode === 'flight')) {
+      this.setProject(this.project, false, false);
+      const group = this.selectionGroup;
+      this.setSelection(group[0] ?? null, group);
+    }
     this.refreshShadows();
     this.controls.enabled = mode === 'orbit';
     if (mode === 'flight') {

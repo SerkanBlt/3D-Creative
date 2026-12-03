@@ -2,13 +2,13 @@ import { furnitureCatalog, type FurnitureModel } from '../project/furnitureCatal
 import { Icon, type IconName } from './IconButton';
 
 const groups: { title: string; icon: IconName; models: FurnitureModel[] }[] = [
-  { title: 'Mobilya kataloğu', icon: 'furniture', models: ['sofa', 'table', 'chair', 'bed', 'cabinet'] },
+  { title: 'Mobilya kataloğu', icon: 'furniture', models: ['sofa', 'table', 'chair', 'bed', 'cabinet', 'shelf'] },
   { title: 'Beyaz eşya ve elektronik', icon: 'cube',
     models: ['fridge', 'washer', 'dryer', 'oven', 'microwave', 'dishwasher', 'coffee', 'tv', 'monitor', 'laptop', 'tablet'] },
-  { title: 'Banyo kataloğu', icon: 'windows', models: ['toilet', 'basin', 'shower', 'tray'] },
+  { title: 'Banyo kataloğu', icon: 'windows', models: ['toilet', 'basin', 'shower', 'tray', 'tub'] },
 ];
 const icons: Partial<Record<FurnitureModel, IconName>> = {
-  sofa: 'furniture', table: 'table', chair: 'chair', bed: 'bed', cabinet: 'cabinet',
+  sofa: 'furniture', table: 'table', chair: 'chair', bed: 'bed', cabinet: 'cabinet', shelf: 'cabinet',
 };
 
 export function FurnitureCatalog({ full, add }: { full: boolean; add: (model: FurnitureModel) => void }) {

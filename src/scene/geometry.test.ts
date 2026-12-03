@@ -126,3 +126,21 @@ it('duvara bağlı kapı gerçek geçiş boşluğu açar ve pencere bölümleri 
   expect(glass.every(mesh => mesh.userData.selection.kind === 'windows')).toBe(true);
   disposePlan(plan);
 });
+
+it('buzdolabının ayrı kapaklarını ve fırının aşağı açılan kapağını canlandırır', () => {
+  const project = migrateProject({
+    version: 4, floors: [], walls: [], windows: [], doors: [],
+    objects: [
+      { id: 1, name: 'Buzdolabı', model: 'fridge', x: 0, y: 0, z: 0, w: .7, d: .68, h: 1.84, a: 0,
+        color: '#c2c9cb', applianceLeaves: [false, true] },
+      { id: 2, name: 'Fırın', model: 'oven', x: 2, y: 0, z: 0, w: .6, d: .6, h: .64, a: 0,
+        color: '#808993', applianceLeaves: [true] },
+    ],
+  });
+  const plan = createPlan(project);
+  const motions = plan.children.filter(mesh => mesh.userData.opening);
+  expect(motions.map(mesh => mesh.userData.opening.target)).toEqual([0, 1, 1]);
+  expect(motions[1].rotation.y).toBeLessThan(-1);
+  expect(motions[2].rotation.x).toBeGreaterThan(1);
+  disposePlan(plan);
+});

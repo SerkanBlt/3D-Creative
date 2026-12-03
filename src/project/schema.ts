@@ -31,6 +31,9 @@ export interface Furniture extends Footprint {
   cabinetDoors?: number;
   cabinetOpen?: boolean;
   cabinetLeaves?: boolean[];
+  applianceLeaves?: boolean[];
+  shelfRows?: number;
+  shelfColumns?: number;
   bedSize?: 'single' | 'double';
   covering?: string;
 }
@@ -51,6 +54,7 @@ export interface WindowOpening extends Footprint, Aperture {
   isOpen?: boolean;
   motion?: 'hinged' | 'sliding';
   grid?: { rows: number[]; columns: number[] };
+  panes?: { row: number; column: number; side: 'left' | 'right'; open?: boolean }[];
 }
 
 export interface Door extends Aperture {
@@ -60,6 +64,7 @@ export interface Door extends Aperture {
   hostId?: number;
   offset?: number;
   motion?: 'hinged' | 'sliding';
+  openingSide?: 'left' | 'right';
   z?: number;
   h?: number;
   closed: number;

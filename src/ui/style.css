@@ -321,3 +321,7 @@ aside li svg { color: var(--muted); }
 
 .group-count { margin: .35rem 0 0; color: var(--accent); font-size: .78rem; }
 .catalog-models button { overflow-wrap: anywhere; }
+
+.flight-mode-control { position: relative; }
+.flight-mode-options { position: absolute; top: 100%; left: 0; z-index: 1; padding: .2rem 0 0; }
+.toolbar:has(.flight-mode-options) { opacity: 1; }

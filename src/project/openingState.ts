@@ -1,5 +1,6 @@
 import type { Selection } from './architecture';
 import type { Furniture, Project } from './schema';
+import { windowLayout, windowPanes } from './windowLayout';
 
 export function cabinetDoorCount(item: Furniture) {
   return typeof item.cabinetDoors === 'number' && Number.isFinite(item.cabinetDoors)
@@ -10,11 +11,22 @@ export function cabinetLeafOpen(item: Furniture, index: number) {
   return typeof item.cabinetLeaves?.[index] === 'boolean' ? item.cabinetLeaves[index] : item.cabinetOpen === true;
 }
 
+export function furnitureDoorCount(item: Furniture) {
+  if (item.model === 'cabinet') return cabinetDoorCount(item);
+  if (item.model === 'fridge') return 2;
+  return ['washer', 'dryer', 'oven', 'microwave', 'dishwasher'].includes(item.model ?? '') ? 1 : 0;
+}
+
+export function furnitureLeafOpen(item: Furniture, index: number) {
+  return item.model === 'cabinet' ? cabinetLeafOpen(item, index) : item.applianceLeaves?.[index] === true;
+}
+
 export function openingIsOpen(project: Project, selection: Selection): boolean | undefined {
   if (selection === null) return undefined;
   if (typeof selection === 'number') {
     const object = project.objects.find(entry => entry.id === selection);
-    return object?.model === 'cabinet' ? Array.from({ length: cabinetDoorCount(object) }, (_, i) => i).some(i => cabinetLeafOpen(object, i)) : undefined;
+    const count = object ? furnitureDoorCount(object) : 0;
+    return count && object ? Array.from({ length: count }, (_, i) => i).some(i => furnitureLeafOpen(object, i)) : undefined;
   }
   if (selection.kind === 'doors') {
     const door = project.doors[selection.index];
@@ -22,7 +34,8 @@ export function openingIsOpen(project: Project, selection: Selection): boolean |
   }
   if (selection.kind === 'windows') {
     const window = project.windows[selection.index];
-    return window ? window.isOpen === true : undefined;
+    const panes = window ? windowPanes(window) : [];
+    return panes.length ? panes.some(pane => pane.open) : undefined;
   }
   return undefined;
 }
@@ -34,12 +47,13 @@ export function toggleOpening(project: Project, selection: Selection, leaf?: num
   if (typeof selection === 'number') {
     return { ...project, objects: project.objects.map(item => {
       if (item.id !== selection) return item;
-      if (leaf === undefined) return { ...item, cabinetOpen: !open, cabinetLeaves: undefined };
-      const count = cabinetDoorCount(item);
-      if (!Number.isInteger(leaf) || leaf < 0 || leaf >= count) return item;
-      const cabinetLeaves = Array.from({ length: count }, (_, index) => index === leaf
-        ? !cabinetLeafOpen(item, index) : cabinetLeafOpen(item, index));
-      return { ...item, cabinetLeaves };
+      const count = furnitureDoorCount(item);
+      if (leaf !== undefined && (!Number.isInteger(leaf) || leaf < 0 || leaf >= count)) return item;
+      const leaves = Array.from({ length: count }, (_, index) => leaf === undefined ? !open
+        : index === leaf ? !furnitureLeafOpen(item, index) : furnitureLeafOpen(item, index));
+      if (item.model === 'cabinet') return leaf === undefined
+        ? { ...item, cabinetOpen: !open, cabinetLeaves: undefined } : { ...item, cabinetLeaves: leaves };
+      return { ...item, applianceLeaves: leaves };
     }) };
   }
   if (selection.kind === 'doors') {
@@ -47,13 +61,20 @@ export function toggleOpening(project: Project, selection: Selection, leaf?: num
       index === selection.index ? { ...item, isOpen: !open } : item) };
   }
   if (selection.kind === 'windows') {
+    const window = project.windows[selection.index];
+    const columns = windowLayout(window).columns.length;
+    const panes = windowPanes(window);
+    const selected = leaf === undefined ? panes : panes.filter(pane => pane.row * columns + pane.column === leaf);
+    if (!selected.length) return project;
+    const next = panes.map(pane => selected.includes(pane)
+      ? { ...pane, open: leaf === undefined ? !open : !pane.open } : pane);
     return { ...project, windows: project.windows.map((item, index) =>
-      index === selection.index ? { ...item, isOpen: !open } : item) };
+      index === selection.index ? { ...item, isOpen: next.some(pane => pane.open), panes: next } : item) };
   }
   return project;
 }
 
-export interface FurnitureOptions { cabinetDoors?: number; bedSize?: 'single' | 'double' }
+export interface FurnitureOptions { cabinetDoors?: number; bedSize?: 'single' | 'double'; shelfRows?: number; shelfColumns?: number }
 
 export function applyFurnitureOptions(project: Project, id: number, options: FurnitureOptions) {
   const item = project.objects.find(entry => entry.id === id);
@@ -66,12 +87,22 @@ export function applyFurnitureOptions(project: Project, id: number, options: Fur
   if (item.model === 'bed' && options.bedSize && (item.bedSize ?? 'double') !== options.bedSize) {
     next = { ...item, bedSize: options.bedSize, w: options.bedSize === 'single' ? .9 : 1.6 };
   }
+  if (item.model === 'shelf') {
+    for (const key of ['shelfRows', 'shelfColumns'] as const) {
+      const count = options[key];
+      if (count !== undefined && Number.isInteger(count) && count >= 1 && count <= 8 && next[key] !== count) {
+        next = { ...next, [key]: count };
+      }
+    }
+  }
   return next === item ? project : { ...project, objects: project.objects.map(entry => entry.id === id ? next : entry) };
 }
 
-export function applyDoorMotion(project: Project, selection: Selection, motion: string | undefined): Project {
+export function applyDoorMotion(project: Project, selection: Selection, motion: string | undefined, side?: string): Project {
   if (typeof selection !== 'object' || selection?.kind !== 'doors' || (motion !== 'hinged' && motion !== 'sliding')) return project;
   const door = project.doors[selection.index];
-  if (!door || (door.motion ?? 'hinged') === motion) return project;
-  return { ...project, doors: project.doors.map((item, index) => index === selection.index ? { ...item, motion } : item) };
+  if (!door) return project;
+  const openingSide = side === 'left' || side === 'right' ? side : door.openingSide;
+  if ((door.motion ?? 'hinged') === motion && openingSide === door.openingSide) return project;
+  return { ...project, doors: project.doors.map((item, index) => index === selection.index ? { ...item, motion, openingSide } : item) };
 }

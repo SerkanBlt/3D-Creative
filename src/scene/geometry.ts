@@ -8,7 +8,8 @@ import type { Selection } from '../project/architecture';
 import { doorMaterials, materialColor } from '../project/materials';
 import { applySurfaceUV, createPlanMaterials } from './surfaces';
 import type { OpeningMotion } from './openingAnimation';
-import { partition, windowLayout } from '../project/windowLayout';
+import { partition, windowLayout, windowPanes } from '../project/windowLayout';
+import { doorPose } from '../project/doorPose';
 
 export function center(area: Footprint) {
   return [area.x + area.w / 2, area.y + area.d / 2] as const;
@@ -87,51 +88,58 @@ export function createPlan(project: Project) {
     const material = materials.glass('#b4dbe7', window.covering);
     const frame = materials.solid('#dad8cf');
     const hinged = window.motion === 'hinged';
-    const sashParts: Mesh[] = [];
+    const active = windowPanes(window);
     for (const [column, bay] of bays.entries()) {
-      for (const level of levels) {
+      for (const [row, level] of levels.entries()) {
+        const pane = active.find(item => item.row === row && item.column === column);
+        const sashParts: Mesh[] = [];
         const rowBottom = window.height - level.start - level.size;
         const h = Math.min(level.size, height - rowBottom);
         if (h <= 0) continue;
         const sill = bottom + rowBottom;
         const trim = Math.min(.038, bay.size * .22, h * .2);
-        const track = column === 0 && !hinged ? -.022 : 0;
+        const track = pane && !hinged ? -.022 : 0;
         const piece = (from: number, width: number, z: number, partHeight: number, surface: MeshStandardMaterial) => {
           const start = bay.start + from;
           const area = vertical ? { ...glass, x: glass.x + track, y: glass.y + start, d: width }
             : { ...glass, x: glass.x + start, y: glass.y + track, w: width };
           const mesh = box(area, z, partHeight, surface, selection);
-          if (mesh && column === 0) sashParts.push(mesh);
+          if (mesh) {
+            mesh.userData.windowPane = row * columns.length + column;
+            if (pane) sashParts.push(mesh);
+          }
         };
         piece(trim, bay.size - 2 * trim, sill + trim, h - 2 * trim, material);
         piece(0, bay.size, sill, trim, frame);
         piece(0, bay.size, sill + h - trim, trim, frame);
         piece(0, trim, sill + trim, h - 2 * trim, frame);
         piece(bay.size - trim, trim, sill + trim, h - 2 * trim, frame);
+        if (!pane || !sashParts[0]) continue;
+        const right = pane.side === 'right';
+        const pivot = bay.start + (right ? bay.size : 0);
+        const pivotX = vertical ? x : glass.x + pivot;
+        const pivotZ = vertical ? glass.y + pivot : y;
+        const starts = sashParts.map(part => part.position.clone());
+        const target = Number(pane.open === true);
+        const apply = (value: number) => {
+          const angle = hinged ? value * Math.PI * (vertical ? -.46 : .46) * (right ? -1 : 1) : 0;
+          const cosine = Math.cos(angle);
+          const sine = Math.sin(angle);
+          const slide = hinged ? 0 : bay.size * value * (right ? 1 : -1);
+          sashParts.forEach((part, i) => {
+            const dx = starts[i].x - pivotX;
+            const dz = starts[i].z - pivotZ;
+            part.position.x = pivotX + dx * cosine - dz * sine + (vertical ? 0 : slide);
+            part.position.z = pivotZ + dx * sine + dz * cosine + (vertical ? slide : 0);
+            part.rotation.y = -angle;
+          });
+        };
+        sashParts[0].userData.opening = {
+          key: ['window', window.id, row, column, window.motion, pane.side].join(':'), target, apply,
+        } satisfies OpeningMotion;
+        apply(target);
       }
     }
-    const pivotX = vertical ? x : glass.x;
-    const pivotZ = vertical ? glass.y : y;
-    const starts = sashParts.map(part => part.position.clone());
-    const target = Number(window.isOpen === true);
-    const apply = (value: number) => {
-      const angle = hinged ? value * Math.PI * (vertical ? -.46 : .46) : 0;
-      const cosine = Math.cos(angle);
-      const sine = Math.sin(angle);
-      const slide = hinged ? 0 : bays[0].size * value;
-      sashParts.forEach((part, i) => {
-        const start = starts[i];
-        const dx = start.x - pivotX;
-        const dz = start.z - pivotZ;
-        part.position.x = pivotX + dx * cosine - dz * sine + (vertical ? 0 : slide);
-        part.position.z = pivotZ + dx * sine + dz * cosine + (vertical ? slide : 0);
-        part.rotation.y = -angle;
-      });
-    };
-    if (sashParts[0]) sashParts[0].userData.opening = {
-      key: 'window:' + window.id + (hinged ? ':hinged' : ':sliding'), target, apply,
-    } satisfies OpeningMotion;
-    apply(target);
   }
   for (const [index, door] of project.doors.entries()) {
     const host = project.walls.find(wall => wall.id === door.hostId);
@@ -146,19 +154,46 @@ export function createPlan(project: Project) {
     const mesh = new Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = !material.transparent;
     const sliding = door.motion === 'sliding';
-    const target = sliding ? Number(door.isOpen !== false) : (door.isOpen === false ? door.closed : door.open) * Math.PI / 180;
-    const apply = (value: number) => {
-      const angle = sliding ? door.closed * Math.PI / 180 : value;
-      const offset = door.len * (.5 + (sliding ? value : 0));
-      mesh.position.set(door.x + offset * Math.cos(angle), (door.z ?? 0) + height / 2,
-        door.y + offset * Math.sin(angle));
-      mesh.rotation.y = -angle;
+    const target = Number(door.isOpen !== false);
+    const selection = { kind: 'doors', index } as const;
+    const hardware = materials.solid('#595b5f', 'metal');
+    const handleLength = Math.min(door.len * .27, .115);
+    const handleRoom = Math.min(door.len * .14, .09);
+    const handleHeight = Math.min(height * .52, 1.04);
+    const handles = [-1, 1].map(side => {
+      const handle = new Mesh(new BoxGeometry(handleLength, .028, .045), hardware);
+      handle.userData.selection = selection;
+      handle.castShadow = true;
+      plan.add(handle);
+      return { handle, side };
+    });
+    const place = (part: Mesh, distance: number, altitude: number, depth: number, pose: ReturnType<typeof doorPose>) => {
+      const cosine = Math.cos(pose.angle);
+      const sine = Math.sin(pose.angle);
+      const offset = distance * pose.sign;
+      part.position.set(pose.x + offset * cosine - depth * sine, (door.z ?? 0) + altitude,
+        pose.y + offset * sine + depth * cosine);
+      part.rotation.y = -pose.angle;
     };
-    mesh.userData.opening = {
-      key: 'door:' + door.id + (sliding ? ':sliding' : ':hinged'), target, rotate: !sliding, apply,
-    } satisfies OpeningMotion;
+    const apply = (value: number) => {
+      const pose = doorPose(door, target === 1, value);
+      place(mesh, door.len / 2, height / 2, 0, pose);
+      const handleAt = sliding && door.openingSide !== 'left' ? handleRoom + handleLength / 2
+        : door.len - handleRoom - handleLength / 2;
+      for (const { handle, side } of handles) place(handle, handleAt, handleHeight, side * .039, pose);
+    };
+    if (!sliding) {
+      const closed = doorPose(door, false);
+      for (const scale of [.22, .78]) {
+        const hinge = new Mesh(new CylinderGeometry(.018, .018, Math.min(.095, height / 4), 10), hardware);
+        hinge.userData.selection = selection;
+        place(hinge, 0, height * scale, .027, closed);
+        plan.add(hinge);
+      }
+    }
+    mesh.userData.opening = { key: ['door', door.id, door.motion, door.openingSide].join(':'), target, apply } satisfies OpeningMotion;
     apply(target);
-    mesh.userData.selection = { kind: 'doors', index } satisfies Selection;
+    mesh.userData.selection = selection;
     plan.add(mesh);
   }
   for (const object of project.objects) {

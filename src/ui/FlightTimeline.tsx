@@ -13,6 +13,7 @@ export function FlightTimeline({ controls, state }: { controls: FlightControls; 
   const [error, setError] = useState('');
   const recording = state.status === 'recording';
   const playing = state.status === 'playing';
+  const auto = state.status === 'auto';
 
   async function load(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -44,18 +45,18 @@ export function FlightTimeline({ controls, state }: { controls: FlightControls; 
         <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Uçuş kayıt dosyası" hidden onChange={load} />
         <div className="actions">
           <IconButton icon={recording ? 'stop' : 'record'} label={recording ? 'Kaydı durdur' : 'Kaydı başlat'}
-            className={recording ? 'recording' : ''} onClick={() => recording ? controls.stopRecording() : controls.record()} />
+            disabled={auto} className={recording ? 'recording' : ''} onClick={() => recording ? controls.stopRecording() : controls.record()} />
           <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Duraklat' : 'Oynat'}
-            disabled={recording || !state.duration} onClick={() => playing ? controls.pause() : controls.play()} />
-          <IconButton icon="folder" label="Uçuş kaydını aç" disabled={recording} onClick={() => fileInput.current?.click()} />
-          <IconButton icon="download" label="Uçuş kaydını indir" disabled={recording || !state.duration} onClick={download} />
+            disabled={auto || recording || !state.duration} onClick={() => playing ? controls.pause() : controls.play()} />
+          <IconButton icon="folder" label="Uçuş kaydını aç" disabled={auto || recording} onClick={() => fileInput.current?.click()} />
+          <IconButton icon="download" label="Uçuş kaydını indir" disabled={auto || recording || !state.duration} onClick={download} />
         </div>
         <span className="flight-time">{timeLabel(state.time)} / {timeLabel(state.duration)}</span>
       </div>
       <input aria-label="Uçuş zaman çizelgesi" type="range" min={0} max={Math.max(1, state.duration)} step={1}
-        value={Math.min(state.time, state.duration)} disabled={recording || !state.duration}
+        value={Math.min(state.time, state.duration)} disabled={auto || recording || !state.duration}
         onChange={event => controls.seek(event.target.valueAsNumber)} />
-      <p className="flight-keys">W A S D veya oklar · Q alçal · E yüksel · Shift hızlan · Bakmak için sürükle · Esc çık</p>
+      <p className="flight-keys">{auto ? 'Otomatik uçuş · Esc ile durdur' : 'W A S D · Q / E kot · Sürükle bak · Çift tık aç/kapat · Esc çık'}</p>
       {error && <p className="message" role="alert">{error}</p>}
     </section>
   );

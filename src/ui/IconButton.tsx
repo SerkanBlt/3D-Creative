@@ -23,6 +23,7 @@ const paths = {
   windows: 'M4 4h16v16H4zm8 0v16M4 12h16',
   apply: 'm5 12 4 4 10-10',
   trash: 'M4 7h16m-14 0 1 13h10l1-13M9 7V4h6v3m-5 4v5m4-5v5',
+  autoFlight: 'M3 13a9 9 0 1 0 3-7M3 5v8h7m1 1 6-3-3 6',
   flight: 'M12 21 9 14l-7-3 20-9-10 19ZM9 14l5-5',
   record: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
   stop: 'M6 6h12v12H6z',

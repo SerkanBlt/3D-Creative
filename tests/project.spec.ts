@@ -505,3 +505,53 @@ test('dolabın yalnızca tıklanan kapağını açar', async ({ page }) => {
   const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(saved.objects[0].cabinetLeaves).toEqual([true, false]);
 });
+
+test('kapı tarafını ve pencere kanatlarını kaydeder, raf ve küvet ekler', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Kapı ekle' }).click();
+  await page.getByLabel('Kapı açılma tarafı').selectOption('left');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Pencere ekle' }).click();
+  await page.getByLabel('Kanat 1.1').selectOption('fixed');
+  await page.getByLabel('Kanat 1.2').selectOption('right');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Pencereyi aç' }).click();
+
+  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Raf ekle' }).click();
+  await page.getByLabel('Raf satır sayısı').fill('4');
+  await page.getByLabel('Raf sütun sayısı').fill('3');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByText('Banyo kataloğu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Küvet ekle' }).click();
+
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const save = await pending;
+  const project = JSON.parse(await readFile((await save.path())!, 'utf8'));
+  expect(project.doors[0].openingSide).toBe('left');
+  expect(project.windows[0].panes).toEqual([{ row: 0, column: 1, side: 'right', open: true }]);
+  expect(project.objects[0]).toMatchObject({ model: 'shelf', shelfRows: 4, shelfColumns: 3 });
+  expect(project.objects[1].model).toBe('tub');
+});
+
+test('uçuşta çift tıklama kapıyı açar ve otomatik tur başlatılıp durdurulur', async ({ page }) => {
+  await page.goto('/');
+  const fixture = { version: 4, objects: [], floors: [{ x: 0, y: 0, w: 4, d: 3 }], walls: [],
+    windows: [], labels: [], doors: [{ id: 'door-test', name: 'Kapı', x: 1.5, y: .5, len: 1, closed: 0, open: 90, isOpen: false }] };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'uçuş-kapı.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  await expect(page.getByRole('heading', { name: 'uçuş-kapı' })).toBeVisible();
+  const flight = page.getByRole('button', { name: 'Uçuş', exact: true });
+  await flight.click();
+  await page.locator('canvas').dblclick();
+  await expect(page.getByLabel('Kapı açık')).toBeChecked();
+  await flight.hover();
+  await page.getByRole('button', { name: 'Otomatik uçuş', exact: true }).click();
+  await expect(page.getByText('Otomatik uçuş · Esc ile durdur')).toBeVisible();
+  const slider = page.getByRole('slider', { name: 'Uçuş zaman çizelgesi' });
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(100);
+  await page.getByRole('button', { name: 'Otomatik uçuşu durdur' }).click();
+  await expect(slider).toHaveValue('0');
+});

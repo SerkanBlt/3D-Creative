@@ -1,3 +1,4 @@
+import { doorPose } from './doorPose';
 import type { Footprint, Project } from './schema';
 import { sameSelection, type Selection } from './architecture';
 
@@ -27,11 +28,10 @@ function selectionEdges(project: Project, selection: Exclude<Selection, null>): 
   if (kind === 'doors') {
     const door = project.doors[index];
     if (!door) return;
-    const slid = door.motion === 'sliding';
-    const a = slid || door.isOpen === false ? door.closed : door.open;
-    const distance = door.len * (slid && door.isOpen !== false ? 1.5 : .5);
-    return rotated({ x: door.x + Math.cos(a * Math.PI / 180) * distance,
-      y: door.y + Math.sin(a * Math.PI / 180) * distance, w: door.len, d: .04 }, door.z ?? 0, a);
+    const pose = doorPose(door, door.isOpen !== false);
+    const distance = door.len * pose.sign / 2;
+    return rotated({ x: pose.x + Math.cos(pose.angle) * distance,
+      y: pose.y + Math.sin(pose.angle) * distance, w: door.len, d: .04 }, door.z ?? 0, pose.angle * 180 / Math.PI);
   }
   if (kind === 'windows') {
     const window = project.windows[index];
