@@ -73,3 +73,16 @@ li i { width: .7rem; height: .7rem; border-radius: .2rem; flex: 0 0 auto; }
   aside { max-height: 26rem; }
 }
 
+
+button:disabled { opacity: .5; cursor: default; }
+aside { overflow: auto; }
+.furniture-list-heading { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+aside ul { flex: 0 1 auto; min-height: 2.75rem; max-height: 13rem; }
+aside li { padding: .15rem 0; }
+aside li button { display: flex; align-items: center; gap: .6rem; text-align: left; width: 100%; border-color: transparent; }
+.properties { border-top: 1px solid #dbdad3; padding-top: .8rem; margin-top: .8rem; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .65rem; }
+.fields label { font-size: .85rem; }
+.fields input { display: block; width: 100%; padding: .35rem; font: inherit; border: 1px solid #b5b8b0; border-radius: .3rem; }
+.snap { display: flex; align-items: center; gap: .3rem; margin: .55rem 0; }
+.properties .message { margin: .5rem 0; }

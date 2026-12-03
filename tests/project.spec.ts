@@ -49,3 +49,26 @@ test('bozuk dosya açık sahneyi değiştirmez', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Yeni proje' })).toBeVisible();
 });
 
+
+test('mobilya seçimini, düzenlemeyi, geri almayı ve silmeyi tamamlar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  const item = page.getByRole('button', { name: 'Mobilya 1', exact: true });
+  await expect(item).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await page.locator('canvas').click({ position: { x: 25, y: 140 } });
+  await expect(item).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('canvas').click();
+  await expect(item).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('X konumu (m)').fill('0.13');
+  await page.getByLabel('Genişlik (m)').fill('1.4');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await expect(page.getByLabel('X konumu (m)')).toHaveValue('0.15');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.4');
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1');
+  await page.getByRole('button', { name: 'Yinele' }).click();
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.4');
+  await page.getByRole('button', { name: 'Mobilyayı sil' }).click();
+  await expect(item).toHaveCount(0);
+});

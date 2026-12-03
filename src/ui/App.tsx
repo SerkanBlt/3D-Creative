@@ -1,9 +1,16 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useReducer, useRef, useState, type ChangeEvent } from 'react';
 import { newProject, parseProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
+import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
+import { FurnitureProperties } from './FurnitureProperties';
 
 export function App() {
-  const [project, setProject] = useState(newProject);
+  const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
+  const { project, selected } = editor.current;
+  const furniture = project.objects.find(item => item.id === selected);
+  const [snap, setSnap] = useState(true);
+  const [openRevision, setOpenRevision] = useState(0);
+  const appliedRevision = useRef(-1);
   const [projectName, setProjectName] = useState('Yeni proje');
   const [mode, setMode] = useState<'plan' | 'orbit'>(project.view.is2D ? 'plan' : 'orbit');
   const [error, setError] = useState('');
@@ -15,7 +22,7 @@ export function App() {
 
   useEffect(() => {
     try {
-      scene.current = new SceneManager(viewport.current!);
+      scene.current = new SceneManager(viewport.current!, id => dispatch({ type: 'select', id }));
     } catch {
       setSceneError('3D görünümü başlatılamadı. Tarayıcıda WebGL 2 desteğini kontrol edin.');
     }
@@ -24,7 +31,11 @@ export function App() {
       scene.current = null;
     };
   }, []);
-  useEffect(() => { scene.current?.setProject(project); }, [project]);
+  useEffect(() => {
+    scene.current?.setProject(project, appliedRevision.current !== openRevision);
+    appliedRevision.current = openRevision;
+  }, [project, openRevision]);
+  useEffect(() => { scene.current?.setSelection(selected); }, [project, selected]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
 
   async function openFile(event: ChangeEvent<HTMLInputElement>) {
@@ -35,7 +46,8 @@ export function App() {
     try {
       const next = parseProject(await file.text());
       if (request !== openRequest.current) return;
-      setProject(next);
+      dispatch({ type: 'open', project: next });
+      setOpenRevision(revision => revision + 1);
       setMode(next.view.is2D ? 'plan' : 'orbit');
       setProjectName(file.name.replace(/\.json$/i, ''));
       setError('');
@@ -75,6 +87,8 @@ export function App() {
             <button aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}>2D Plan</button>
             <button aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')}>3D Orbit</button>
             <button onClick={() => scene.current?.frame()}>Ortala</button>
+            <button disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })}>Geri al</button>
+            <button disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })}>Yinele</button>
           </div>
           <div className="viewport" ref={viewport} />
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
@@ -87,13 +101,27 @@ export function App() {
             <div><dt>Pencere</dt><dd>{project.windows.length}</dd></div>
             <div><dt>Kapı</dt><dd>{project.doors.length}</dd></div>
           </dl>
-          <h3>Mobilyalar <span>{project.objects.length}</span></h3>
+          <div className="furniture-list-heading">
+            <h3>Mobilyalar <span>{project.objects.length}</span></h3>
+            <button disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })}>Mobilya ekle</button>
+          </div>
           <ul>{project.objects.map(object => (
-            <li key={object.id}><i style={{ backgroundColor: object.color }} />{object.name}</li>
+            <li key={object.id}>
+              <button aria-pressed={object.id === selected} onClick={() => dispatch({ type: 'select', id: object.id })}>
+                <i style={{ backgroundColor: object.color }} />{object.name}
+              </button>
+            </li>
           ))}</ul>
+          {furniture && (
+            <FurnitureProperties
+              key={[furniture.id, ...furnitureFields.map(field => furniture[field])].join('/')}
+              furniture={furniture} snap={snap} setSnap={setSnap}
+              apply={fields => dispatch({ type: 'edit', project: editFurniture(project, furniture.id, fields, snap) })}
+              remove={() => dispatch({ type: 'delete' })}
+            />
+          )}
         </aside>
       </div>
     </main>
   );
 }
-

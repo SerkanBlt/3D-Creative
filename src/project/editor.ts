@@ -1,0 +1,84 @@
+import type { Furniture, Project } from './schema';
+
+export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
+export const furnitureFields = ['x', 'y', 'z', 'w', 'd', 'h', 'a'] as const;
+
+export function editFurniture(project: Project, id: number, fields: FurnitureFields, snap: boolean) {
+  if (!furnitureFields.every(key => Number.isFinite(fields[key]))) {
+    throw new Error('Bütün ölçü ve konum alanlarına bir sayı girin.');
+  }
+  if (fields.w < .05 || fields.w > 10 || fields.d < .05 || fields.d > 10 ||
+      fields.h < .05 || fields.h > 10 || Math.abs(fields.z) > 10) {
+    throw new Error('Boyutlar 0,05–10 m, yükseklik konumu −10–10 m arasında olmalı.');
+  }
+  const position = (value: number) => snap ? Math.round(value * 20) / 20 : value;
+  const next = { ...fields, x: position(fields.x), y: position(fields.y), z: position(fields.z) };
+  const object = project.objects.find(item => item.id === id);
+  if (!object || furnitureFields.every(key => object[key] === next[key])) return project;
+  return { ...project, objects: project.objects.map(item => item.id === id ? { ...item, ...next } : item) };
+}
+
+interface Snapshot {
+  project: Project;
+  selected: number | null;
+}
+
+export interface Editor {
+  current: Snapshot;
+  past: Snapshot[];
+  future: Snapshot[];
+}
+
+type Action =
+  | { type: 'open'; project: Project }
+  | { type: 'select'; id: number | null }
+  | { type: 'edit'; project: Project }
+  | { type: 'add' }
+  | { type: 'delete' }
+  | { type: 'undo' }
+  | { type: 'redo' };
+
+export function createEditor(project: Project): Editor {
+  return { current: { project, selected: null }, past: [], future: [] };
+}
+
+function commit(editor: Editor, current: Snapshot): Editor {
+  if (editor.current.project === current.project) return editor;
+  return { current, past: [...editor.past.slice(-99), editor.current], future: [] };
+}
+
+export function updateEditor(editor: Editor, action: Action): Editor {
+  const { project, selected } = editor.current;
+  switch (action.type) {
+    case 'open':
+      return createEditor(action.project);
+    case 'select':
+      return { ...editor, current: { project, selected: action.id } };
+    case 'edit':
+      return commit(editor, { project: action.project, selected });
+    case 'add': {
+      if (project.objects.length >= 500) return editor;
+      const ids = new Set(project.objects.map(item => item.id));
+      let id = 1;
+      while (ids.has(id)) id += 1;
+      const floor = project.floors[0];
+      const object: Furniture = {
+        id, name: 'Mobilya ' + id, color: '#668975',
+        x: floor ? floor.x + floor.w / 2 : 0, y: floor ? floor.y + floor.d / 2 : 0,
+        z: floor?.z ?? 0, w: 1, d: .6, h: .75, a: 0,
+      };
+      return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id });
+    }
+    case 'delete':
+      if (selected === null) return editor;
+      return commit(editor, { project: { ...project, objects: project.objects.filter(item => item.id !== selected) }, selected: null });
+    case 'undo': {
+      const current = editor.past.at(-1);
+      return current ? { current, past: editor.past.slice(0, -1), future: [editor.current, ...editor.future] } : editor;
+    }
+    case 'redo': {
+      const current = editor.future[0];
+      return current ? { current, past: [...editor.past, editor.current], future: editor.future.slice(1) } : editor;
+    }
+  }
+}

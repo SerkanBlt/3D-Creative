@@ -91,6 +91,7 @@ export function createPlan(project: Project) {
     mesh.position.set(object.x, object.z + object.h / 2, object.y);
     mesh.rotation.y = -object.a * Math.PI / 180;
     mesh.name = object.name;
+    mesh.userData.furnitureId = object.id;
     plan.add(mesh);
   }
   return plan;
@@ -104,4 +105,3 @@ export function disposePlan(plan: Group) {
     }
   });
 }
-

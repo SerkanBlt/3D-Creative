@@ -1,6 +1,6 @@
 import {
   Box3, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
-  PerspectiveCamera, Scene, Vector3, WebGLRenderer,
+  Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Project } from '../project/schema';
@@ -18,14 +18,18 @@ export class SceneManager {
   private project?: Project;
   private mode: 'plan' | 'orbit' = 'orbit';
   private extent = 1;
+  private readonly raycaster = new Raycaster();
+  private pointerStart?: Vector2;
 
-  constructor(private readonly host: HTMLElement) {
+  constructor(private readonly host: HTMLElement, private readonly onSelect: (id: number | null) => void) {
     const sunlight = new DirectionalLight('#fff1df', 2.25);
     sunlight.position.set(-5, 10, 6);
     this.scene.add(new HemisphereLight('#f7f5ff', '#8c7b68', 2), sunlight);
     this.renderer.domElement.setAttribute('aria-label', '3D sahne');
     this.renderer.domElement.addEventListener('webglcontextrestored', this.draw);
     this.host.append(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('pointerdown', this.beginPick);
+    this.renderer.domElement.addEventListener('pointerup', this.endPick);
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
     this.controls.addEventListener('change', this.draw);
@@ -33,7 +37,7 @@ export class SceneManager {
     this.observer.observe(host);
   }
 
-  setProject(project: Project) {
+  setProject(project: Project, resetView: boolean) {
     const next = createPlan(project);
     if (this.plan) {
       this.scene.remove(this.plan);
@@ -45,8 +49,38 @@ export class SceneManager {
     this.bounds.setFromObject(next);
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
     this.scene.background = new Color(project.view.darkScene ? '#202731' : '#deded6');
-    this.setMode(project.view.is2D ? 'plan' : 'orbit');
+    if (resetView) this.setMode(project.view.is2D ? 'plan' : 'orbit');
+    else this.draw();
   }
+
+  setSelection(id: number | null) {
+    for (const object of this.plan?.children ?? []) {
+      if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
+        object.material.emissive.set(id !== null && object.userData.furnitureId === id ? '#177a43' : '#000000');
+      }
+    }
+    this.draw();
+  }
+
+  private beginPick = (event: PointerEvent) => {
+    this.pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : undefined;
+  };
+
+  private endPick = (event: PointerEvent) => {
+    const start = this.pointerStart;
+    this.pointerStart = undefined;
+    if (event.button !== 0 || !start || start.distanceTo(new Vector2(event.clientX, event.clientY)) > 4 || !this.plan) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const pointer = new Vector2(
+      (event.clientX - rect.left) / rect.width * 2 - 1,
+      -(event.clientY - rect.top) / rect.height * 2 + 1,
+    );
+    this.raycaster.setFromCamera(pointer, this.mode === 'orbit' ? this.camera : this.top);
+    const hit = this.raycaster.intersectObjects(this.plan.children, false)[0];
+    const id: unknown = hit?.object.userData.furnitureId;
+    this.onSelect(typeof id === 'number' ? id : null);
+  };
 
   setMode(mode: 'plan' | 'orbit') {
     this.mode = mode;
@@ -114,8 +148,9 @@ export class SceneManager {
     this.controls.dispose();
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.draw);
     if (this.plan) disposePlan(this.plan);
+    this.renderer.domElement.removeEventListener('pointerdown', this.beginPick);
+    this.renderer.domElement.removeEventListener('pointerup', this.endPick);
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
 }
-

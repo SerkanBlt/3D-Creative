@@ -41,9 +41,12 @@ V6.8, proje JSON'unda 1–4 arası şema sürümlerini kullanır. V7 bunları me
 
 Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JSON'da taşınır. Yüklenen projenin kaynağı değiştirilmeden V7 dosyası indirilir. V6.8'de düzenlemeye devam etmek için orijinal JSON'u kullanın. Uçuş kayıtları ayrı bir kayıt biçimidir.
 
-## Bu aşamanın kapsamı
+## V7.1 modelleme
 
-V7 şu anda JSON içe/dışa aktarma, sahne özeti ve temel 2D/3D görüntüleme sağlar. Mobilyalar blok veya silindir, kapılar ve pencereler sadeleştirilmiş geometriyle gösterilir. Oda etiketleri, ölçüler ve eski 2D kaydırma görünümü ekrana aktarılmayı bekliyor. Nesne seçimi ve düzenleme, ekleme/silme, snap, geri alma/yenileme, kapı/pencere animasyonları, çarpışmalı uçuş, uçuş kaydı ve otomatik yerel kayıt sonraki aşamaya ait.
+V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere düzenleme ile doğrudan sürükleme bu adımın sonrasına ait.
+
+## V7.0 görüntüleme
+
+V7 şu anda JSON içe/dışa aktarma, sahne özeti ve temel 2D/3D görüntüleme sağlar. Mobilyalar blok veya silindir, kapılar ve pencereler sadeleştirilmiş geometriyle gösterilir. Oda etiketleri, ölçüler ve eski 2D kaydırma görünümü ekrana aktarılmayı bekliyor. Kapı ve pencere animasyonları, çarpışmalı uçuş, uçuş kaydı ve otomatik yerel kayıt sonraki aşamalara ait.
 
 Otomatik testler tests/fixtures/sentetik-plan.json dosyasını kullanır. Kişisel proje JSON dosyalarınızı yerelde tutun. Eski şemalar için varsayılanlar src/project/legacy-defaults.json dosyasında bulunur.
-
