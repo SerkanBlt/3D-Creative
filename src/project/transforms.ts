@@ -38,7 +38,8 @@ export function transformTarget(project: Project, selection: Selection): Transfo
     return { x: door.x + Math.cos(radians(a)) * distance,
       y: door.y + Math.sin(radians(a)) * distance, z: door.z ?? 0,
       w: door.len, d: .04, h: Math.min(project.view.wh, door.h ?? 2.15), a,
-      orthogonal: false, handles: ['right', 'rotate', 'elevate', 'height'] };
+      orthogonal: false, handles: project.walls.some(wall => wall.id === door.hostId)
+        ? ['right', 'elevate', 'height'] : ['right', 'rotate', 'elevate', 'height'] };
   }
   if (kind === 'windows') {
     const window = project.windows[index];
@@ -108,7 +109,11 @@ export function transformSelection(
       if (!rotation) return project;
       values.open += rotation;
       values.closed += rotation;
-    } else values.len = clamp(step(values.len + amount), .05, 50);
+    } else {
+      const host = project.walls.find(wall => wall.id === project.doors[index].hostId);
+      const max = host ? Math.max(host.w, host.d) - (values.offset ?? 0) : 50;
+      values.len = clamp(step(values.len + amount), Math.min(.05, max), max);
+    }
     return apply();
   }
 
@@ -138,7 +143,10 @@ export function transformSelection(
       const offset = window.offset ?? (vertical ? window.y - wall.y : window.x - wall.x);
       return { ...window, width, offset: Math.max(0, Math.max(wall.w, wall.d) - width - offset) };
     });
-    return apply({ ...project, windows });
+    const doors = project.doors.map(door => door.hostId === wall.id ? {
+      ...door, offset: Math.max(0, Math.max(wall.w, wall.d) - door.len - (door.offset ?? 0)),
+    } : door);
+    return apply({ ...project, windows, doors });
   }
 
   const dimension = horizontal ? 'w' : 'd';

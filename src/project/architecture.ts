@@ -1,4 +1,4 @@
-import type { Footprint, Project, Wall, WindowOpening } from './schema';
+import type { Door, Footprint, Project, Wall, WindowOpening } from './schema';
 import { doorMaterials, floorMaterials, isMaterialColor } from './materials';
 
 export const architectureKinds = ['walls', 'floors', 'doors', 'windows'] as const;
@@ -32,6 +32,36 @@ function attachedWindow(window: WindowOpening, wall: Wall) {
   return { ...window, ...wallOpeningArea(wall, width, offset), width, offset };
 }
 
+export function attachedDoor(door: Door, wall: Wall): Door {
+  const vertical = wall.d > wall.w;
+  const length = Math.max(wall.w, wall.d);
+  const len = Math.min(length, door.len);
+  const offset = Math.min(length - len, Math.max(0, door.offset ?? 0));
+  const closed = vertical ? 90 : 0;
+  return { ...door, hostId: wall.id, offset, len,
+    x: wall.x + (vertical ? wall.w / 2 : offset), y: wall.y + (vertical ? offset : wall.d / 2),
+    closed, open: closed + (door.open - door.closed) };
+}
+
+function openingSpace(project: Project, wall: Wall, preferred: number) {
+  const spans = [
+    ...project.doors.filter(door => door.hostId === wall.id).map(door => ({ start: door.offset ?? 0, width: door.len })),
+    ...project.windows.filter(window => window.hostId === wall.id).map(window => ({
+      start: window.offset ?? 0, width: window.width ?? Math.max(window.w, window.d),
+    })),
+  ].sort((first, second) => first.start - second.start);
+  const length = Math.max(wall.w, wall.d);
+  let cursor = 0;
+  let best = { offset: 0, width: 0 };
+  for (const span of [...spans, { start: length, width: 0 }]) {
+    const gap = span.start - cursor;
+    if (gap >= preferred) return { offset: cursor, width: preferred };
+    if (gap > best.width) best = { offset: cursor, width: gap };
+    cursor = Math.max(cursor, span.start + span.width);
+  }
+  return best.width >= .1 ? best : undefined;
+}
+
 export function architectureTitle(project: Project, selection: ArchitectureSelection) {
   const { kind, index } = selection;
   const item = project[kind][index];
@@ -53,8 +83,11 @@ export function architectureFields(project: Project, selection: ArchitectureSele
       return { x, y, z, w, d, h: h ?? (Math.min(w, d) < .09 ? .85 : 2.6) };
     }
     case 'doors': {
-      const { len, closed, open, isOpen, z, h } = project.doors[index];
-      return { x, y, z: z ?? 0, h: h ?? 2.15, len, closed, open, isOpen: isOpen === false ? 0 : 1 };
+      const { len, closed, open, isOpen, z, h, hostId, offset } = project.doors[index];
+      const fields = { z: z ?? 0, h: h ?? 2.15, len, isOpen: isOpen === false ? 0 : 1 };
+      return project.walls.some(wall => wall.id === hostId)
+        ? { ...fields, offset: offset ?? 0, open: open - closed }
+        : { ...fields, x, y, closed, open };
     }
     case 'windows': {
       const { sill, height, w, d, hostId, width, offset, isOpen } = project.windows[index];
@@ -107,18 +140,25 @@ export function editArchitecture(
         z: position('z'), h: measure('h', .05, 2.6), color: material ?? current.color };
       const windows = project.windows.map(window =>
         window.hostId === wall.id ? attachedWindow(window, wall) : window);
-      return { ...project, walls: replace(project.walls, index, wall), windows };
+      const doors = project.doors.map(door => door.hostId === wall.id
+        ? attachedDoor({ ...door, z: (door.z ?? 0) + wall.z - current.z }, wall) : door);
+      return { ...project, walls: replace(project.walls, index, wall), windows, doors };
     }
     case 'doors': {
       const current = project.doors[index];
       if (material !== undefined && material !== current.finish && !Object.hasOwn(doorMaterials, material)) {
         throw new Error('Geçerli bir kapı yüzeyi seçin.');
       }
-      const door = { ...current, x: position('x'), y: position('y'), finish: material ?? current.finish,
+      const host = project.walls.find(wall => wall.id === current.hostId);
+      const length = host ? Math.max(host.w, host.d) : Infinity;
+      const len = measure('len', Number.MIN_VALUE, length);
+      const next = { ...current, finish: material ?? current.finish,
         z: values.z === undefined ? current.z : position('z', -10, 10),
         h: values.h === undefined ? current.h : measure('h', .05, 2.6),
-        len: measure('len', Number.MIN_VALUE), closed: measure('closed'), open: measure('open'),
-        isOpen: measure('isOpen', 0, 1) === 1 };
+        len, isOpen: measure('isOpen', 0, 1) === 1 };
+      const door = host ? attachedDoor({ ...next, closed: 0, open: measure('open'),
+        offset: position('offset', 0, length - len) }, host)
+        : { ...next, x: position('x'), y: position('y'), closed: measure('closed'), open: measure('open') };
       return { ...project, doors: replace(project.doors, index, door) };
     }
     case 'windows': {
@@ -146,6 +186,7 @@ export function addArchitecture(project: Project, kind: ArchitectureKind, select
   const floor = project.floors[0];
   const x = floor?.x ?? 0;
   const y = floor?.y ?? 0;
+  const host = typeof selected === 'object' && selected?.kind === 'walls' ? project.walls[selected.index] : undefined;
   switch (kind) {
     case 'floors':
       return { ...project, floors: [...project.floors, { x, y, z: 0, w: 4, d: 3, surface: 'wood' }] };
@@ -159,19 +200,23 @@ export function addArchitecture(project: Project, kind: ArchitectureKind, select
       const ids = new Set(project.doors.map(door => door.id));
       let suffix = 1;
       while (ids.has('door-new-' + suffix)) suffix += 1;
-      return { ...project, doors: [...project.doors, {
-        id: 'door-new-' + suffix, name: 'Kapı ' + suffix, x, y, len: .9, closed: 0, open: 90, isOpen: false, motion: 'sliding',
-      }] };
+      const door: Door = { id: 'door-new-' + suffix, name: 'Kapı ' + suffix,
+        x, y, len: .9, closed: 0, open: 90, isOpen: false, motion: 'sliding' };
+      if (!host) return { ...project, doors: [...project.doors, door] };
+      const space = openingSpace(project, host, door.len);
+      return space ? { ...project, doors: [...project.doors, attachedDoor({
+        ...door, len: space.width, offset: space.offset, z: host.z,
+      }, host)] } : project;
     }
     case 'windows': {
       const ids = new Set(project.windows.map(window => window.id));
       let suffix = 1;
       while (ids.has('win-new-' + suffix)) suffix += 1;
-      const host = typeof selected === 'object' && selected?.kind === 'walls' ? project.walls[selected.index] : undefined;
       const opening = { id: 'win-new-' + suffix, name: 'Pencere ' + suffix,
         x, y, w: 1, d: .15, sill: .65, height: 1.1 };
-      const window = host ? attachedWindow({ ...opening, hostId: host.id, width: 1, offset: 0 }, host) : opening;
-      return { ...project, windows: [...project.windows, window] };
+      if (!host) return { ...project, windows: [...project.windows, opening] };
+      const space = openingSpace(project, host, 1);
+      return space ? { ...project, windows: [...project.windows, attachedWindow({ ...opening, hostId: host.id, ...space }, host)] } : project;
     }
   }
 }
@@ -190,7 +235,12 @@ export function removeArchitecture(project: Project, { kind, index }: Architectu
         const { hostId, offset, width, ...detached } = window;
         return detached;
       });
-      return { ...project, walls: remove(project.walls), windows };
+      const doors = project.doors.map(door => {
+        if (door.hostId !== wall.id) return door;
+        const { hostId, offset, ...detached } = door;
+        return detached;
+      });
+      return { ...project, walls: remove(project.walls), windows, doors };
     }
   }
 }

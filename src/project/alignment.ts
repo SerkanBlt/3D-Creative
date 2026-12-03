@@ -1,5 +1,5 @@
 import type { Footprint, Project } from './schema';
-import type { Selection } from './architecture';
+import { sameSelection, type Selection } from './architecture';
 
 export interface AlignmentGuide { x?: number; y?: number; z: number }
 interface Edges { minX: number; maxX: number; minY: number; maxY: number; z: number }
@@ -41,7 +41,7 @@ function selectionEdges(project: Project, selection: Exclude<Selection, null>): 
   return item && rectangle(item, item.z);
 }
 
-export function clingPlacement(project: Project, selected: Exclude<Selection, null>, delta: { x: number; y: number }) {
+export function clingPlacement(project: Project, selected: Exclude<Selection, null>, delta: { x: number; y: number }, ignored: Selection[] = []) {
   const target = selectionEdges(project, selected);
   if (!target) return { delta };
   const elevation = target.z;
@@ -70,12 +70,16 @@ export function clingPlacement(project: Project, selected: Exclude<Selection, nu
     }
   }
 
-  for (const item of project.objects) if (item.id !== selected) match(rotated(item, item.z, item.a));
+  for (const item of project.objects) {
+    if (item.id !== selected && !ignored.includes(item.id)) match(rotated(item, item.z, item.a));
+  }
   for (const kind of ['walls', 'floors', 'doors', 'windows'] as const) {
     project[kind].forEach((_, index) => {
-      if (typeof selected === 'object' && selected.kind === kind && selected.index === index) return;
-      if (kind === 'windows' && typeof selected === 'object' && selected.kind === 'walls'
-          && project.windows[index].hostId === project.walls[selected.index]?.id) return;
+      const candidate = { kind, index };
+      if (sameSelection(selected, candidate) || ignored.some(item => sameSelection(item, candidate))) return;
+      if ((kind === 'windows' || kind === 'doors') && [selected, ...ignored].some(item =>
+        typeof item === 'object' && item?.kind === 'walls'
+        && project[kind][index].hostId === project.walls[item.index]?.id)) return;
       const edges = selectionEdges(project, { kind, index });
       if (edges) match(edges);
     });

@@ -1,22 +1,21 @@
 import { architectureFields, editArchitecture, sameSelection, type Selection } from './architecture';
-import type { Project, Wall } from './schema';
+import type { Project } from './schema';
 import { clingPlacement } from './alignment';
 
 export interface PlanDelta { x: number; y: number }
 const zero: PlanDelta = { x: 0, y: 0 };
 
-function wallForWindow(project: Project, selection: Selection) {
-  if (typeof selection !== 'object' || selection?.kind !== 'windows') return undefined;
-  const hostId = project.windows[selection.index]?.hostId;
-  return project.walls.find(wall => wall.id === hostId);
-}
-
-function span(project: Project, index: number, wall: Wall) {
-  const window = project.windows[index];
+function attachedSpan(project: Project, selection: Selection) {
+  if (typeof selection !== 'object' || !selection ||
+      (selection.kind !== 'windows' && selection.kind !== 'doors')) return undefined;
+  const index = selection.index;
+  const item = project[selection.kind][index];
+  const wall = project.walls.find(wall => wall.id === item?.hostId);
+  if (!item || !wall) return undefined;
   const vertical = wall.d > wall.w;
-  const offset = window.offset ?? (vertical ? window.y - wall.y : window.x - wall.x);
-  const width = window.width ?? (vertical ? window.d : window.w);
-  return { vertical, offset, end: Math.max(0, Math.max(wall.w, wall.d) - width) };
+  const offset = item.offset ?? (vertical ? item.y - wall.y : item.x - wall.x);
+  const width = 'len' in item ? item.len : item.width ?? (vertical ? item.d : item.w);
+  return { wall, vertical, offset, end: Math.max(0, Math.max(wall.w, wall.d) - width) };
 }
 
 export function placementDelta(project: Project, selection: Selection, raw: PlanDelta, snap: boolean): PlanDelta {
@@ -32,9 +31,9 @@ export function placementDelta(project: Project, selection: Selection, raw: Plan
   };
 
   if (typeof selection === 'object') {
-    const wall = wallForWindow(project, selection);
-    if (wall) {
-      const { vertical, offset, end } = span(project, selection.index, wall);
+    const attached = attachedSpan(project, selection);
+    if (attached) {
+      const { vertical, offset, end } = attached;
       const movement = Math.min(end, Math.max(0, coordinate(offset, vertical ? raw.y : raw.x))) - offset;
       return vertical ? { x: 0, y: movement } : { x: movement, y: 0 };
     }
@@ -43,10 +42,10 @@ export function placementDelta(project: Project, selection: Selection, raw: Plan
   return { x: coordinate(item.x, raw.x) - item.x, y: coordinate(item.y, raw.y) - item.y };
 }
 
-export function alignedPlacement(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling: boolean) {
+export function alignedPlacement(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling: boolean, ignored: Selection[] = []) {
   const delta = placementDelta(project, selection, raw, snap);
-  return cling && selection !== null && !wallForWindow(project, selection) && (raw.x || raw.y)
-    ? clingPlacement(project, selection, delta) : { delta, guide: undefined };
+  return cling && selection !== null && !attachedSpan(project, selection) && (raw.x || raw.y)
+    ? clingPlacement(project, selection, delta, ignored) : { delta, guide: undefined };
 }
 
 export function moveSelection(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling = false): Project {
@@ -63,9 +62,9 @@ export function moveSelection(project: Project, selection: Selection, raw: PlanD
   for (const [key, value] of Object.entries(values)) {
     if (typeof value === 'number') fields[key] = value;
   }
-  const wall = wallForWindow(project, selection);
-  if (wall) {
-    const { offset, vertical, end } = span(project, selection.index, wall);
+  const attached = attachedSpan(project, selection);
+  if (attached) {
+    const { offset, vertical, end } = attached;
     fields.offset = Math.min(end, Math.max(0, offset + (vertical ? delta.y : delta.x)));
   } else {
     fields.x = item.x + delta.x;
@@ -74,9 +73,32 @@ export function moveSelection(project: Project, selection: Selection, raw: PlanD
   return editArchitecture(project, selection, fields, false);
 }
 
+function groupLeaders(project: Project, items: Selection[]) {
+  return items.filter(item => {
+    const attached = attachedSpan(project, item);
+    return !attached || !items.some(other => typeof other === 'object' && other?.kind === 'walls'
+      && project.walls[other.index]?.id === attached.wall.id);
+  });
+}
+
+export function groupPlacement(project: Project, items: Selection[], anchor: Selection, raw: PlanDelta, snap: boolean, cling: boolean) {
+  const leaders = groupLeaders(project, items);
+  const base = leaders.some(item => sameSelection(item, anchor)) ? anchor : leaders[0] ?? null;
+  const placement = alignedPlacement(project, base, raw, snap, cling, items);
+  const delta = leaders.reduce((movement, item) => attachedSpan(project, item)
+    ? placementDelta(project, item, movement, false) : movement, placement.delta);
+  return { delta, guide: delta.x === placement.delta.x && delta.y === placement.delta.y ? placement.guide : undefined };
+}
+
+export function moveGroup(project: Project, items: Selection[], anchor: Selection, raw: PlanDelta, snap: boolean, cling: boolean) {
+  const { delta } = groupPlacement(project, items, anchor, raw, snap, cling);
+  if (!delta.x && !delta.y) return project;
+  return groupLeaders(project, items).reduce((next, item) => moveSelection(next, item, delta, false), project);
+}
+
 export function isMovedTogether(project: Project, selected: Selection, candidate: Selection) {
   if (sameSelection(selected, candidate)) return true;
-  const host = wallForWindow(project, candidate);
+  const host = attachedSpan(project, candidate)?.wall;
   return host !== undefined && typeof selected === 'object' && selected?.kind === 'walls'
     && host.id === project.walls[selected.index]?.id;
 }

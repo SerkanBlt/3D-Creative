@@ -13,13 +13,14 @@ import { SunControl } from './SunControl';
 import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { useProjectFiles } from './useProjectFiles';
 import { applyCovering } from '../project/coverings';
+import { applyWindowOptions } from '../project/windowLayout';
 import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection } from '../project/architecture';
 
 export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
-  const { project, selected } = editor.current;
-  const furniture = project.objects.find(item => item.id === selected);
-  const architecture = typeof selected === 'object' ? selected : null;
+  const { project, selected, group } = editor.current;
+  const furniture = group.length <= 1 ? project.objects.find(item => item.id === selected) : undefined;
+  const architecture = group.length <= 1 && typeof selected === 'object' ? selected : null;
   const [snap, setSnap] = useState(true);
   const [cling, setCling] = useState(false);
   const [alignment, setAlignment] = useState('');
@@ -46,9 +47,9 @@ export function App() {
 
   useEffect(() => {
     try {
-      scene.current = new SceneManager(viewport.current!, id => dispatch({ type: 'select', id }),
-        (id, delta, snapMove, clingMove) => dispatch({ type: 'move', id, delta, snap: snapMove, cling: clingMove }),
-        setFlightState, () => setMode('orbit'), id => dispatch({ type: 'toggleOpening', id }), setAlignment);
+      scene.current = new SceneManager(viewport.current!, (id, extend, preserve) => dispatch({ type: 'select', id, extend, preserve }),
+        (id, delta, snapMove, clingMove, group) => dispatch({ type: 'move', id, delta, snap: snapMove, cling: clingMove, group }),
+        setFlightState, () => setMode('orbit'), (id, leaf) => dispatch({ type: 'toggleOpening', id, leaf }), setAlignment);
     } catch {
       setSceneError('3D görünümü başlatılamadı. Tarayıcıda WebGL 2 desteğini kontrol edin.');
     }
@@ -61,7 +62,7 @@ export function App() {
     scene.current?.setProject(project, appliedRevision.current !== openRevision);
     appliedRevision.current = openRevision;
   }, [project, openRevision]);
-  useEffect(() => { scene.current?.setSelection(selected); }, [project, selected]);
+  useEffect(() => { scene.current?.setSelection(selected, group); }, [project, selected, group]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
   useEffect(() => { scene.current?.setMoveTool(moveTool, snap, cling); }, [moveTool, snap, cling]);
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
@@ -143,7 +144,7 @@ export function App() {
             <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
           </div>
           <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport} />
-          {moveTool && mode !== 'flight' && scene.current && selected !== null && (
+          {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1 && (
             <TransformHandles scene={scene.current} project={project} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
@@ -154,7 +155,7 @@ export function App() {
             {alignment && <span className="alignment-guide">Cling · {alignment}</span>}
           </div>}
           {moveTool && mode !== 'flight' && <p className="move-hint">
-            {selected === null ? 'Taşımak veya döndürmek için bir öğe seçin.' :
+            {selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
               transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Esc iptal et' :
                 'Sürükle veya döndür · Ctrl hizalamayı kapatır · Esc iptal eder'}
           </p>}
@@ -162,6 +163,7 @@ export function App() {
         </section>
         {panelVisible && <aside id="project-panel" aria-label="Proje özeti">
           <h2>{files.name}</h2>
+          {group.length > 1 && <p className="group-count" role="status">{group.length} öğe seçili</p>}
           <dl>
             <div><dt>Zemin</dt><dd>{project.floors.length}</dd></div>
             <div><dt>Duvar</dt><dd>{project.walls.length}</dd></div>
@@ -175,7 +177,7 @@ export function App() {
           <FurnitureCatalog full={project.objects.length >= 500} add={model => dispatch({ type: 'add', model })} />
           <ul>{project.objects.map(object => (
             <li key={object.id}>
-              <button aria-pressed={object.id === selected} onClick={() => dispatch({ type: 'select', id: object.id })}>
+              <button aria-pressed={group.includes(object.id)} onClick={event => dispatch({ type: 'select', id: object.id, extend: event.shiftKey })}>
                 <i style={{ backgroundColor: object.color }} />{object.name}
               </button>
             </li>
@@ -194,8 +196,8 @@ export function App() {
               const item = { kind, index };
               return (
                 <li key={kind + ':' + index}>
-                  <button aria-pressed={sameSelection(item, selected)}
-                    onClick={() => dispatch({ type: 'select', id: item })}>
+                  <button aria-pressed={group.some(member => sameSelection(item, member))}
+                    onClick={event => dispatch({ type: 'select', id: item, extend: event.shiftKey })}>
                     <Icon name={kind} />{architectureTitle(project, item)}
                   </button>
                 </li>
@@ -205,11 +207,12 @@ export function App() {
           {architecture && (
             <ArchitectureProperties
               key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,
-                architecture.kind === 'doors' ? project.doors[architecture.index]?.motion : undefined])}
+                architecture.kind === 'doors' ? project.doors[architecture.index]?.motion
+                  : architecture.kind === 'windows' ? project.windows[architecture.index]?.grid : undefined])}
               project={project} selection={architecture} snap={snap} setSnap={setSnap}
-              apply={(fields, material, covering, motion) => {
+              apply={(fields, material, covering, motion, grid) => {
                 const edited = editArchitecture(project, architecture, fields, snap, material);
-                dispatch({ type: 'edit', project: applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion) });
+                dispatch({ type: 'edit', project: applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion), architecture, motion, grid) });
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: architecture })}
               remove={() => dispatch({ type: 'delete' })}

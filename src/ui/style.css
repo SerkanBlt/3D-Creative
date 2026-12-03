@@ -318,3 +318,6 @@ aside li svg { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .toolbar { transition: none; }
 }
+
+.group-count { margin: .35rem 0 0; color: var(--accent); font-size: .78rem; }
+.catalog-models button { overflow-wrap: anywhere; }

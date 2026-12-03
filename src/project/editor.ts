@@ -1,8 +1,8 @@
 import type { Furniture, Project } from './schema';
 import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
 import { isMaterialColor } from './materials';
-import { moveSelection, type PlanDelta } from './movement';
-import { addArchitecture, removeArchitecture, type ArchitectureKind, type Selection } from './architecture';
+import { moveGroup, type PlanDelta } from './movement';
+import { addArchitecture, removeArchitecture, sameSelection, type ArchitectureKind, type Selection } from './architecture';
 import { toggleOpening } from './openingState';
 
 export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
@@ -29,6 +29,7 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
 interface Snapshot {
   project: Project;
   selected: Selection;
+  group: Selection[];
 }
 
 export interface Editor {
@@ -39,18 +40,18 @@ export interface Editor {
 
 type Action =
   | { type: 'open'; project: Project }
-  | { type: 'select'; id: Selection }
+  | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
-  | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean }
+  | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean; group?: Selection[] }
   | { type: 'add'; model?: FurnitureModel }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
-  | { type: 'toggleOpening'; id: Selection }
+  | { type: 'toggleOpening'; id: Selection; leaf?: number }
   | { type: 'delete' }
   | { type: 'undo' }
   | { type: 'redo' };
 
 export function createEditor(project: Project): Editor {
-  return { current: { project, selected: null }, past: [], future: [] };
+  return { current: { project, selected: null, group: [] }, past: [], future: [] };
 }
 
 function commit(editor: Editor, current: Snapshot): Editor {
@@ -59,16 +60,25 @@ function commit(editor: Editor, current: Snapshot): Editor {
 }
 
 export function updateEditor(editor: Editor, action: Action): Editor {
-  const { project, selected } = editor.current;
+  const { project, selected, group } = editor.current;
   switch (action.type) {
     case 'open':
       return createEditor(action.project);
-    case 'select':
-      return { ...editor, current: { project, selected: action.id } };
+    case 'select': {
+      if (action.id === null) return { ...editor, current: { project, selected: null, group: [] } };
+      const contains = group.some(item => sameSelection(item, action.id));
+      const next = action.extend ? contains ? group.filter(item => !sameSelection(item, action.id)) : [...group, action.id]
+        : action.preserve && contains ? group : [action.id];
+      const primary = action.extend && contains ? next.at(-1) ?? null : action.id;
+      return { ...editor, current: { project, selected: primary, group: next } };
+    }
     case 'edit':
-      return commit(editor, { project: action.project, selected });
-    case 'move':
-      return commit(editor, { project: moveSelection(project, action.id, action.delta, action.snap, action.cling), selected: action.id });
+      return commit(editor, { project: action.project, selected, group });
+    case 'move': {
+      const members = action.group?.length ? action.group : [action.id];
+      return commit(editor, { project: moveGroup(project, members, action.id, action.delta, action.snap, action.cling ?? false),
+        selected: action.id, group: members });
+    }
     case 'add': {
       if (project.objects.length >= 500) return editor;
       const ids = new Set(project.objects.map(item => item.id));
@@ -82,21 +92,20 @@ export function updateEditor(editor: Editor, action: Action): Editor {
         z: floor?.z ?? 0, w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
         ...(action.model ? { model: action.model } : {}),
       };
-      return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id });
+      return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id, group: [id] });
     }
-    case 'addArchitecture':
-      return commit(editor, {
-        project: addArchitecture(project, action.kind, selected),
-        selected: { kind: action.kind, index: project[action.kind].length },
-      });
+    case 'addArchitecture': {
+      const id = { kind: action.kind, index: project[action.kind].length };
+      return commit(editor, { project: addArchitecture(project, action.kind, selected), selected: id, group: [id] });
+    }
     case 'toggleOpening':
-      return commit(editor, { project: toggleOpening(project, action.id), selected: action.id });
+      return commit(editor, { project: toggleOpening(project, action.id, action.leaf), selected: action.id, group: action.id === null ? [] : [action.id] });
     case 'delete':
       if (selected === null) return editor;
       if (typeof selected === 'object') {
-        return commit(editor, { project: removeArchitecture(project, selected), selected: null });
+        return commit(editor, { project: removeArchitecture(project, selected), selected: null, group: [] });
       }
-      return commit(editor, { project: { ...project, objects: project.objects.filter(item => item.id !== selected) }, selected: null });
+      return commit(editor, { project: { ...project, objects: project.objects.filter(item => item.id !== selected) }, selected: null, group: [] });
     case 'undo': {
       const current = editor.past.at(-1);
       return current ? { current, past: editor.past.slice(0, -1), future: [editor.current, ...editor.future] } : editor;

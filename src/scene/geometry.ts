@@ -8,6 +8,7 @@ import type { Selection } from '../project/architecture';
 import { doorMaterials, materialColor } from '../project/materials';
 import { applySurfaceUV, createPlanMaterials } from './surfaces';
 import type { OpeningMotion } from './openingAnimation';
+import { partition, windowLayout } from '../project/windowLayout';
 
 export function center(area: Footprint) {
   return [area.x + area.w / 2, area.y + area.d / 2] as const;
@@ -39,10 +40,17 @@ export function createPlan(project: Project) {
     const windows = project.windows.filter(window => window.hostId === wall.id && !window.hidden);
     const vertical = wall.d > wall.w;
     const length = vertical ? wall.d : wall.w;
-    const spans = windows.map(window => {
-      const start = vertical ? window.y - wall.y : window.x - wall.x;
-      return { start, end: start + (vertical ? window.d : window.w), window };
-    });
+    const spans = [
+      ...windows.map(window => {
+        const start = vertical ? window.y - wall.y : window.x - wall.x;
+        return { start, end: start + (vertical ? window.d : window.w), lower: window.sill, upper: window.sill + window.height };
+      }),
+      ...project.doors.filter(door => door.hostId === wall.id && !door.hidden).map(door => {
+        const start = door.offset ?? 0;
+        const lower = Math.max(0, (door.z ?? 0) - wall.z);
+        return { start, end: start + door.len, lower, upper: lower + (door.h ?? 2.15) };
+      }),
+    ];
     const boundaries = [...new Set([0, length, ...spans.flatMap(span => [span.start, span.end])]
       .map(boundary => Math.min(length, Math.max(0, boundary))))].sort((a, b) => a - b);
     for (let index = 1; index < boundaries.length; index += 1) {
@@ -50,7 +58,6 @@ export function createPlan(project: Project) {
       const end = boundaries[index];
       const midpoint = (start + end) / 2;
       const cuts = spans.filter(span => midpoint >= span.start && midpoint < span.end)
-        .map(({ window }) => ({ lower: window.sill, upper: window.sill + window.height }))
         .sort((a, b) => a.lower - b.lower);
       const area = vertical ? { ...wall, y: wall.y + start, d: end - start }
         : { ...wall, x: wall.x + start, w: end - start };
@@ -70,45 +77,66 @@ export function createPlan(project: Project) {
     const glass = vertical ? { ...window, x: x - .015, w: .03 }
       : { ...window, y: y - .015, d: .03 };
     const height = Math.min(window.height, Math.min(project.view.wh, host?.h ?? Infinity) - window.sill);
-    const half = (vertical ? glass.d : glass.w) / 2;
+    if (height <= 0) continue;
+    const { rows, columns } = windowLayout(window);
+    const length = vertical ? glass.d : glass.w;
+    const bays = partition(columns, length);
+    const levels = partition(rows, window.height);
     const bottom = (host?.z ?? 0) + window.sill;
     const selection = { kind: 'windows', index } as const;
     const material = materials.glass('#b4dbe7', window.covering);
-    const left = vertical ? { ...glass, x: glass.x - .018, d: half }
-      : { ...glass, y: glass.y - .018, w: half };
-    const right = vertical ? { ...glass, y: glass.y + half, d: half }
-      : { ...glass, x: glass.x + half, w: half };
-    if (height <= 0) continue;
-    const trim = Math.min(.038, half * .22, height * .2);
     const frame = materials.solid('#dad8cf');
-    function sash(area: Footprint) {
-      const piece = (from: number, length: number, z: number, h: number, surface: MeshStandardMaterial) => {
-        const part = vertical ? { ...area, y: area.y + from, d: length }
-          : { ...area, x: area.x + from, w: length };
-        return box(part, z, h, surface, selection)!;
-      };
-      const glass = piece(trim, half - 2 * trim, bottom + trim, height - 2 * trim, material);
-      return [
-        glass,
-        piece(0, half, bottom, trim, frame),
-        piece(0, half, bottom + height - trim, trim, frame),
-        piece(0, trim, bottom + trim, height - 2 * trim, frame),
-        piece(half - trim, trim, bottom + trim, height - 2 * trim, frame),
-      ];
+    const hinged = window.motion === 'hinged';
+    const sashParts: Mesh[] = [];
+    for (const [column, bay] of bays.entries()) {
+      for (const level of levels) {
+        const rowBottom = window.height - level.start - level.size;
+        const h = Math.min(level.size, height - rowBottom);
+        if (h <= 0) continue;
+        const sill = bottom + rowBottom;
+        const trim = Math.min(.038, bay.size * .22, h * .2);
+        const track = column === 0 && !hinged ? -.022 : 0;
+        const piece = (from: number, width: number, z: number, partHeight: number, surface: MeshStandardMaterial) => {
+          const start = bay.start + from;
+          const area = vertical ? { ...glass, x: glass.x + track, y: glass.y + start, d: width }
+            : { ...glass, x: glass.x + start, y: glass.y + track, w: width };
+          const mesh = box(area, z, partHeight, surface, selection);
+          if (mesh && column === 0) sashParts.push(mesh);
+        };
+        piece(trim, bay.size - 2 * trim, sill + trim, h - 2 * trim, material);
+        piece(0, bay.size, sill, trim, frame);
+        piece(0, bay.size, sill + h - trim, trim, frame);
+        piece(0, trim, sill + trim, h - 2 * trim, frame);
+        piece(bay.size - trim, trim, sill + trim, h - 2 * trim, frame);
+      }
     }
-    const sliding = sash(left);
-    sash(right);
-    const axis = vertical ? 'z' : 'x';
-    const starts = sliding.map(part => part.position[axis]);
+    const pivotX = vertical ? x : glass.x;
+    const pivotZ = vertical ? glass.y : y;
+    const starts = sashParts.map(part => part.position.clone());
+    const target = Number(window.isOpen === true);
     const apply = (value: number) => {
-      sliding.forEach((part, i) => { part.position[axis] = starts[i] + half * value; });
+      const angle = hinged ? value * Math.PI * (vertical ? -.46 : .46) : 0;
+      const cosine = Math.cos(angle);
+      const sine = Math.sin(angle);
+      const slide = hinged ? 0 : bays[0].size * value;
+      sashParts.forEach((part, i) => {
+        const start = starts[i];
+        const dx = start.x - pivotX;
+        const dz = start.z - pivotZ;
+        part.position.x = pivotX + dx * cosine - dz * sine + (vertical ? 0 : slide);
+        part.position.z = pivotZ + dx * sine + dz * cosine + (vertical ? slide : 0);
+        part.rotation.y = -angle;
+      });
     };
-    const target = window.isOpen === true ? 1 : 0;
-    sliding[0].userData.opening = { key: 'window:' + window.id, target, apply } satisfies OpeningMotion;
+    if (sashParts[0]) sashParts[0].userData.opening = {
+      key: 'window:' + window.id + (hinged ? ':hinged' : ':sliding'), target, apply,
+    } satisfies OpeningMotion;
     apply(target);
   }
   for (const [index, door] of project.doors.entries()) {
-    const height = Math.min(project.view.wh, door.h ?? 2.15);
+    const host = project.walls.find(wall => wall.id === door.hostId);
+    const cut = host ? Math.min(project.view.wh, host.h ?? 2.6) + host.z - (door.z ?? 0) : project.view.wh;
+    const height = Math.min(cut, door.h ?? 2.15);
     if (door.hidden || height <= 0) continue;
     const finish = door.finish ?? (door.glass ? 'glass' : 'oak');
     const color = materialColor(doorMaterials, finish, 'oak');
@@ -135,7 +163,7 @@ export function createPlan(project: Project) {
   }
   for (const object of project.objects) {
     if (isFurnitureModel(object.model)) {
-      addFurnitureModel(plan, object, object.model, color => materials.solid(color, object.covering));
+      addFurnitureModel(plan, object, object.model, (color, glass) => glass ? materials.glass(color) : materials.solid(color, object.covering));
       continue;
     }
     const cylindrical = object.shape === 'cylinder';

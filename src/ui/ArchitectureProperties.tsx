@@ -4,6 +4,8 @@ import type { Project } from '../project/schema';
 import { PropertyPanel } from './PropertyPanel';
 import { CoveringPicker } from './CoveringPicker';
 import { openingIsOpen } from '../project/openingState';
+import { type WindowLayout } from '../project/windowLayout';
+import { WindowSettings, readWindowGrid } from './WindowSettings';
 
 export function currentMaterial(project: Project, { kind, index }: ArchitectureSelection) {
   switch (kind) {
@@ -22,7 +24,7 @@ interface Props {
   selection: ArchitectureSelection;
   snap: boolean;
   setSnap: (value: boolean) => void;
-  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string) => void;
+  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
@@ -57,7 +59,7 @@ export function ArchitectureProperties({ project, selection, snap, setSnap, appl
       </>}
       snap={snap} setSnap={setSnap} remove={remove} removeLabel="Öğeyi sil"
       opening={open === undefined ? undefined : { isOpen: open, label: openingLabel + (open ? 'kapat' : 'aç'), toggle: toggleOpening }}
-      modelSettings={motion && <label className="property-row"><span>Açılma biçimi</span>
+      modelSettings={kind === 'windows' ? <WindowSettings window={project.windows[selection.index]} /> : motion && <label className="property-row"><span>Açılma biçimi</span>
         <select name="motion" aria-label="Açılma biçimi" defaultValue={motion}>
           <option value="sliding">Sürgülü</option><option value="hinged">Menteşeli</option>
         </select>
@@ -67,7 +69,7 @@ export function ArchitectureProperties({ project, selection, snap, setSnap, appl
         const covering = data.get('covering');
         const nextMotion = data.get('motion');
         apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined,
-          typeof nextMotion === 'string' ? nextMotion : undefined);
+          typeof nextMotion === 'string' ? nextMotion : undefined, kind === 'windows' ? readWindowGrid(data) : undefined);
       }}
     />
   );

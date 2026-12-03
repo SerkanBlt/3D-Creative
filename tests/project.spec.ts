@@ -426,3 +426,82 @@ test('kapı ve pencereyi aynı yöntemle açar, dolap ve yatak modellerini ayarl
   await page.getByRole('button', { name: 'Cling', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cling', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('seçilen duvara kapı yerleştirir ve parametrik pencereyi kaydeder', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Duvar ekle' }).click();
+  await page.getByRole('button', { name: 'Kapı ekle' }).click();
+  await expect(page.getByLabel('Duvar boyunca mesafe (m)')).toHaveValue('0');
+  await page.getByRole('button', { name: 'Duvar 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Pencere ekle' }).click();
+  await page.getByLabel('Açılma biçimi').selectOption('hinged');
+  await page.getByLabel('Satır sayısı').selectOption('2');
+  await page.getByLabel('Sütun sayısı').selectOption('3');
+  await page.getByLabel('Satır 1 oranı').fill('2');
+  await page.getByLabel('Sütun 2 oranı').fill('3');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Pencereyi aç' }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pending;
+  const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(project.doors[0]).toMatchObject({ hostId: project.walls[0].id, offset: 0 });
+  expect(project.windows[0]).toMatchObject({ hostId: project.walls[0].id, motion: 'hinged', isOpen: true,
+    grid: { rows: [2, 1], columns: [1, 3, 1] } });
+});
+
+test('beyaz eşya ve banyo öğelerini Shift ile seçer, birlikte taşır ve tek işlemde geri alır', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('Beyaz eşya ve elektronik', { exact: true }).click();
+  await page.getByRole('button', { name: 'Buzdolabı ekle' }).click();
+  await page.getByText('Banyo kataloğu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Lavabo ekle' }).click();
+  await page.getByRole('button', { name: 'Buzdolabı 1', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(page.getByText('2 öğe seçili', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await page.getByRole('button', { name: 'Taşı', exact: true }).click();
+  const bounds = (await page.locator('canvas').boundingBox())!;
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y + 25, { steps: 7 });
+  await page.mouse.up();
+
+  async function savedObjects() {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+    const download = await pending;
+    return JSON.parse(await readFile((await download.path())!, 'utf8')).objects;
+  }
+  const moved = await savedObjects();
+  expect(moved.map((item: { model: string }) => item.model)).toEqual(['fridge', 'basin']);
+  expect(moved[0].x).toBeGreaterThan(0);
+  expect(moved[1].x).toBe(moved[0].x);
+  expect(moved[1].y).toBe(moved[0].y);
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  expect((await savedObjects()).map((item: { x: number }) => item.x)).toEqual([0, 0]);
+});
+
+test('dolabın yalnızca tıklanan kapağını açar', async ({ page }) => {
+  await page.goto('/');
+  const project = {
+    version: 4, units: 'm', floors: [], walls: [], windows: [], doors: [], labels: [],
+    view: { is2D: false, yaw: 0, pitch: .15 },
+    objects: [{ id: 1, name: 'İki kapaklı dolap', model: 'cabinet', x: 0, y: 0, z: 0,
+      w: 1.5, d: .55, h: 1.8, a: 0, color: '#9b8266' }],
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'dolap-test.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
+  });
+  await expect(page.getByRole('heading', { name: 'dolap-test' })).toBeVisible();
+  const canvas = page.locator('canvas');
+  const bounds = (await canvas.boundingBox())!;
+  await canvas.click({ position: { x: bounds.width / 2 - 48, y: bounds.height / 2 } });
+  await expect(page.getByText('1 / 2', { exact: true })).toBeVisible();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pending;
+  const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(saved.objects[0].cabinetLeaves).toEqual([true, false]);
+});

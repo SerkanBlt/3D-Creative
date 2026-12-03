@@ -30,6 +30,7 @@ export interface Furniture extends Footprint {
   model?: string;
   cabinetDoors?: number;
   cabinetOpen?: boolean;
+  cabinetLeaves?: boolean[];
   bedSize?: 'single' | 'double';
   covering?: string;
 }
@@ -48,12 +49,16 @@ export interface WindowOpening extends Footprint, Aperture {
   width?: number;
   offset?: number;
   isOpen?: boolean;
+  motion?: 'hinged' | 'sliding';
+  grid?: { rows: number[]; columns: number[] };
 }
 
 export interface Door extends Aperture {
   x: number;
   y: number;
   len: number;
+  hostId?: number;
+  offset?: number;
   motion?: 'hinged' | 'sliding';
   z?: number;
   h?: number;

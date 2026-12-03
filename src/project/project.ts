@@ -1,5 +1,5 @@
 import defaults from './legacy-defaults.json';
-import { wallOpeningArea } from './architecture';
+import { attachedDoor, wallOpeningArea } from './architecture';
 import type { Project } from './schema';
 
 type RecordValue = Record<string, unknown>;
@@ -115,10 +115,12 @@ export function migrateProject(input: unknown): Project {
   });
   const doors = openings(data, 'doors', legacy).map(value => {
     const row = record(value, 'Geçersiz kapı.');
-    return { ...row, id: value.id, name: name(row.name, 'Kapı'),
+    const door = { ...row, id: value.id, name: name(row.name, 'Kapı'),
       x: required(row, 'x'), y: required(row, 'y'), len: required(row, 'len', Number.MIN_VALUE),
       z: number(row.z, 0, -10, 10), h: number(row.h, 2.15, .05, 2.6),
       closed: required(row, 'closed'), open: required(row, 'open') };
+    const host = walls.find(wall => wall.id === row.hostId);
+    return host ? attachedDoor({ ...door, offset: number(row.offset, 0) }, host) : door;
   });
   const labels = list('labels').map((label): [number, number, string] => {
     if (!Array.isArray(label) || !finite(label[0]) || !finite(label[1]) || typeof label[2] !== 'string') {

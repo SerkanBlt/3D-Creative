@@ -43,7 +43,7 @@ Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JS
 
 ## Düzenleme ve dosya kaydı
 
-Öğeyi seçip **Dönüştür** aracını açın. Kenar tutamaçları karşı kenarı sabit tutar. Renkli tutamaçlarla döndürebilir, öğeyi yükseltebilir veya yüksekliğini değiştirebilirsiniz. Mobilyalar ve kapılar serbestçe döner. Duvar, zemin ve bağımsız pencereler 90° adımlarla döner. Duvara bağlı pencere, duvarla birlikte döner. **Taşı** modunda döndürme tutamacı görünür. **Snap** konumu 5 cm aralıklarına yuvarlar. **Cling** yakındaki öğe kenarlarına hizalar ve kehribar çizgi gösterir. Ctrl basılıyken iki hizalama da geçici olarak devre dışı kalır. Üstteki panel simgesi sağ paneli gizler veya geri açar. **Ctrl+Z** geri alır, **Ctrl+Y** veya **Ctrl+Shift+Z** yineleme yapar.
+Öğeyi seçip **Dönüştür** aracını açın. Kenar tutamaçları karşı kenarı sabit tutar. Renkli tutamaçlarla döndürebilir, öğeyi yükseltebilir veya yüksekliğini değiştirebilirsiniz. Mobilyalar ve kapılar serbestçe döner. Duvar, zemin ve bağımsız pencereler 90° adımlarla döner. Duvara bağlı pencere, duvarla birlikte döner. **Taşı** modunda döndürme tutamacı görünür. **Shift + tıklama** ile sahnede veya listede birden fazla öğe seçip birlikte taşıyabilirsiniz. Duvara bağlı bir açıklık tek başına seçilirse grubu duvar doğrultusunda sınırlar. Duvar da seçiliyse açıklık duvarla birlikte taşınır. **Snap** konumu 5 cm aralıklarına yuvarlar. **Cling** yakındaki öğe kenarlarına hizalar ve kehribar çizgi gösterir. Ctrl basılıyken iki hizalama da geçici olarak devre dışı kalır. Üstteki panel simgesi sağ paneli gizler veya geri açar. **Ctrl+Z** geri alır, **Ctrl+Y** veya **Ctrl+Shift+Z** yineleme yapar.
 
 **Kaydet** mevcut dosya bağlantısını kullanır. **Farklı Kaydet** yeni dosya seçmenizi sağlar. Dosya yazma erişimi sunmayan tarayıcılarda kayıt, benzer adla yeni bir JSON indirmesi olarak yapılır. Öğeye özel kaplama seçenekleri özellik panelinin **Malzeme** bölümündedir.
 
@@ -53,13 +53,13 @@ Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JS
 
 Uçuş zaman çizelgesinde kaydı başlatın, hareket edin ve kaydı durdurun. **Oynat** ve **Duraklat** ile izleyebilir veya imleci sürükleyip istediğiniz zamana gidebilirsiniz. Rota dosyası kameranın konumunu ve bakışını içerir. Aynı sahneyle oynatmak için proje JSON'unu ve uçuş JSON'unu ayrı ayrı açın.
 
-Kapı ve pencereleri sahnede çift tıklayarak veya özellik panelindeki **Aç / Kapat** simgesiyle çalıştırın. Yeni kapılar sürgülüdür. Kapı özelliklerinden menteşeli hareket de seçilebilir. Pencerelerde çerçeveli bir kanat diğerinin üzerine kayar. Dolap kapıları da açılıp kapanır. Model ayarlarında dolap için 1–4 kapı, yatak için tek veya çift kişilik boyut seçebilirsiniz. Tarayıcınız azaltılmış hareket tercihine ayarlıysa değişiklik anında uygulanır.
+Kapı ve pencereleri sahnede çift tıklayarak veya özellik panelindeki **Aç / Kapat** simgesiyle çalıştırın. Duvar seçiliyken kapı veya pencere ekleyin. Açıklık duvardaki boş alana yerleşir ve duvarla taşınır. Kapı ve pencerede sürgülü veya menteşeli hareket seçilebilir. Pencerede ilk sütun açılır. Satır ve sütun sayısını, her bölümün oranını ayrı ayrı ayarlayabilirsiniz. Örneğin 2 ve 1 oranındaki iki sütun, genişliği üçte iki ve üçte bir olarak paylaşır. Satırlar yukarıdan aşağıya numaralanır. Dolapta her kapağı tek tıklamayla ayrı ayrı açıp kapatabilirsiniz. Model ayarlarında dolap için 1–4 kapı, yatak için tek veya çift kişilik boyut seçebilirsiniz. Tarayıcınız azaltılmış hareket tercihine ayarlıysa değişiklik anında uygulanır.
 
 ## V7.2 görüntüleme
 
 Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. 3D Orbit görünümünde **Gölgeler** aracı gölgeleri açıp kapatır. Üzerine gelince veya tıklayınca altındaki panel güneşin yön ve yükseklik açılarını gösterir. Pencere ve cam kapılar ışığı geçiren ayrı bir malzeme kullanır. Bu görüntüleme ayarları için proje dosyası değişikliği gerekmez.
 
-**Mobilya kataloğu** koltuk, masa, sandalye, yatak ve dolap modellerini içerir. Katalogdan eklenen mobilyaların genişlik, derinlik, yükseklik ve rengini mevcut özellik panelinden düzenleyebilirsiniz. Model türü V7 JSON kaydında saklanır.
+**Mobilya kataloğu** koltuk, masa, sandalye, yatak ve dolap modellerini içerir. Katalogdan eklenen mobilyaların genişlik, derinlik, yükseklik ve rengini mevcut özellik panelinden düzenleyebilirsiniz. Model türü V7 JSON kaydında saklanır. Beyaz eşya ve elektronik ile banyo öğeleri kendi katalog gruplarından eklenir.
 
 ## V7.1 modelleme
 

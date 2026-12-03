@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
-import { alignedPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
+import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
 import { createPlan, disposePlan } from './geometry';
 import type { AlignmentGuide } from '../project/alignment';
 import { FlightControls, type FlightState } from './FlightControls';
@@ -16,6 +16,8 @@ import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 interface Drag {
   pointerId: number;
   selected: Exclude<Selection, null>;
+  group: Selection[];
+  leaf?: number;
   start: Vector2;
   point: Vector3;
   plane: Plane;
@@ -45,6 +47,7 @@ export class SceneManager {
   private pointerStart?: Vector2;
   private drag?: Drag;
   private moveTool = false;
+  private selectionGroup: Selection[] = [];
   private snap = true;
   private cling = false;
   private sunAzimuth = -49;
@@ -54,10 +57,10 @@ export class SceneManager {
   private shadows = true;
   private projectionListener?: () => void;
 
-  constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection) => void,
-    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean, cling: boolean) => void,
+  constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection, extend?: boolean, preserve?: boolean) => void,
+    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean, cling: boolean, group: Selection[]) => void,
     onFlightState: (state: FlightState) => void, onFlightExit: () => void,
-    private readonly onToggleOpening: (id: Selection) => void, private readonly onAlignment: (axes: string) => void) {
+    private readonly onToggleOpening: (id: Selection, leaf?: number) => void, private readonly onAlignment: (axes: string) => void) {
     this.flight = new FlightControls(this.camera, this.renderer.domElement, this.draw, onFlightState, onFlightExit);
     this.openings = new OpeningAnimation(() => {
       if (this.mode === 'flight') this.updateColliders();
@@ -109,12 +112,14 @@ export class SceneManager {
     else this.draw();
   }
 
-  setSelection(id: Selection) {
+  setSelection(id: Selection, group: Selection[] = id === null ? [] : [id]) {
+    this.selectionGroup = group;
     this.clearOutlines();
-    if (id !== null) {
+    for (const member of group) {
+      if (member === null) continue;
       const meshes = this.plan?.children.filter((object): object is Mesh =>
-        object instanceof Mesh && sameSelection(object.userData.selection ?? null, id)) ?? [];
-      const item = this.project?.objects.find(object => object.id === id);
+        object instanceof Mesh && sameSelection(object.userData.selection ?? null, member)) ?? [];
+      const item = this.project?.objects.find(object => object.id === member);
       const anchor = meshes[0];
       if (item && anchor && isFurnitureModel(item.model)) {
         const bounds = new BoxGeometry(item.w, item.h, item.d);
@@ -181,31 +186,33 @@ export class SceneManager {
 
   private toggleAtPointer = (event: MouseEvent) => {
     if (this.mode === 'flight' || event.button !== 0) return;
-    this.onToggleOpening(this.hitAt(event)?.object.userData.selection ?? null);
+    const id: Selection = this.hitAt(event)?.object.userData.selection ?? null;
+    if (typeof id === 'object' && !event.shiftKey) this.onToggleOpening(id);
   };
 
   private beginPick = (event: PointerEvent) => {
     if (this.mode === 'flight' || !event.isPrimary || this.drag) return;
     this.pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : undefined;
     const project = this.project;
-    if (!this.pointerStart || !this.moveTool || !project || !this.plan) return;
+    if (!this.pointerStart || !this.moveTool || !project || !this.plan || event.shiftKey) return;
     this.openings.finish();
     const hit = this.hitAt(event);
     const selected: Selection = hit?.object.userData.selection ?? null;
     if (!hit || selected === null || Math.abs(this.raycaster.ray.direction.y) < .04) return;
 
+    const group = this.selectionGroup.some(item => sameSelection(item, selected)) ? this.selectionGroup : [selected];
     const meshes = this.plan.children.flatMap(mesh =>
-      mesh instanceof Mesh && isMovedTogether(project, selected, mesh.userData.selection ?? null)
+      mesh instanceof Mesh && group.some(item => isMovedTogether(project, item, mesh.userData.selection ?? null))
         ? [{ mesh, origin: mesh.position.clone() }] : []);
     this.drag = {
-      pointerId: event.pointerId, selected, start: this.pointerStart, point: hit.point,
+      pointerId: event.pointerId, selected, group, leaf: hit.object.userData.cabinetLeaf, start: this.pointerStart, point: hit.point,
       plane: new Plane(new Vector3(0, 1, 0), -hit.point.y), meshes,
     };
     this.pointerStart = undefined;
     this.renderer.domElement.setPointerCapture(event.pointerId);
     this.renderer.domElement.dataset.dragging = 'true';
     event.stopImmediatePropagation();
-    this.onSelect(selected);
+    this.onSelect(selected, false, true);
   };
 
   private previewMove = (event: PointerEvent) => {
@@ -225,7 +232,7 @@ export class SceneManager {
     const point = this.raycaster.ray.intersectPlane(drag.plane, new Vector3());
     if (!point) return;
     drag.raw = { x: point.x - drag.point.x, y: point.z - drag.point.z };
-    const { delta, guide } = alignedPlacement(project, drag.selected, drag.raw,
+    const { delta, guide } = groupPlacement(project, drag.group, drag.selected, drag.raw,
       this.snap && !event.ctrlKey, this.cling && !event.ctrlKey);
     this.drawAlignment(guide);
     for (const { mesh, origin } of drag.meshes) {
@@ -240,16 +247,20 @@ export class SceneManager {
     if (this.drag) {
       if (this.drag.pointerId !== event.pointerId || event.button !== 0) return;
       this.previewMove(event);
-      const { selected, raw } = this.drag;
+      const { selected, group, raw, leaf } = this.drag;
       this.clearDrag();
-      if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey);
+      if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey, group);
+      else if (leaf !== undefined && group.length === 1) this.onToggleOpening(selected, leaf);
       return;
     }
     const start = this.pointerStart;
     this.pointerStart = undefined;
     if (!event.isPrimary || event.button !== 0 || !start ||
         start.distanceTo(new Vector2(event.clientX, event.clientY)) > 4) return;
-    this.onSelect(this.hitAt(event)?.object.userData.selection ?? null);
+    const hit = this.hitAt(event)?.object.userData;
+    const id: Selection = hit?.selection ?? null;
+    this.onSelect(id, event.shiftKey);
+    if (!event.shiftKey && typeof hit?.cabinetLeaf === 'number') this.onToggleOpening(id, hit.cabinetLeaf);
   };
 
   private drawAlignment(guide?: AlignmentGuide) {

@@ -6,11 +6,15 @@ export function cabinetDoorCount(item: Furniture) {
     ? Math.max(1, Math.min(4, Math.round(item.cabinetDoors))) : 2;
 }
 
+export function cabinetLeafOpen(item: Furniture, index: number) {
+  return typeof item.cabinetLeaves?.[index] === 'boolean' ? item.cabinetLeaves[index] : item.cabinetOpen === true;
+}
+
 export function openingIsOpen(project: Project, selection: Selection): boolean | undefined {
   if (selection === null) return undefined;
   if (typeof selection === 'number') {
     const object = project.objects.find(entry => entry.id === selection);
-    return object?.model === 'cabinet' ? object.cabinetOpen === true : undefined;
+    return object?.model === 'cabinet' ? Array.from({ length: cabinetDoorCount(object) }, (_, i) => i).some(i => cabinetLeafOpen(object, i)) : undefined;
   }
   if (selection.kind === 'doors') {
     const door = project.doors[selection.index];
@@ -23,13 +27,20 @@ export function openingIsOpen(project: Project, selection: Selection): boolean |
   return undefined;
 }
 
-export function toggleOpening(project: Project, selection: Selection): Project {
+export function toggleOpening(project: Project, selection: Selection, leaf?: number): Project {
   if (selection === null) return project;
   const open = openingIsOpen(project, selection);
   if (open === undefined) return project;
   if (typeof selection === 'number') {
-    return { ...project, objects: project.objects.map(item =>
-      item.id === selection ? { ...item, cabinetOpen: !open } : item) };
+    return { ...project, objects: project.objects.map(item => {
+      if (item.id !== selection) return item;
+      if (leaf === undefined) return { ...item, cabinetOpen: !open, cabinetLeaves: undefined };
+      const count = cabinetDoorCount(item);
+      if (!Number.isInteger(leaf) || leaf < 0 || leaf >= count) return item;
+      const cabinetLeaves = Array.from({ length: count }, (_, index) => index === leaf
+        ? !cabinetLeafOpen(item, index) : cabinetLeafOpen(item, index));
+      return { ...item, cabinetLeaves };
+    }) };
   }
   if (selection.kind === 'doors') {
     return { ...project, doors: project.doors.map((item, index) =>

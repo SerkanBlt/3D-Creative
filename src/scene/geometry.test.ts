@@ -108,3 +108,21 @@ it('dolabın seçilen sayıda kanadı vardır ve kapaklar açılınca öne çık
   expect(new Box3().setFromObject(plan).max.z).toBeGreaterThan(.27);
   disposePlan(plan);
 });
+
+it('duvara bağlı kapı gerçek geçiş boşluğu açar ve pencere bölümleri ayrı cam taşır', () => {
+  const project = migrateProject({
+    version: 4, floors: [], objects: [], view: { wh: 2.6 },
+    walls: [{ id: -1, x: 0, y: 0, w: 4, d: .2 }],
+    doors: [{ id: 'door-test', hostId: -1, offset: .4, x: 0, y: 0, len: .8, closed: 0, open: 90, isOpen: true }],
+    windows: [{ id: 'window-grid', x: 0, y: 4, w: 3, d: .15, sill: .6, height: 1.2,
+      motion: 'hinged', grid: { rows: [2, 1], columns: [1, 2, 1] } }],
+  });
+  const plan = createPlan(project);
+  const probe = new Vector3(.8, 1, .1);
+  expect(plan.children.filter(mesh => mesh.userData.selection?.kind === 'walls')
+    .some(mesh => new Box3().setFromObject(mesh).containsPoint(probe))).toBe(false);
+  const glass = plan.children.filter(mesh => mesh instanceof Mesh && mesh.material instanceof MeshPhysicalMaterial);
+  expect(glass).toHaveLength(6);
+  expect(glass.every(mesh => mesh.userData.selection.kind === 'windows')).toBe(true);
+  disposePlan(plan);
+});
