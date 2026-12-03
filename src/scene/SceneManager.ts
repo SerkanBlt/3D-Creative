@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Project } from '../project/schema';
+import { sameSelection, type Selection } from '../project/architecture';
 import { createPlan, disposePlan } from './geometry';
 
 export class SceneManager {
@@ -21,7 +22,7 @@ export class SceneManager {
   private readonly raycaster = new Raycaster();
   private pointerStart?: Vector2;
 
-  constructor(private readonly host: HTMLElement, private readonly onSelect: (id: number | null) => void) {
+  constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection) => void) {
     const sunlight = new DirectionalLight('#fff1df', 2.25);
     sunlight.position.set(-5, 10, 6);
     this.scene.add(new HemisphereLight('#f7f5ff', '#8c7b68', 2), sunlight);
@@ -53,10 +54,10 @@ export class SceneManager {
     else this.draw();
   }
 
-  setSelection(id: number | null) {
+  setSelection(id: Selection) {
     for (const object of this.plan?.children ?? []) {
       if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
-        object.material.emissive.set(id !== null && object.userData.furnitureId === id ? '#177a43' : '#000000');
+        object.material.emissive.set(id !== null && sameSelection(object.userData.selection ?? null, id) ? '#177a43' : '#000000');
       }
     }
     this.draw();
@@ -78,8 +79,7 @@ export class SceneManager {
     );
     this.raycaster.setFromCamera(pointer, this.mode === 'orbit' ? this.camera : this.top);
     const hit = this.raycaster.intersectObjects(this.plan.children, false)[0];
-    const id: unknown = hit?.object.userData.furnitureId;
-    this.onSelect(typeof id === 'number' ? id : null);
+    this.onSelect(hit?.object.userData.selection ?? null);
   };
 
   setMode(mode: 'plan' | 'orbit') {

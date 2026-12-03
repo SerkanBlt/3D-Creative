@@ -1,4 +1,5 @@
 import defaults from './legacy-defaults.json';
+import { wallOpeningArea } from './architecture';
 import type { Project } from './schema';
 
 type RecordValue = Record<string, unknown>;
@@ -61,6 +62,11 @@ function openings(data: RecordValue, kind: 'windows' | 'doors', legacy: boolean)
   return list;
 }
 
+function windowHeight(row: RecordValue) {
+  const sill = number(row.sill, .75, 0, 2.5);
+  return { sill, height: number(row.height, Math.min(1.4, 2.6 - sill), .1, 2.6 - sill) };
+}
+
 export function migrateProject(input: unknown): Project {
   const data = record(input, 'Geçersiz proje dosyası.');
   const legacy = data.format === undefined && [1, 2, 3, 4].some(version => version === data.version);
@@ -96,18 +102,16 @@ export function migrateProject(input: unknown): Project {
     const host = safeID(row.hostId) ? walls.find(wall => wall.id === row.hostId) : undefined;
     let area: ReturnType<typeof footprint>;
     if (host) {
-      const vertical = host.d > host.w;
-      const length = vertical ? host.d : host.w;
+      const length = Math.max(host.w, host.d);
       const width = Math.min(length, number(row.width, 1, .1));
       const offset = number(row.offset, 0, 0, length - width);
-      area = vertical ? { x: host.x, y: host.y + offset, w: host.w, d: width }
-        : { x: host.x + offset, y: host.y, w: width, d: host.d };
+      area = wallOpeningArea(host, width, offset);
+      return { ...row, ...area, width, offset, id: value.id, name: name(row.name, 'Pencere'),
+        ...windowHeight(row) };
     } else {
       area = footprint(row, Number.MIN_VALUE);
     }
-    const sill = number(row.sill, .75, 0, 2.5);
-    return { ...row, ...area, id: value.id, name: name(row.name, 'Pencere'),
-      sill, height: number(row.height, Math.min(1.4, 2.6 - sill), .1, 2.6 - sill) };
+    return { ...row, ...area, id: value.id, name: name(row.name, 'Pencere'), ...windowHeight(row) };
   });
   const doors = openings(data, 'doors', legacy).map(value => {
     const row = record(value, 'Geçersiz kapı.');
@@ -146,6 +150,6 @@ export function serializeProject(project: Project) {
 }
 
 export function newProject() {
-  return migrateProject({ version: 4, floors: [], walls: [], objects: [], windows: [], doors: [], labels: [] });
+  return migrateProject({ version: 4, floors: [], walls: [], objects: [], windows: [], doors: [], labels: [], view: { wh: 2.6 } });
 }
 

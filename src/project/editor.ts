@@ -1,4 +1,5 @@
 import type { Furniture, Project } from './schema';
+import { addArchitecture, removeArchitecture, type ArchitectureKind, type Selection } from './architecture';
 
 export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
 export const furnitureFields = ['x', 'y', 'z', 'w', 'd', 'h', 'a'] as const;
@@ -20,7 +21,7 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
 
 interface Snapshot {
   project: Project;
-  selected: number | null;
+  selected: Selection;
 }
 
 export interface Editor {
@@ -31,9 +32,10 @@ export interface Editor {
 
 type Action =
   | { type: 'open'; project: Project }
-  | { type: 'select'; id: number | null }
+  | { type: 'select'; id: Selection }
   | { type: 'edit'; project: Project }
   | { type: 'add' }
+  | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'delete' }
   | { type: 'undo' }
   | { type: 'redo' };
@@ -69,8 +71,16 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       };
       return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id });
     }
+    case 'addArchitecture':
+      return commit(editor, {
+        project: addArchitecture(project, action.kind, selected),
+        selected: { kind: action.kind, index: project[action.kind].length },
+      });
     case 'delete':
       if (selected === null) return editor;
+      if (typeof selected === 'object') {
+        return commit(editor, { project: removeArchitecture(project, selected), selected: null });
+      }
       return commit(editor, { project: { ...project, objects: project.objects.filter(item => item.id !== selected) }, selected: null });
     case 'undo': {
       const current = editor.past.at(-1);

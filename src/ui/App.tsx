@@ -3,11 +3,14 @@ import { newProject, parseProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
 import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
+import { ArchitectureProperties } from './ArchitectureProperties';
+import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection } from '../project/architecture';
 
 export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
   const { project, selected } = editor.current;
   const furniture = project.objects.find(item => item.id === selected);
+  const architecture = typeof selected === 'object' ? selected : null;
   const [snap, setSnap] = useState(true);
   const [openRevision, setOpenRevision] = useState(0);
   const appliedRevision = useRef(-1);
@@ -73,7 +76,7 @@ export function App() {
   return (
     <main className="workspace">
       <header>
-        <h1>3D Daire Planlayıcı <small>V7.0</small></h1>
+        <h1>3D Daire Planlayıcı <small>V7.1</small></h1>
         <div className="actions">
           <input ref={input} type="file" accept=".json,application/json" aria-label="Proje dosyası" hidden onChange={openFile} />
           <button onClick={() => input.current?.click()}>JSON aç</button>
@@ -112,6 +115,32 @@ export function App() {
               </button>
             </li>
           ))}</ul>
+          <section aria-label="Mimari öğeler">
+            <h3>Mimari öğeler</h3>
+            <div className="actions">
+              {architectureKinds.map(kind => (
+                <button key={kind} disabled={project[kind].length >= 500}
+                  onClick={() => dispatch({ type: 'addArchitecture', kind })}>{architectureNames[kind]} ekle</button>
+              ))}
+            </div>
+            <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
+              const item = { kind, index };
+              return (
+                <li key={kind + ':' + index}>
+                  <button aria-pressed={sameSelection(item, selected)}
+                    onClick={() => dispatch({ type: 'select', id: item })}>{architectureTitle(project, item)}</button>
+                </li>
+              );
+            }))}</ul>
+          </section>
+          {architecture && (
+            <ArchitectureProperties
+              key={JSON.stringify([architecture, architectureFields(project, architecture)])}
+              project={project} selection={architecture} snap={snap} setSnap={setSnap}
+              apply={fields => dispatch({ type: 'edit', project: editArchitecture(project, architecture, fields, snap) })}
+              remove={() => dispatch({ type: 'delete' })}
+            />
+          )}
           {furniture && (
             <FurnitureProperties
               key={[furniture.id, ...furnitureFields.map(field => furniture[field])].join('/')}

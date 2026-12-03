@@ -1,4 +1,4 @@
-# 3D Daire Planlayıcı V7.0
+# 3D Daire Planlayıcı V7.1
 
 React, TypeScript, Vite ve Three.js ile çalışan plan görüntüleyici. Uygulama boş bir sahneyle başlar. JSON aç düğmesiyle kendi proje dosyanızı yükleyebilir, 2D plan ve 3D Orbit arasında geçebilir ve ayrı bir V7 proje dosyası indirebilirsiniz. 3D Orbit'te sol tuşla döndürün, sağ tuşla kaydırın ve tekerlekle yakınlaştırın.
 
@@ -43,7 +43,7 @@ Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JS
 
 ## V7.1 modelleme
 
-V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere düzenleme ile doğrudan sürükleme bu adımın sonrasına ait.
+V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere ekleme, seçme ve sayısal düzenleme aynı işlem geçmişini kullanır. Duvar seçiliyken eklenen pencere duvara bağlanır ve duvarla birlikte konumlanır. Duvar silindiğinde pencere mevcut konumuyla sahnede kalır. Sahne içinde doğrudan sürükleme sonraki adıma ait.
 
 ## V7.0 görüntüleme
 

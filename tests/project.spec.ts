@@ -72,3 +72,27 @@ test('mobilya seçimini, düzenlemeyi, geri almayı ve silmeyi tamamlar', async 
   await page.getByRole('button', { name: 'Mobilyayı sil' }).click();
   await expect(item).toHaveCount(0);
 });
+
+test('duvara pencere ekler, duvarı taşır ve işlemi geri alır', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Zemin ekle' }).click();
+  await expect(page.getByRole('button', { name: 'Zemin 1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Duvar ekle' }).click();
+  await page.getByRole('button', { name: 'Pencere ekle' }).click();
+  await page.getByLabel('Duvar boyunca mesafe (m)').fill('0.75');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Duvar 1', exact: true }).click();
+  await page.getByLabel('X konumu (m)').fill('2');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  const pendingDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pendingDownload;
+  const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(project.windows[0]).toMatchObject({ x: 2.75, offset: .75, hostId: project.walls[0].id });
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(page.getByLabel('X konumu (m)')).toHaveValue('0');
+  await page.getByRole('button', { name: 'Kapı ekle' }).click();
+  await page.getByLabel('Kapı açık').check();
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await expect(page.getByLabel('Kapı açık')).toBeChecked();
+});

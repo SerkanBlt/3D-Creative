@@ -37,6 +37,8 @@ export interface WindowOpening extends Footprint, Aperture {
   sill: number;
   height: number;
   hostId?: number;
+  width?: number;
+  offset?: number;
 }
 
 export interface Door extends Aperture {
