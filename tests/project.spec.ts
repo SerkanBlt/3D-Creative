@@ -185,3 +185,98 @@ test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page 
   await page.getByRole('button', { name: '2D Plan' }).click();
   await expect(shadows).toBeDisabled();
 });
+
+test('katalogdan seçilen modeli boyutlandırır, taşır ve JSON kaydını yeniden açar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Koltuk ekle', exact: true }).click();
+  const item = page.getByRole('button', { name: 'Koltuk 1', exact: true });
+  await expect(item).toHaveAttribute('aria-pressed', 'true');
+  const width = page.getByLabel('Genişlik (m)');
+  await expect(width).toHaveValue('2.05');
+  await width.fill('2.4');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await page.getByRole('button', { name: 'Taşı', exact: true }).click();
+  const bounds = (await page.locator('canvas').boundingBox())!;
+  const x = bounds.x + bounds.width / 2;
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 63, y + 22, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByLabel('X konumu (m)')).not.toHaveValue('0');
+  await page.getByRole('button', { name: '3D Orbit' }).click();
+
+  const pendingDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pendingDownload;
+  const buffer = await readFile((await download.path())!);
+  expect(JSON.parse(buffer.toString()).objects[0]).toMatchObject({ model: 'sofa', w: 2.4 });
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: download.suggestedFilename(), mimeType: 'application/json', buffer,
+  });
+  await item.click();
+  await expect(width).toHaveValue('2.4');
+});
+
+test('uçuş duvarda durur ve kaydedilen rota zaman çizelgesinde oynatılır', async ({ page }) => {
+  await page.goto('/');
+  const project = {
+    version: 4, units: 'm', objects: [], floors: [{ x: 0, y: 0, w: 4, d: 3 }],
+    walls: [{ id: -1, x: 0, y: .9, w: 4, d: .15, h: 2.6 }], windows: [], doors: [], labels: [],
+    view: { wh: 2.6, is2D: false },
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'uçuş-test.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(project)),
+  });
+  await expect(page.getByRole('heading', { name: 'uçuş-test' })).toBeVisible();
+  await page.getByRole('button', { name: 'Uçuş', exact: true }).click();
+  const timeline = page.getByRole('slider', { name: 'Uçuş zaman çizelgesi' });
+  await page.getByRole('button', { name: 'Kaydı başlat' }).click();
+  await page.keyboard.down('w');
+  await expect.poll(async () => Number(await timeline.inputValue())).toBeGreaterThan(720);
+  await page.keyboard.up('w');
+  await page.getByRole('button', { name: 'Kaydı durdur' }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Uçuş kaydını indir' }).click();
+  const download = await pending;
+  const buffer = await readFile((await download.path())!);
+  const route = JSON.parse(buffer.toString());
+  expect(route.format).toBe('daire-camera-route');
+  expect(route.frames[0].z).toBe(1.5);
+  expect(route.frames.at(-1).z).toBeGreaterThanOrEqual(1.21);
+  expect(route.frames.at(-1).z).toBeLessThan(1.35);
+  await page.getByLabel('Uçuş kayıt dosyası').setInputFiles({
+    name: 'rota.json', mimeType: 'application/json', buffer,
+  });
+  await expect(timeline).toHaveValue('0');
+  await page.getByRole('button', { name: 'Oynat', exact: true }).click();
+  await expect.poll(async () => Number(await timeline.inputValue())).toBeGreaterThan(40);
+  await page.getByRole('button', { name: 'Duraklat' }).click();
+  await timeline.fill('150');
+  await expect(timeline).toHaveValue('150');
+  await page.locator('canvas').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '3D Orbit' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('kapı ve pencere açık durumları sahneye ve proje kaydına uygulanır', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Pencere ekle' }).click();
+  await page.getByRole('button', { name: 'Ortala' }).click();
+  const canvas = page.locator('canvas');
+  const windowClosed = await canvas.screenshot();
+  await page.getByLabel('Pencere açık').check();
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await expect.poll(async () => (await canvas.screenshot()).equals(windowClosed)).toBe(false);
+  await page.getByRole('button', { name: 'Kapı ekle' }).click();
+  await page.getByLabel('Kapı açık').check();
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  const download = await pending;
+  const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
+  expect(project.windows[0].isOpen).toBe(true);
+  expect(project.doors[0].isOpen).toBe(true);
+});

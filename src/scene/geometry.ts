@@ -2,9 +2,12 @@ import {
   BoxGeometry, CylinderGeometry, Group, Mesh, type MeshStandardMaterial,
 } from 'three';
 import type { Footprint, Project } from '../project/schema';
+import { isFurnitureModel } from '../project/furnitureCatalog';
+import { addFurnitureModel } from './furnitureModels';
 import type { Selection } from '../project/architecture';
 import { doorMaterials, materialColor } from '../project/materials';
 import { applyFloorUV, createPlanMaterials } from './surfaces';
+import type { OpeningMotion } from './openingAnimation';
 
 export function center(area: Footprint) {
   return [area.x + area.w / 2, area.y + area.d / 2] as const;
@@ -68,7 +71,24 @@ export function createPlan(project: Project) {
     const glass = vertical ? { ...window, x: x - .015, w: .03 }
       : { ...window, y: y - .015, d: .03 };
     const height = Math.min(window.height, Math.min(project.view.wh, host?.h ?? Infinity) - window.sill);
-    box(glass, (host?.z ?? 0) + window.sill, height, materials.glass('#b4dbe7'), { kind: 'windows', index });
+    const half = (vertical ? glass.d : glass.w) / 2;
+    const bottom = (host?.z ?? 0) + window.sill;
+    const selection = { kind: 'windows', index } as const;
+    const material = materials.glass('#b4dbe7');
+    const left = vertical ? { ...glass, x: glass.x - .018, d: half }
+      : { ...glass, y: glass.y - .018, w: half };
+    const right = vertical ? { ...glass, y: glass.y + half, d: half }
+      : { ...glass, x: glass.x + half, w: half };
+    const sliding = box(left, bottom, height, material, selection);
+    box(right, bottom, height, material, selection);
+    if (sliding) {
+      const axis = vertical ? 'z' : 'x';
+      const start = sliding.position[axis];
+      const apply = (value: number) => { sliding.position[axis] = start + half * value; };
+      const target = window.isOpen === true ? 1 : 0;
+      sliding.userData.opening = { key: 'window:' + window.id, target, apply } satisfies OpeningMotion;
+      apply(target);
+    }
   }
   for (const [index, door] of project.doors.entries()) {
     const height = Math.min(project.view.wh, 2.15);
@@ -78,14 +98,22 @@ export function createPlan(project: Project) {
     const material = finish === 'glass' ? materials.glass(color) : materials.solid(color);
     const mesh = new Mesh(new BoxGeometry(door.len, height, .04), material);
     mesh.castShadow = mesh.receiveShadow = !material.transparent;
-    const angle = (door.isOpen === false ? door.closed : door.open) * Math.PI / 180;
-    mesh.position.set(door.x + door.len / 2 * Math.cos(angle), height / 2,
-      door.y + door.len / 2 * Math.sin(angle));
-    mesh.rotation.y = -angle;
+    const target = (door.isOpen === false ? door.closed : door.open) * Math.PI / 180;
+    const apply = (angle: number) => {
+      mesh.position.set(door.x + door.len / 2 * Math.cos(angle), height / 2,
+        door.y + door.len / 2 * Math.sin(angle));
+      mesh.rotation.y = -angle;
+    };
+    mesh.userData.opening = { key: 'door:' + door.id, target, rotate: true, apply } satisfies OpeningMotion;
+    apply(target);
     mesh.userData.selection = { kind: 'doors', index } satisfies Selection;
     plan.add(mesh);
   }
   for (const object of project.objects) {
+    if (isFurnitureModel(object.model)) {
+      addFurnitureModel(plan, object, object.model, materials.solid);
+      continue;
+    }
     const cylindrical = object.shape === 'cylinder';
     const geometry = cylindrical ? new CylinderGeometry(.5, .5, object.h, 32)
       : new BoxGeometry(object.w, object.h, object.d);

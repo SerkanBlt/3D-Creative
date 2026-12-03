@@ -3,6 +3,9 @@ import { newProject, parseProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
 import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
+import { FurnitureCatalog } from './FurnitureCatalog';
+import { FlightTimeline } from './FlightTimeline';
+import { emptyFlight } from '../scene/FlightControls';
 import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
 import { Icon, IconButton } from './IconButton';
 import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection } from '../project/architecture';
@@ -15,10 +18,11 @@ export function App() {
   const [snap, setSnap] = useState(true);
   const [moveTool, setMoveTool] = useState(false);
   const [shadows, setShadows] = useState(true);
+  const [flightState, setFlightState] = useState(emptyFlight);
   const [openRevision, setOpenRevision] = useState(0);
   const appliedRevision = useRef(-1);
   const [projectName, setProjectName] = useState('Yeni proje');
-  const [mode, setMode] = useState<'plan' | 'orbit'>(project.view.is2D ? 'plan' : 'orbit');
+  const [mode, setMode] = useState<'plan' | 'orbit' | 'flight'>(project.view.is2D ? 'plan' : 'orbit');
   const [error, setError] = useState('');
   const [sceneError, setSceneError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
@@ -29,7 +33,8 @@ export function App() {
   useEffect(() => {
     try {
       scene.current = new SceneManager(viewport.current!, id => dispatch({ type: 'select', id }),
-        (id, delta, snapMove) => dispatch({ type: 'move', id, delta, snap: snapMove }));
+        (id, delta, snapMove) => dispatch({ type: 'move', id, delta, snap: snapMove }),
+        setFlightState, () => setMode('orbit'));
     } catch {
       setSceneError('3D görünümü başlatılamadı. Tarayıcıda WebGL 2 desteğini kontrol edin.');
     }
@@ -82,7 +87,7 @@ export function App() {
   return (
     <main className="workspace">
       <header>
-        <h1>3D Daire Planlayıcı <small>V7.2</small></h1>
+        <h1>3D Daire Planlayıcı <small>V7.3</small></h1>
         <div className="actions">
           <input ref={input} type="file" accept=".json,application/json" aria-label="Proje dosyası" hidden onChange={openFile} />
           <IconButton icon="folder" label="JSON aç" onClick={() => input.current?.click()} />
@@ -95,16 +100,19 @@ export function App() {
           <div className="toolbar" role="group" aria-label="Görünüm araçları">
             <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
             <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
+            <IconButton icon="flight" label="Uçuş" aria-pressed={mode === 'flight'} disabled={!!sceneError}
+              onClick={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} />
             <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
-            <IconButton icon="sun" label="Gölgeler" aria-pressed={shadows && mode === 'orbit'}
+            <IconButton icon="sun" label="Gölgeler" aria-pressed={shadows && mode !== 'plan'}
               disabled={mode === 'plan'} onClick={() => setShadows(!shadows)} />
             <span className="toolbar-divider" aria-hidden="true" />
-            <IconButton icon="move" label="Taşı" aria-pressed={moveTool} onClick={() => setMoveTool(!moveTool)} />
+            <IconButton icon="move" label="Taşı" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'} onClick={() => setMoveTool(!moveTool)} />
             <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
             <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
           </div>
-          <div className="viewport" data-move-tool={moveTool} ref={viewport} />
-          {moveTool && <p className="move-hint">Öğeyi sürükle · Ctrl ile hizalamayı geçici kapat · Esc ile iptal et</p>}
+          <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport} />
+          {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
+          {moveTool && mode !== 'flight' && <p className="move-hint">Öğeyi sürükle · Ctrl ile hizalamayı geçici kapat · Esc ile iptal et</p>}
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
         </section>
         <aside aria-label="Proje özeti">
@@ -119,6 +127,7 @@ export function App() {
             <h3>Mobilyalar <span>{project.objects.length}</span></h3>
             <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
           </div>
+          <FurnitureCatalog full={project.objects.length >= 500} add={model => dispatch({ type: 'add', model })} />
           <ul>{project.objects.map(object => (
             <li key={object.id}>
               <button aria-pressed={object.id === selected} onClick={() => dispatch({ type: 'select', id: object.id })}>

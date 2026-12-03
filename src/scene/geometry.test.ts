@@ -29,7 +29,7 @@ it('bağlı pencerenin arkasında duvar yüzeyi bırakmaz', () => {
   const solidAtProbe = plan.children.filter((mesh) => mesh instanceof Mesh && !mesh.material.transparent)
     .some(mesh => new Box3().setFromObject(mesh).containsPoint(probe));
   expect(solidAtProbe).toBe(false);
-  expect(plan.children).toHaveLength(5);
+  expect(plan.children).toHaveLength(6);
   const glass = plan.children.at(-1) as Mesh<BoxGeometry, MeshPhysicalMaterial>;
   expect(glass.material).toBeInstanceOf(MeshPhysicalMaterial);
   expect(glass.material.transmission).toBeGreaterThan(0);
@@ -58,4 +58,37 @@ it('zemin dokusunu metre başına tekrarlar ve aynı yüzeyin GPU kaynaklarını
   expect(texture).toBeInstanceOf(DataTexture);
   disposePlan(plan);
   expect(disposed).toBe(1);
+});
+
+it.each(['sofa', 'table', 'chair', 'bed', 'cabinet'] as const)(
+  'katalog modeli %s düzenlenmiş boyutları, dönüşü ve seçim kimliğini kullanır', model => {
+    const project = migrateProject({
+      version: 4, floors: [], walls: [], windows: [], doors: [],
+      objects: [{ id: 7, name: 'Katalog öğesi', model, x: 3, y: 5, z: .2,
+        w: 2, d: 1, h: 1.5, a: 90, color: '#668975' }],
+    });
+    const plan = createPlan(project);
+    const bounds = new Box3().setFromObject(plan);
+    const size = bounds.getSize(new Vector3());
+    expect(plan.children.length).toBeGreaterThan(2);
+    expect(plan.children.every(mesh => mesh.userData.selection === 7)).toBe(true);
+    expect(size.x).toBeCloseTo(1);
+    expect(size.z).toBeCloseTo(2);
+    expect(size.y).toBeCloseTo(1.5);
+    expect(bounds.min.y).toBeCloseTo(.2);
+    disposePlan(plan);
+  },
+);
+
+it('tanınmayan katalog modelini eski silindir geometrisiyle görüntüler', () => {
+  const project = migrateProject({
+    version: 4, floors: [], walls: [], windows: [], doors: [],
+    objects: [{ id: 1, name: 'Eski tabure', model: 'future-model', shape: 'cylinder', x: 0, y: 0,
+      w: .35, d: .35, h: .6, a: 0, color: '#668975' }],
+  });
+  const plan = createPlan(project);
+  expect(plan.children).toHaveLength(1);
+  expect((plan.children[0] as Mesh).geometry.type).toBe('CylinderGeometry');
+  expect(project.objects[0].model).toBe('future-model');
+  disposePlan(plan);
 });

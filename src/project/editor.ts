@@ -1,4 +1,5 @@
 import type { Furniture, Project } from './schema';
+import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
 import { isMaterialColor } from './materials';
 import { moveSelection, type PlanDelta } from './movement';
 import { addArchitecture, removeArchitecture, type ArchitectureKind, type Selection } from './architecture';
@@ -40,7 +41,7 @@ type Action =
   | { type: 'select'; id: Selection }
   | { type: 'edit'; project: Project }
   | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean }
-  | { type: 'add' }
+  | { type: 'add'; model?: FurnitureModel }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'delete' }
   | { type: 'undo' }
@@ -72,10 +73,12 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       let id = 1;
       while (ids.has(id)) id += 1;
       const floor = project.floors[0];
+      const preset = action.model ? furnitureCatalog[action.model] : undefined;
       const object: Furniture = {
-        id, name: 'Mobilya ' + id, color: '#668975',
+        id, name: (preset?.label ?? 'Mobilya') + ' ' + id, color: preset?.color ?? '#668975',
         x: floor ? floor.x + floor.w / 2 : 0, y: floor ? floor.y + floor.d / 2 : 0,
-        z: floor?.z ?? 0, w: 1, d: .6, h: .75, a: 0,
+        z: floor?.z ?? 0, w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
+        ...(action.model ? { model: action.model } : {}),
       };
       return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id });
     }

@@ -57,10 +57,11 @@ export function architectureFields(project: Project, selection: ArchitectureSele
       return { x, y, len, closed, open, isOpen: isOpen === false ? 0 : 1 };
     }
     case 'windows': {
-      const { sill, height, w, d, hostId, width, offset } = project.windows[index];
+      const { sill, height, w, d, hostId, width, offset, isOpen } = project.windows[index];
+      const windowOpen = isOpen === true ? 1 : 0;
       return project.walls.some(wall => wall.id === hostId)
-        ? { width: width ?? Math.max(w, d), offset: offset ?? 0, sill, height }
-        : { x, y, w, d, sill, height };
+        ? { width: width ?? Math.max(w, d), offset: offset ?? 0, sill, height, windowOpen }
+        : { x, y, w, d, sill, height, windowOpen };
     }
   }
 }
@@ -122,15 +123,16 @@ export function editArchitecture(
       const current = project.windows[index];
       const sill = measure('sill', 0, 2.5);
       const height = measure('height', .1, 2.6 - sill + Number.EPSILON * 4);
+      const isOpen = values.windowOpen === undefined ? current.isOpen : measure('windowOpen', 0, 1) === 1;
       const host = project.walls.find(wall => wall.id === current.hostId);
       const length = host ? Math.max(host.w, host.d) : 0;
       let window: WindowOpening;
       if (host) {
         const width = measure('width', Math.min(.1, length), length);
         const offset = position('offset', 0, length - width);
-        window = attachedWindow({ ...current, width, offset, sill, height }, host);
+        window = attachedWindow({ ...current, width, offset, sill, height, isOpen }, host);
       } else {
-        window = { ...current, ...footprint(Number.MIN_VALUE, Infinity), sill, height };
+        window = { ...current, ...footprint(Number.MIN_VALUE, Infinity), sill, height, isOpen };
       }
       return { ...project, windows: replace(project.windows, index, window) };
     }

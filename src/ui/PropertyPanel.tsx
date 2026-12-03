@@ -6,9 +6,10 @@ const labels: Record<string, string> = {
   w: 'Genişlik (m)', d: 'Derinlik (m)', h: 'Yükseklik (m)', a: 'Dönüş (°)',
   len: 'Kapı kanadı (m)', closed: 'Kapalı açı (°)', open: 'Açık açı (°)',
   width: 'Pencere açıklığı (m)', offset: 'Duvar boyunca mesafe (m)',
-  sill: 'Denizlik yüksekliği (m)', height: 'Pencere yüksekliği (m)', isOpen: 'Kapı açık',
+  sill: 'Denizlik yüksekliği (m)', height: 'Pencere yüksekliği (m)', isOpen: 'Kapı açık', windowOpen: 'Pencere açık',
 };
-const transformFields = new Set(['x', 'y', 'z', 'a', 'closed', 'open', 'offset', 'isOpen']);
+const transformFields = new Set(['x', 'y', 'z', 'a', 'closed', 'open', 'offset', 'isOpen', 'windowOpen']);
+const toggles = new Set(['isOpen', 'windowOpen']);
 
 function PropertyGroup({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
   return (
@@ -40,7 +41,7 @@ export function PropertyPanel({ title, icon, values, material, snap, setSnap, ap
     const data = new FormData(event.currentTarget);
     try {
       apply(Object.fromEntries(fields.map(([key]) => [
-        key, key === 'isOpen' ? Number(data.has(key)) : Number(data.get(key)),
+        key, toggles.has(key) ? Number(data.has(key)) : Number(data.get(key)),
       ])), data);
       setError('');
     } catch (cause) {
@@ -51,7 +52,7 @@ export function PropertyPanel({ title, icon, values, material, snap, setSnap, ap
   const row = ([key, value]: [string, number | undefined]) => (
     <label className="property-row" key={key}>
       <span>{labels[key]}</span>
-      {key === 'isOpen'
+      {toggles.has(key)
         ? <input type="checkbox" name={key} defaultChecked={value === 1} />
         : <input type="number" name={key} step="any" required defaultValue={value} />}
     </label>

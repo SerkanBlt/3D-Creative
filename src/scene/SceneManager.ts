@@ -1,12 +1,16 @@
 import {
-  Box3, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
-  EdgesGeometry, LineBasicMaterial, LineSegments, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
+  Box3, BoxGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
+  EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Project } from '../project/schema';
+import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
 import { isMovedTogether, placementDelta, type PlanDelta } from '../project/movement';
 import { createPlan, disposePlan } from './geometry';
+import { FlightControls, type FlightState } from './FlightControls';
+import { isClear, type FlightCollider } from './flightCollision';
+import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 
 interface Drag {
   pointerId: number;
@@ -29,7 +33,10 @@ export class SceneManager {
   private readonly bounds = new Box3();
   private plan?: ReturnType<typeof createPlan>;
   private project?: Project;
-  private mode: 'plan' | 'orbit' = 'orbit';
+  private mode: 'plan' | 'orbit' | 'flight' = 'orbit';
+  readonly flight: FlightControls;
+  private colliders: FlightCollider[] = [];
+  private readonly openings: OpeningAnimation;
   private extent = 1;
   private readonly raycaster = new Raycaster();
   private readonly outlineMaterial = new LineBasicMaterial({ color: '#5fda84', toneMapped: false });
@@ -41,7 +48,14 @@ export class SceneManager {
   private shadows = true;
 
   constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection) => void,
-    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean) => void) {
+    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean) => void,
+    onFlightState: (state: FlightState) => void, onFlightExit: () => void) {
+    this.flight = new FlightControls(this.camera, this.renderer.domElement, this.draw, onFlightState, onFlightExit);
+    this.openings = new OpeningAnimation(() => {
+      if (this.mode === 'flight') this.updateColliders();
+      this.refreshShadows();
+      this.draw();
+    });
     this.sunlight.castShadow = true;
     this.sunlight.shadow.mapSize.set(1024, 1024);
     this.sunlight.shadow.bias = -.0002;
@@ -75,7 +89,10 @@ export class SceneManager {
     this.scene.add(next);
     this.plan = next;
     this.project = project;
+    const motions = next.children.flatMap(mesh => mesh.userData.opening ? [mesh.userData.opening as OpeningMotion] : []);
     this.bounds.setFromObject(next);
+    this.openings.apply(motions, !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
     this.scene.background = new Color(project.view.darkScene ? '#202731' : '#deded6');
     this.fitLight(this.bounds);
@@ -86,15 +103,27 @@ export class SceneManager {
   setSelection(id: Selection) {
     this.clearOutlines();
     if (id !== null) {
-      for (const object of this.plan?.children ?? []) {
-        if (object instanceof Mesh && sameSelection(object.userData.selection ?? null, id)) {
-          const outline = new LineSegments(new EdgesGeometry(object.geometry), this.outlineMaterial);
-          object.add(outline);
-          this.outlines.push(outline);
-        }
+      const meshes = this.plan?.children.filter((object): object is Mesh =>
+        object instanceof Mesh && sameSelection(object.userData.selection ?? null, id)) ?? [];
+      const item = this.project?.objects.find(object => object.id === id);
+      const anchor = meshes[0];
+      if (item && anchor && isFurnitureModel(item.model)) {
+        const bounds = new BoxGeometry(item.w, item.h, item.d);
+        const outline = this.addOutline(anchor, new EdgesGeometry(bounds));
+        bounds.dispose();
+        outline.position.copy(anchor.worldToLocal(new Vector3(item.x, item.z + item.h / 2, item.y)));
+      } else {
+        for (const mesh of meshes) this.addOutline(mesh, new EdgesGeometry(mesh.geometry));
       }
     }
     this.draw();
+  }
+
+  private addOutline(mesh: Mesh, geometry: EdgesGeometry) {
+    const outline = new LineSegments(geometry, this.outlineMaterial);
+    mesh.add(outline);
+    this.outlines.push(outline);
+    return outline;
   }
 
   private clearOutlines() {
@@ -124,7 +153,7 @@ export class SceneManager {
       (event.clientX - rect.left) / rect.width * 2 - 1,
       -(event.clientY - rect.top) / rect.height * 2 + 1,
     );
-    this.raycaster.setFromCamera(pointer, this.mode === 'orbit' ? this.camera : this.top);
+    this.raycaster.setFromCamera(pointer, this.mode === 'plan' ? this.top : this.camera);
     return true;
   }
 
@@ -134,7 +163,7 @@ export class SceneManager {
   }
 
   private beginPick = (event: PointerEvent) => {
-    if (!event.isPrimary || this.drag) return;
+    if (this.mode === 'flight' || !event.isPrimary || this.drag) return;
     this.pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : undefined;
     const project = this.project;
     if (!this.pointerStart || !this.moveTool || !project || !this.plan) return;
@@ -181,6 +210,7 @@ export class SceneManager {
   };
 
   private endPick = (event: PointerEvent) => {
+    if (this.mode === 'flight') return;
     if (this.drag) {
       if (this.drag.pointerId !== event.pointerId || event.button !== 0) return;
       this.previewMove(event);
@@ -220,15 +250,61 @@ export class SceneManager {
     }
   };
 
-  setMode(mode: 'plan' | 'orbit') {
+  private updateColliders() {
+    this.colliders = this.plan?.children.flatMap(mesh => {
+      if (!(mesh instanceof Mesh)) return [];
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      const bounds = mesh.geometry.boundingBox;
+      if (!bounds) return [];
+      mesh.updateWorldMatrix(true, false);
+      const inverse = new Matrix4().copy(mesh.matrixWorld).invert();
+      const scale = new Vector3().setFromMatrixScale(mesh.matrixWorld);
+      return [{
+        bounds, scale, worldBounds: bounds.clone().applyMatrix4(mesh.matrixWorld),
+        worldToLocal: (point: Vector3) => point.applyMatrix4(inverse),
+      }];
+    }) ?? [];
+    this.flight.setColliders(this.colliders);
+  }
+
+  private flightSpawn() {
+    const floor = this.project?.floors[0];
+    const center = this.bounds.getCenter(new Vector3());
+    const x = floor ? floor.x + floor.w / 2 : center.x;
+    const y = (floor?.z ?? 0) + 1.6;
+    const z = floor ? floor.y + floor.d / 2 : center.z;
+    const candidates = [new Vector3(x, y, z)];
+    if (floor) {
+      for (const u of [.2, .5, .8]) {
+        for (const v of [.2, .5, .8]) candidates.push(new Vector3(floor.x + floor.w * u, y, floor.y + floor.d * v));
+      }
+    }
+    const point = candidates.find(candidate => isClear(candidate, this.colliders))
+      ?? new Vector3(center.x, y, this.bounds.max.z + 1);
+    return { x: point.x, y: point.y, z: point.z, yaw: 0, pitch: 0 };
+  }
+
+  setMode(mode: 'plan' | 'orbit' | 'flight') {
+    if (mode === 'flight' && mode === this.mode) return;
     this.clearDrag();
+    this.pointerStart = undefined;
+    if (this.mode === 'flight') this.flight.leave();
     this.mode = mode;
     this.refreshShadows();
     this.controls.enabled = mode === 'orbit';
-    this.frame();
+    if (mode === 'flight') {
+      this.updateColliders();
+      this.camera.near = .045;
+      this.camera.updateProjectionMatrix();
+      this.flight.enter(this.flightSpawn());
+    } else this.frame();
   }
 
   frame() {
+    if (this.mode === 'flight') {
+      this.flight.reset(this.flightSpawn());
+      return;
+    }
     const center = this.bounds.getCenter(new Vector3());
     const radius = Math.max(this.bounds.getSize(new Vector3()).length() / 2, 1);
     const zoom = this.project?.view.zoom ?? 1;
@@ -275,7 +351,7 @@ export class SceneManager {
   }
 
   private refreshShadows() {
-    const enabled = this.shadows && this.mode === 'orbit';
+    const enabled = this.shadows && this.mode !== 'plan';
     this.sunlight.castShadow = enabled;
     this.renderer.shadowMap.enabled = enabled;
     this.sunlight.shadow.needsUpdate = true;
@@ -303,11 +379,13 @@ export class SceneManager {
   };
 
   private draw = () => {
-    this.renderer.render(this.scene, this.mode === 'orbit' ? this.camera : this.top);
+    this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
   };
 
   dispose() {
     this.clearDrag();
+    this.flight.dispose();
+    this.openings.dispose();
     window.removeEventListener('keydown', this.cancelByKey);
     this.observer.disconnect();
     this.controls.removeEventListener('change', this.draw);

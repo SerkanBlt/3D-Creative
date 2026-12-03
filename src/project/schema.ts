@@ -25,6 +25,7 @@ export interface Furniture extends Footprint {
   name: string;
   color: string;
   shape?: string;
+  model?: string;
 }
 
 export interface Aperture {
@@ -39,6 +40,7 @@ export interface WindowOpening extends Footprint, Aperture {
   hostId?: number;
   width?: number;
   offset?: number;
+  isOpen?: boolean;
 }
 
 export interface Door extends Aperture {

@@ -1,4 +1,4 @@
-# 3D Daire Planlayıcı V7.2
+# 3D Daire Planlayıcı V7.3
 
 React, TypeScript, Vite ve Three.js ile çalışan plan görüntüleyici. Uygulama boş bir sahneyle başlar. JSON aç düğmesiyle kendi proje dosyanızı yükleyebilir, 2D plan ve 3D Orbit arasında geçebilir ve ayrı bir V7 proje dosyası indirebilirsiniz. 3D Orbit'te sol tuşla döndürün, sağ tuşla kaydırın ve tekerlekle yakınlaştırın.
 
@@ -41,9 +41,19 @@ V6.8, proje JSON'unda 1–4 arası şema sürümlerini kullanır. V7 bunları me
 
 Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JSON'da taşınır. Yüklenen projenin kaynağı değiştirilmeden V7 dosyası indirilir. V6.8'de düzenlemeye devam etmek için orijinal JSON'u kullanın. Uçuş kayıtları ayrı bir kayıt biçimidir.
 
+## V7.3 uçuş ve animasyon
+
+**Uçuş** simgesiyle birinci şahıs kameraya geçin. **W A S D** ile ilerleyin veya yana kayın, **Q / E** ile alçalın ve yükselin, **Shift** ile hızlanın. Bakmak için sahne üzerinde fareyi sürükleyin. Ok tuşlarıyla ileri veya geri gidebilir ve dönebilirsiniz. **Esc** ile Orbit'e dönün. Uçuşta kamera duvar, zemin, kapı, pencere ve mobilya yüzeylerinde durur ve uygun olduğunda yüzey boyunca kayar.
+
+Uçuş zaman çizelgesinde kaydı başlatın, hareket edin ve kaydı durdurun. **Oynat** ve **Duraklat** ile izleyebilir veya imleci sürükleyip istediğiniz zamana gidebilirsiniz. Rota dosyası kameranın konumunu ve bakışını içerir. Aynı sahneyle oynatmak için proje JSON'unu ve uçuş JSON'unu ayrı ayrı açın.
+
+Kapı ve pencere özelliklerinde açık durumunu değiştirip **Uygula** simgesine basın. Kapılar menteşe etrafında döner, pencerenin bir kanadı diğerinin üzerine kayar. Tarayıcınız azaltılmış hareket tercihine ayarlıysa değişiklik anında uygulanır.
+
 ## V7.2 görüntüleme
 
 Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. 3D Orbit görünümünde **Gölgeler** aracı güneş yönündeki gölgeleri açıp kapatır. Pencere ve cam kapılar ışığı geçiren ayrı bir malzeme kullanır. Bu görüntüleme ayarları için proje dosyası değişikliği gerekmez.
+
+**Mobilya kataloğu** koltuk, masa, sandalye, yatak ve dolap modellerini içerir. Katalogdan eklenen mobilyaların genişlik, derinlik, yükseklik ve rengini mevcut özellik panelinden düzenleyebilirsiniz. Model türü V7 JSON kaydında saklanır.
 
 ## V7.1 modelleme
 
@@ -51,6 +61,6 @@ V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden ve
 
 ## V7.0 görüntüleme
 
-V7 şu anda JSON içe/dışa aktarma, sahne özeti ve temel 2D/3D görüntüleme sağlar. Mobilyalar blok veya silindir, kapılar ve pencereler sadeleştirilmiş geometriyle gösterilir. Oda etiketleri, ölçüler ve eski 2D kaydırma görünümü ekrana aktarılmayı bekliyor. Kapı ve pencere animasyonları, çarpışmalı uçuş, uçuş kaydı ve otomatik yerel kayıt sonraki aşamalara ait.
+V7 şu anda JSON içe/dışa aktarma, sahne özeti ve temel 2D/3D görüntüleme sağlar. Mobilyalar blok veya silindir, kapılar ve pencereler sadeleştirilmiş geometriyle gösterilir. Oda etiketleri, ölçüler ve eski 2D kaydırma görünümü ekrana aktarılmayı bekliyor. Otomatik yerel kayıt sonraki aşamaya ait.
 
 Otomatik testler tests/fixtures/sentetik-plan.json dosyasını kullanır. Kişisel proje JSON dosyalarınızı yerelde tutun. Eski şemalar için varsayılanlar src/project/legacy-defaults.json dosyasında bulunur.

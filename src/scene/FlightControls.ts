@@ -1,0 +1,247 @@
+import { PerspectiveCamera, Vector3 } from 'three';
+import { maxFlightDuration, sampleFlight, type FlightFrame, type FlightPose, type FlightRecording } from '../project/flight';
+import { flyWithCollision, type FlightCollider } from './flightCollision';
+
+export interface FlightState { status: 'idle' | 'recording' | 'playing'; time: number; duration: number }
+export const emptyFlight: FlightState = { status: 'idle', time: 0, duration: 0 };
+const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+const maxPitch = Math.PI / 2 - .025;
+
+export class FlightControls {
+  private active = false;
+  private keys = new Set<string>();
+  private pointer?: { id: number; x: number; y: number };
+  private yaw = 0;
+  private pitch = 0;
+  private frames: FlightFrame[] = [];
+  private time = 0;
+  private recordStart: number | null = null;
+  private playing = false;
+  private raf = 0;
+  private lastTick = 0;
+  private lastUpdate = 0;
+  private colliders: FlightCollider[] = [];
+
+  constructor(private camera: PerspectiveCamera, private canvas: HTMLCanvasElement,
+    private render: () => void, private publish: (state: FlightState) => void, private exit: () => void) {
+    canvas.tabIndex = 0;
+    canvas.addEventListener('keydown', this.down);
+    canvas.addEventListener('blur', this.clearInput);
+    canvas.addEventListener('pointerdown', this.beginLook);
+    canvas.addEventListener('pointermove', this.look);
+    canvas.addEventListener('pointerup', this.endLook);
+    canvas.addEventListener('pointercancel', this.endLook);
+    canvas.addEventListener('lostpointercapture', this.endLook);
+    window.addEventListener('keyup', this.up);
+    window.addEventListener('blur', this.clearInput);
+  }
+
+  setColliders(colliders: FlightCollider[]) {
+    this.colliders = colliders;
+  }
+
+  enter(pose: FlightPose) {
+    if (this.active) return;
+    this.active = true;
+    this.lastTick = performance.now();
+    this.setPose(pose);
+    this.notify();
+    this.canvas.focus({ preventScroll: true });
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  leave() {
+    if (!this.active) return;
+    this.stopRecording();
+    this.pause();
+    this.active = false;
+    this.clearInput();
+    cancelAnimationFrame(this.raf);
+  }
+
+  reset(pose: FlightPose) {
+    if (!this.active) return;
+    this.pause();
+    this.setPose(pose);
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  private setPose({ x, y, z, yaw, pitch }: FlightPose) {
+    this.camera.position.set(x, y, z);
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.aim();
+  }
+
+  private aim() {
+    this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.render();
+  }
+
+  private currentPose(): FlightPose {
+    const { x, y, z } = this.camera.position;
+    return { x, y, z, yaw: this.yaw, pitch: this.pitch };
+  }
+
+  private get duration() { return this.frames.at(-1)?.time ?? 0; }
+
+  private notify() {
+    this.publish({
+      status: this.recordStart !== null ? 'recording' : this.playing ? 'playing' : 'idle',
+      time: this.time, duration: this.duration,
+    });
+  }
+
+  record() {
+    if (!this.active || this.recordStart !== null) return;
+    this.pause();
+    this.recordStart = performance.now();
+    this.frames = [{ time: 0, ...this.currentPose() }];
+    this.time = 0;
+    this.notify();
+    this.canvas.focus({ preventScroll: true });
+  }
+
+  stopRecording() {
+    if (this.recordStart === null) return;
+    this.time = Math.max(1, Math.min(maxFlightDuration, Math.round(performance.now() - this.recordStart)));
+    if (this.time > this.duration) this.frames.push({ time: this.time, ...this.currentPose() });
+    this.recordStart = null;
+    this.notify();
+  }
+
+  recording(): FlightRecording | undefined {
+    if (this.frames.length < 2 || this.recordStart !== null) return undefined;
+    return { format: 'daire-camera-route', version: 1, frames: this.frames };
+  }
+
+  load(recording: FlightRecording) {
+    this.stopRecording();
+    this.pause();
+    this.frames = recording.frames;
+    this.seek(0);
+  }
+
+  seek(time: number) {
+    if (!this.active || this.recordStart !== null || !this.frames.length) return;
+    this.playing = false;
+    this.time = Math.max(0, Math.min(this.duration, time));
+    this.setPose(sampleFlight(this.frames, this.time));
+    this.notify();
+  }
+
+  play() {
+    if (!this.active || this.recordStart !== null || this.frames.length < 2 || this.playing) return;
+    if (this.time >= this.duration) this.time = 0;
+    this.clearInput();
+    this.setPose(sampleFlight(this.frames, this.time));
+    this.playing = true;
+    this.notify();
+  }
+
+  pause() {
+    if (!this.playing) return;
+    this.playing = false;
+    this.notify();
+  }
+
+  private down = (event: KeyboardEvent) => {
+    if (!this.active) return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      this.exit();
+      return;
+    }
+    if (!this.playing && keys.has(event.code) && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      this.keys.add(event.code);
+    }
+  };
+  private up = (event: KeyboardEvent) => { this.keys.delete(event.code); };
+
+  private clearInput = () => {
+    this.keys.clear();
+    const pointer = this.pointer;
+    this.pointer = undefined;
+    if (pointer && this.canvas.hasPointerCapture(pointer.id)) this.canvas.releasePointerCapture(pointer.id);
+  };
+
+  private beginLook = (event: PointerEvent) => {
+    if (!this.active || this.playing || !event.isPrimary || event.button !== 0) return;
+    this.canvas.focus({ preventScroll: true });
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.canvas.setPointerCapture(event.pointerId);
+  };
+
+  private look = (event: PointerEvent) => {
+    const pointer = this.pointer;
+    if (!pointer || pointer.id !== event.pointerId) return;
+    this.yaw -= (event.clientX - pointer.x) * .004;
+    this.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.pitch - (event.clientY - pointer.y) * .004));
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.aim();
+  };
+
+  private endLook = (event: PointerEvent) => {
+    if (this.pointer?.id === event.pointerId) this.pointer = undefined;
+  };
+
+  private move(seconds: number) {
+    const axis = (positive: string, negative: string) => Number(this.keys.has(positive)) - Number(this.keys.has(negative));
+    const forwards = axis('KeyW', 'KeyS') || axis('ArrowUp', 'ArrowDown');
+    const sideways = axis('KeyD', 'KeyA');
+    const rise = axis('KeyE', 'KeyQ');
+    const turn = axis('ArrowLeft', 'ArrowRight');
+    if (turn) this.yaw += turn * seconds * 1.6;
+    if (forwards || sideways || rise) {
+      const sine = Math.sin(this.yaw);
+      const cosine = Math.cos(this.yaw);
+      const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 5 : 2.15;
+      const delta = new Vector3(sideways * cosine - forwards * sine, rise, -sideways * sine - forwards * cosine)
+        .normalize().multiplyScalar(seconds * speed);
+      this.camera.position.copy(flyWithCollision(this.camera.position, delta, this.colliders));
+    }
+    if (forwards || sideways || rise || turn) this.aim();
+  }
+
+  private tick = (now: number) => {
+    const elapsed = now - this.lastTick;
+    this.lastTick = now;
+    if (this.playing) {
+      this.time = Math.min(this.duration, this.time + elapsed);
+      this.setPose(sampleFlight(this.frames, this.time));
+      if (this.time >= this.duration) this.pause();
+      else if (now - this.lastUpdate >= 75) {
+        this.notify();
+        this.lastUpdate = now;
+      }
+    } else {
+      this.move(Math.min(elapsed, 64) / 1000);
+      if (this.recordStart !== null) {
+        this.time = Math.min(maxFlightDuration, Math.round(now - this.recordStart));
+        if (this.time >= maxFlightDuration) this.stopRecording();
+        else if (this.time - this.duration >= 100) {
+          this.frames.push({ time: this.time, ...this.currentPose() });
+          this.notify();
+        }
+      }
+    }
+    this.raf = requestAnimationFrame(this.tick);
+  };
+
+  dispose() {
+    this.active = false;
+    this.clearInput();
+    cancelAnimationFrame(this.raf);
+    this.canvas.removeEventListener('keydown', this.down);
+    this.canvas.removeEventListener('blur', this.clearInput);
+    this.canvas.removeEventListener('pointerdown', this.beginLook);
+    this.canvas.removeEventListener('pointermove', this.look);
+    this.canvas.removeEventListener('pointerup', this.endLook);
+    this.canvas.removeEventListener('pointercancel', this.endLook);
+    this.canvas.removeEventListener('lostpointercapture', this.endLook);
+    window.removeEventListener('keyup', this.up);
+    window.removeEventListener('blur', this.clearInput);
+  }
+}
