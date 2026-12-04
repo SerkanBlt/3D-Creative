@@ -53,6 +53,7 @@ export class SceneManager {
   private cling = false;
   private sunAzimuth = -49;
   private sunElevation = 54;
+  private backgroundColor?: string;
   private alignmentLines?: LineSegments<BufferGeometry, LineBasicMaterial>;
   private readonly alignmentMaterial = new LineBasicMaterial({ color: '#ffbe65', depthTest: false, toneMapped: false });
   private shadows = true;
@@ -111,7 +112,7 @@ export class SceneManager {
     this.openings.apply(motions, animate && !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
-    this.scene.background = new Color(project.view.darkScene ? '#202731' : '#deded6');
+    this.scene.background = new Color(this.backgroundColor ?? project.view.backgroundColor ?? (project.view.darkScene ? '#202731' : '#deded6'));
     this.fitLight(this.bounds);
     if (resetView) this.setMode(project.view.is2D ? 'plan' : 'orbit');
     else this.draw();
@@ -156,6 +157,13 @@ export class SceneManager {
   setShadows(enabled: boolean) {
     this.shadows = enabled;
     this.refreshShadows();
+    this.draw();
+  }
+
+  setSceneColors(background: string, light: string) {
+    this.backgroundColor = background;
+    this.scene.background = new Color(background);
+    this.sunlight.color.set(light);
     this.draw();
   }
 

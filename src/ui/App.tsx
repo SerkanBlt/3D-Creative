@@ -13,7 +13,7 @@ import { emptyFlight } from '../scene/FlightControls';
 import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
 import { IconButton } from './IconButton';
 import { TransformHandles } from './TransformHandles';
-import { SunControl } from './SunControl';
+import { SceneProperties, sceneSettings } from './SceneProperties';
 import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { useProjectFiles } from './useProjectFiles';
 import { applyCovering } from '../project/coverings';
@@ -39,18 +39,15 @@ export function App() {
 
   const furniture = group.length <= 1 ? project.objects.find(item => item.id === selected) : undefined;
   const architecture = group.length <= 1 && typeof selected === 'object' ? selected : null;
-  const [snap, setSnap] = useState(true);
-  const [cling, setCling] = useState(false);
+  const [settings, setSettings] = useState(() => sceneSettings(project.view));
+  const { snap, cling, sunAzimuth, sunElevation, shadows, backgroundColor, lightColor } = settings;
   const [alignment, setAlignment] = useState('');
   const [openPanel, setOpenPanel] = useState<'new' | 'content' | null>(null);
   const newMaterialButton = useRef<HTMLButtonElement>(null);
   const sceneContentButton = useRef<HTMLButtonElement>(null);
   const [panelVisible, setPanelVisible] = useState(true);
-  const [sunAzimuth, setSunAzimuth] = useState(-49);
-  const [sunElevation, setSunElevation] = useState(54);
   const [moveTool, setMoveTool] = useState(false);
   const [transformTool, setTransformTool] = useState(false);
-  const [shadows, setShadows] = useState(true);
   const [flightState, setFlightState] = useState(emptyFlight);
   const [openRevision, setOpenRevision] = useState(0);
   const appliedRevision = useRef(-1);
@@ -87,9 +84,8 @@ export function App() {
     dispatch({ type: 'open', project: next });
     setOpenRevision(revision => revision + 1);
     setMode(next.view.is2D ? 'plan' : 'orbit');
-    setSunAzimuth(next.view.sunAzimuth ?? -49);
-    setSunElevation(next.view.sunElevation ?? 54);
-  }, () => serializeProject({ ...project, view: { ...project.view, is2D: mode === 'plan', sunAzimuth, sunElevation } }));
+    setSettings(sceneSettings(next.view));
+  }, () => serializeProject({ ...project, view: { ...project.view, ...settings, is2D: mode === 'plan' } }));
 
   function startNewScene() {
     if ((editor.past.length || editor.future.length || project.objects.length || project.labels.length
@@ -142,6 +138,7 @@ export function App() {
   useEffect(() => { scene.current?.setMoveTool(moveTool, snap, cling); }, [moveTool, snap, cling]);
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
+  useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
 
   useEffect(() => {
     if (!openPanel) return;
@@ -244,10 +241,6 @@ export function App() {
                   }
                 }} />
               <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
-              <SunControl enabled={shadows} disabled={mode === 'plan'} azimuth={sunAzimuth} elevation={sunElevation}
-                toggle={() => setShadows(!shadows)} setAngles={(azimuth, elevation) => {
-                  setSunAzimuth(azimuth); setSunElevation(elevation);
-                }} />
               <span className="toolbar-divider" aria-hidden="true" />
               <IconButton icon="move" label="Taşı" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
@@ -292,22 +285,7 @@ export function App() {
             <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
-          {mode !== 'flight' && <div className="stage-tools">
-            <label className="toolbar wall-height">
-              <span>Duvar yüksekliği</span>
-              <input type="range" min="0" max="2.6" step=".01" value={wallHeight}
-                aria-label="Duvar yüksekliği" aria-valuetext={wallHeight.toFixed(2) + ' m'}
-                onChange={event => setWallHeightDraft(Number(event.target.value))}
-                onPointerUp={commitWallHeight} onPointerCancel={() => setWallHeightDraft(null)}
-                onKeyUp={commitWallHeight} onBlur={commitWallHeight} />
-              <span>{wallHeight.toFixed(2)} m</span>
-            </label>
-            <div className="toolbar alignment-controls" role="group" aria-label="Hizalama">
-              <IconButton icon="snap" label="Snap 5 cm" aria-pressed={snap} onClick={() => setSnap(!snap)} />
-              <IconButton icon="cling" label="Cling" aria-pressed={cling} onClick={() => setCling(!cling)} />
-            </div>
-          </div>}
-          <div className="stage-messages" data-flight={mode === 'flight'}>
+          <div className="stage-messages">
             {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}
             {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
             {files.status && <p className="stage-message" role="status">{files.status}</p>}
@@ -330,12 +308,23 @@ export function App() {
             <div><dt>Pencere</dt><dd>{project.windows.length}</dd></div>
             <div><dt>Kapı</dt><dd>{project.doors.length}</dd></div>
           </dl>
+          {selected === null && <SceneProperties settings={settings} onChange={setSettings} isPlan={mode === 'plan'}
+            wallHeight={project.walls.length > 0 && (
+              <label className="scene-range">
+                <span>Duvar yüksekliği <output>{wallHeight.toFixed(2)} m</output></span>
+                <input type="range" min="0" max="2.6" step=".01" value={wallHeight}
+                  aria-label="Duvar yüksekliği" aria-valuetext={wallHeight.toFixed(2) + ' m'}
+                  onChange={event => setWallHeightDraft(Number(event.target.value))}
+                  onPointerUp={commitWallHeight} onPointerCancel={() => setWallHeightDraft(null)}
+                  onKeyUp={commitWallHeight} onBlur={commitWallHeight} />
+              </label>
+            )} />}
           {architecture && (
             <ArchitectureProperties
               key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,
                 architecture.kind === 'doors' ? [project.doors[architecture.index]?.motion, project.doors[architecture.index]?.openingSide]
                   : architecture.kind === 'windows' ? [project.windows[architecture.index]?.grid, project.windows[architecture.index]?.panes?.map(pane => [pane.row, pane.column, pane.side])] : undefined])}
-              project={project} selection={architecture} snap={snap} setSnap={setSnap}
+              project={project} selection={architecture}
               apply={(fields, material, covering, motion, grid, side, panes) => {
                 const edited = editArchitecture(project, architecture, fields, snap, material);
                 dispatch({ type: 'edit', project: applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side), architecture, motion, grid, panes) });
@@ -347,7 +336,7 @@ export function App() {
           {furniture && (
             <FurnitureProperties
               key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
-              furniture={furniture} snap={snap} setSnap={setSnap}
+              furniture={furniture}
               apply={(fields, color, covering, options) => {
                 const edited = editFurniture(project, furniture.id, fields, snap, color);
                 dispatch({ type: 'edit', project: applyFurnitureOptions(applyCovering(edited, furniture.id, covering), furniture.id, options) });

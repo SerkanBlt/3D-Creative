@@ -83,6 +83,11 @@ export interface ProjectView {
   darkScene: boolean;
   sunAzimuth?: number;
   sunElevation?: number;
+  backgroundColor?: string;
+  lightColor?: string;
+  shadows?: boolean;
+  snap?: boolean;
+  cling?: boolean;
 }
 
 export interface Project {

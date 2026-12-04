@@ -57,7 +57,7 @@ Kapı ve pencereleri sahnede çift tıklayarak veya özellik panelindeki **Aç /
 
 ## V7.2 görüntüleme
 
-Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. 3D Orbit görünümünde **Gölgeler** aracı gölgeleri açıp kapatır. Üzerine gelince veya tıklayınca altındaki panel güneşin yön ve yükseklik açılarını gösterir. Pencere ve cam kapılar ışığı geçiren ayrı bir malzeme kullanır. Bu görüntüleme ayarları için proje dosyası değişikliği gerekmez.
+Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. Sahnede seçim yokken sağdaki **Sahne özellikleri** paneli arka plan ve ışık rengini, gölge yönünü ve yüksekliğini, gölge görünürlüğünü, Snap ve Cling ayarlarını gösterir. Sahnede duvar varsa duvarların yüksekliğini birlikte değiştirebilirsiniz. Pencere ve cam kapılar ışığı geçiren ayrı bir malzeme kullanır. Sahne ayarları proje dosyasında saklanır.
 
 **Mobilya kataloğu** koltuk, masa, sandalye, yatak ve dolap modellerini içerir. Katalogdan eklenen mobilyaların genişlik, derinlik, yükseklik ve rengini mevcut özellik panelinden düzenleyebilirsiniz. Araç çubuğundaki **Yeni Malzeme** düğmesi katalogları ve temel öğe ekleme araçlarını açar. Kataloglar başlangıçta kapalıdır. Modelin üzerine gelerek varsayılan ölçülerini görebilir, modeli sahnedeki konuma sürükleyip bırakabilirsiniz. Klavyeyle eklemek için modele odaklanıp Enter veya Boşluk tuşuna basın. Model türü V7 JSON kaydında saklanır. Beyaz eşya ve elektronik ile banyo öğeleri kendi katalog gruplarından eklenir. Banyo kataloğunda küvet, mobilya kataloğunda 1–8 satır ve sütunlu ayarlanabilir raf vardır.
 

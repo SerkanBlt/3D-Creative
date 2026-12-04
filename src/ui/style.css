@@ -185,14 +185,13 @@ aside li svg { color: var(--muted); }
   position: absolute;
   bottom: .65rem;
   left: .65rem;
-  right: 17rem;
+  right: .65rem;
   z-index: 2;
   display: grid;
   justify-items: start;
   gap: .25rem;
   pointer-events: none;
 }
-.stage-messages[data-flight="true"] { right: .65rem; }
 .stage-message {
   overflow-wrap: anywhere;
   margin: 0;
@@ -313,54 +312,18 @@ aside li svg { color: var(--muted); }
   opacity: .55;
   transition: opacity 150ms ease;
 }
-.toolbar:hover, .toolbar:focus-within, .toolbar:has(.sun-options) { opacity: 1; }
-.sun-control { position: relative; }
-.sun-options {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  min-width: 13rem;
-  padding: .5rem;
-  border: 1px solid var(--line);
-  border-radius: .4rem;
-  background: var(--panel);
-  box-shadow: 0 4px 12px #10171366;
-}
-.sun-options label { display: block; font-size: .78rem; }
-.sun-options label span { display: flex; justify-content: space-between; }
-.sun-options input[type="range"] { width: 100%; accent-color: var(--accent); }
-.sun-options output { color: var(--accent); }
-.sun-footer { display: flex; align-items: center; justify-content: space-between; }
-.sun-footer .icon-button { width: 1.65rem; height: 1.65rem; }
-.stage-tools {
-  position: absolute;
-  bottom: .65rem;
-  right: .65rem;
-  z-index: 3;
+.toolbar:hover, .toolbar:focus-within { opacity: 1; }
+.scene-properties {
   display: grid;
-  justify-items: end;
-  gap: .3rem;
-  max-width: calc(100% - 1.3rem);
-  pointer-events: none;
+  gap: .35rem;
+  padding-top: .55rem;
+  border-top: 1px solid var(--line);
 }
-.wall-height {
-  flex-wrap: nowrap;
-  padding: .35rem .5rem;
-  font-size: .75rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.wall-height input {
-  width: clamp(3.25rem, 9vw, 7rem);
-  min-width: 0;
-  margin: 0 .15rem;
-  accent-color: var(--accent);
-}
-@media (max-width: 760px) {
-  .stage-messages { bottom: 5.65rem; right: .65rem; }
-  .stage-messages[data-flight="true"] { bottom: .65rem; }
-  .sun-options { left: auto; right: -2.6rem; }
-}
+.scene-properties h3 { margin-bottom: .25rem; }
+.scene-range { display: grid; gap: .2rem; padding-block: .25rem; font-size: .78rem; }
+.scene-range span { display: flex; justify-content: space-between; gap: .4rem; }
+.scene-range output { color: var(--accent); font-variant-numeric: tabular-nums; }
+.scene-range input { width: 100%; margin: 0; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .toolbar { transition: none; }
 }

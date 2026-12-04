@@ -141,6 +141,11 @@ export function migrateProject(input: unknown): Project {
       wh: number(view.wh, 1.2, 0, 2.6), zoom: number(view.zoom, 1, .4, 10),
       darkScene: view.darkScene === true,
       ...(finite(view.sunAzimuth) ? { sunAzimuth: number(view.sunAzimuth, -49, -180, 180) } : {}),
+      backgroundColor: color(view.backgroundColor) ? view.backgroundColor : undefined,
+      lightColor: color(view.lightColor) ? view.lightColor : undefined,
+      shadows: typeof view.shadows === 'boolean' ? view.shadows : undefined,
+      snap: typeof view.snap === 'boolean' ? view.snap : undefined,
+      cling: typeof view.cling === 'boolean' ? view.cling : undefined,
       ...(finite(view.sunElevation) ? { sunElevation: number(view.sunElevation, 54, 10, 85) } : {}),
     },
   };

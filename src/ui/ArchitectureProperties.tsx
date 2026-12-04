@@ -22,14 +22,12 @@ export function currentMaterial(project: Project, { kind, index }: ArchitectureS
 interface Props {
   project: Project;
   selection: ArchitectureSelection;
-  snap: boolean;
-  setSnap: (value: boolean) => void;
   apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[]) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
 
-export function ArchitectureProperties({ project, selection, snap, setSnap, apply, remove, toggleOpening }: Props) {
+export function ArchitectureProperties({ project, selection, apply, remove, toggleOpening }: Props) {
   const { kind } = selection;
   const open = openingIsOpen(project, selection);
   const openingLabel = kind === 'doors' ? 'Kapıyı ' : 'Pencereyi ';
@@ -57,7 +55,7 @@ export function ArchitectureProperties({ project, selection, snap, setSnap, appl
         {kind !== 'floors' && <CoveringPicker kind={kind} value={project[kind][selection.index]?.covering} />}
         {material}
       </>}
-      snap={snap} setSnap={setSnap} remove={remove} removeLabel="Öğeyi sil"
+      remove={remove} removeLabel="Öğeyi sil"
       opening={open === undefined ? undefined : { isOpen: open, label: openingLabel + (open ? 'kapat' : 'aç'), toggle: toggleOpening }}
       modelSettings={kind === 'windows' ? <WindowSettings window={project.windows[selection.index]} /> : motion && <><label className="property-row"><span>Açılma biçimi</span>
         <select name="motion" aria-label="Açılma biçimi" defaultValue={motion}>

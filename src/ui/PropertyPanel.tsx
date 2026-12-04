@@ -27,14 +27,12 @@ interface Props {
   material: ReactNode;
   modelSettings?: ReactNode;
   opening?: { isOpen: boolean; label: string; toggle: () => void };
-  snap: boolean;
-  setSnap: (value: boolean) => void;
   apply: (fields: Record<string, number>, data: FormData) => void;
   remove: () => void;
   removeLabel: string;
 }
 
-export function PropertyPanel({ title, icon, values, material, modelSettings, opening, snap, setSnap, apply, remove, removeLabel }: Props) {
+export function PropertyPanel({ title, icon, values, material, modelSettings, opening, apply, remove, removeLabel }: Props) {
   const [error, setError] = useState('');
   const fields = Object.entries(values);
 
@@ -72,10 +70,6 @@ export function PropertyPanel({ title, icon, values, material, modelSettings, op
       </div>
       <PropertyGroup icon="transform" title="Dönüşüm">
         {fields.filter(([key]) => transformFields.has(key)).map(row)}
-        <label className="property-row">
-          <span>5 cm konum ızgarası</span>
-          <input type="checkbox" checked={snap} onChange={event => setSnap(event.target.checked)} />
-        </label>
       </PropertyGroup>
       <PropertyGroup icon="dimensions" title="Boyutlar">
         {fields.filter(([key]) => !transformFields.has(key)).map(row)}

@@ -12,6 +12,12 @@ async function downloadProject(page: Page) {
   await page.getByRole('button', { name: 'İndir', exact: true }).click();
 }
 
+async function deselectScene(page: Page) {
+  await page.keyboard.press('Escape');
+  await page.locator('canvas').click({ position: { x: 20, y: 110 } });
+  await expect(page.getByRole('heading', { name: 'Sahne özellikleri' })).toBeVisible();
+}
+
 async function showShapes(page: Page) {
   await showPanel(page, 'Yeni Malzeme');
   const shapes = page.locator('#new-material-panel details').filter({ hasText: 'Şekiller' });
@@ -210,13 +216,14 @@ test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page 
   await showShapes(page);
   await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: 'Ortala' }).click();
-  const shadows = page.getByRole('button', { name: 'Gölgeler' });
-  await expect(shadows).toHaveAttribute('aria-pressed', 'true');
+  await deselectScene(page);
+  const shadows = page.getByRole('checkbox', { name: 'Gölgeleri göster' });
+  await expect(shadows).toBeChecked();
   const canvas = page.locator('canvas');
   const imageOptions = { style: '.toolbar { visibility: hidden; }' };
   const withShadows = await canvas.screenshot(imageOptions);
-  await shadows.click();
-  await expect(shadows).toHaveAttribute('aria-pressed', 'false');
+  await shadows.uncheck();
+  await expect(shadows).not.toBeChecked();
   expect((await canvas.screenshot(imageOptions)).equals(withShadows)).toBe(false);
   await page.getByRole('button', { name: '2D Plan' }).click();
   await expect(shadows).toBeDisabled();
@@ -442,16 +449,16 @@ test('güneş yönü gölgeyi değiştirir ve sağ panel sahneye yer açar', asy
   await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: 'Ortala' }).click();
   const canvas = page.locator('canvas');
-  const shadow = page.getByRole('button', { name: 'Gölgeler' });
+  await deselectScene(page);
   const toolbar = page.getByRole('group', { name: 'Görünüm araçları' });
   const options = { style: '.toolbar, .alignment-controls { visibility: hidden; }' };
   await page.mouse.move(1, 1);
   await page.getByRole('heading', { name: 'Yeni proje' }).click();
   await expect(toolbar).toHaveCSS('opacity', '0.55');
   const initial = await canvas.screenshot(options);
-  await shadow.hover();
+  await toolbar.hover();
   await expect(toolbar).toHaveCSS('opacity', '1');
-  const angle = page.getByRole('slider', { name: 'Güneş yönü' });
+  const angle = page.getByRole('slider', { name: 'Gölge yönü' });
   await expect(angle).toBeVisible();
   await angle.fill('72');
   await expect.poll(async () => (await canvas.screenshot(options)).equals(initial)).toBe(false);
@@ -493,9 +500,9 @@ test('kapı ve pencereyi aynı yöntemle açar, dolap ve yatak modellerini ayarl
   await page.getByRole('button', { name: '2D Plan' }).click();
   await page.getByRole('button', { name: 'Taşı', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Döndür', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Snap 5 cm' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Cling', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Cling', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await deselectScene(page);
+  await expect(page.getByRole('checkbox', { name: 'Snap · 5 cm' })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Cling', exact: true }).check();
 });
 
 test('seçilen duvara kapı yerleştirir ve parametrik pencereyi kaydeder', async ({ page }) => {
@@ -762,20 +769,20 @@ test('araç çubuğunda katalog ve sahne içeriği panellerini ayrı açar', asy
   await expect(materials).toBeHidden();
 });
 
-test('sahne tam ekrana geçer ve hizalama düğmeleri simgeyle çalışır', async ({ page }) => {
+test('sahne tam ekrana geçer ve hizalama ayarları sağ panelde çalışır', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
   });
   await page.goto('/');
   const stage = page.getByRole('region', { name: 'Görünüm' });
-  const snap = stage.getByRole('button', { name: 'Snap 5 cm' });
-  const cling = stage.getByRole('button', { name: 'Cling' });
-  await expect(snap.locator('svg')).toHaveCount(1);
-  await expect(cling.locator('svg')).toHaveCount(1);
-  await snap.click();
-  await cling.click();
-  await expect(snap).toHaveAttribute('aria-pressed', 'false');
-  await expect(cling).toHaveAttribute('aria-pressed', 'true');
+  const panel = page.getByRole('complementary', { name: 'Proje özeti' });
+  const snap = panel.getByRole('checkbox', { name: 'Snap · 5 cm' });
+  const cling = panel.getByRole('checkbox', { name: 'Cling' });
+  await expect(stage.getByRole('checkbox')).toHaveCount(0);
+  await snap.uncheck();
+  await cling.check();
+  await expect(snap).not.toBeChecked();
+  await expect(cling).toBeChecked();
   await stage.getByRole('button', { name: 'Tam ekran', exact: true }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe('stage');
   await page.keyboard.press('Control+s');
@@ -829,6 +836,7 @@ test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölç
   const addWall = page.getByRole('button', { name: 'Duvar ekle' });
   await addWall.click();
   await addWall.click();
+  await deselectScene(page);
 
   const slider = page.getByRole('slider', { name: 'Duvar yüksekliği', exact: true });
   await slider.press('ArrowLeft');
@@ -841,14 +849,42 @@ test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölç
 
   await page.getByRole('button', { name: 'Geri al' }).click();
   await expect(slider).toHaveValue('2.6');
+  await showPanel(page, 'Sahne İçeriği');
+  await page.getByRole('button', { name: 'Duvar 1', exact: true }).click();
   await page.getByRole('button', { name: 'Ortala' }).click();
   await page.getByRole('button', { name: 'Dönüştür', exact: true }).click();
   const handle = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
   await expect(handle.getByText('4.00 m')).toBeVisible();
 
-  const alignment = page.getByRole('group', { name: 'Hizalama' });
-  await page.mouse.move(0, 0);
-  await expect(alignment).toHaveCSS('opacity', '0.55');
-  await alignment.hover();
-  await expect(alignment).toHaveCSS('opacity', '1');
+  await expect(slider).toBeHidden();
+});
+
+test('sahne renkleri ve ışık ayarları kaydedilir ve yeniden açılır', async ({ page }) => {
+  await page.goto('/');
+  const properties = page.getByRole('region', { name: 'Sahne özellikleri' });
+  const background = properties.getByLabel('Arka plan rengi');
+  const light = properties.getByLabel('Işık rengi');
+  await expect(properties.getByRole('slider', { name: 'Duvar yüksekliği' })).toHaveCount(0);
+  const canvas = page.locator('canvas');
+  const initial = await canvas.screenshot();
+  await background.fill('#123456');
+  await expect.poll(async () => (await canvas.screenshot()).equals(initial)).toBe(false);
+  await light.fill('#abc123');
+  await properties.getByRole('slider', { name: 'Gölge yönü' }).fill('72');
+  await properties.getByRole('slider', { name: 'Gölge yüksekliği' }).fill('40');
+  await properties.getByRole('checkbox', { name: 'Gölgeleri göster' }).uncheck();
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const buffer = await readFile((await (await pending).path())!);
+  expect(JSON.parse(buffer.toString()).view).toMatchObject({
+    backgroundColor: '#123456', lightColor: '#abc123', sunAzimuth: 72, sunElevation: 40, shadows: false,
+  });
+
+  await background.fill('#ffffff');
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'sahne-renkleri.json', mimeType: 'application/json', buffer,
+  });
+  await expect(background).toHaveValue('#123456');
+  await expect(light).toHaveValue('#abc123');
+  await expect(properties.getByRole('checkbox', { name: 'Gölgeleri göster' })).not.toBeChecked();
 });

@@ -6,14 +6,12 @@ import { cabinetDoorCount, furnitureDoorCount, furnitureLeafOpen, type Furniture
 
 interface Props {
   furniture: Furniture;
-  snap: boolean;
-  setSnap: (value: boolean) => void;
   apply: (fields: FurnitureFields, color: string, covering: string, options: FurnitureOptions) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
 
-export function FurnitureProperties({ furniture, snap, setSnap, apply, remove, toggleOpening }: Props) {
+export function FurnitureProperties({ furniture, apply, remove, toggleOpening }: Props) {
   const { x, y, z, w, d, h, a } = furniture;
   const cabinet = furniture.model === 'cabinet';
   const bed = furniture.model === 'bed';
@@ -23,7 +21,7 @@ export function FurnitureProperties({ furniture, snap, setSnap, apply, remove, t
     .filter(index => furnitureLeafOpen(furniture, index)).length;
   return (
     <PropertyPanel title={furniture.name} icon="furniture" values={{ x, y, z, w, d, h, a }}
-      snap={snap} setSnap={setSnap} remove={remove} removeLabel="Mobilyayı sil"
+      remove={remove} removeLabel="Mobilyayı sil"
       apply={(values, data) => apply({
         x: values.x, y: values.y, z: values.z, w: values.w, d: values.d, h: values.h, a: values.a,
       }, String(data.get('color')), String(data.get('covering')), {
