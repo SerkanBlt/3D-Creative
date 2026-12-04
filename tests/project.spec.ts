@@ -836,6 +836,8 @@ test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölç
   const addWall = page.getByRole('button', { name: 'Duvar ekle' });
   await addWall.click();
   await addWall.click();
+  await page.getByLabel('Yükseklik (m)', { exact: true }).fill('1.70');
+  await page.getByRole('button', { name: 'Uygula' }).click();
   await deselectScene(page);
 
   const slider = page.getByRole('slider', { name: 'Duvar yüksekliği', exact: true });
@@ -844,7 +846,9 @@ test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölç
   const save = page.waitForEvent('download');
   await downloadProject(page);
   const saved = JSON.parse(await readFile((await (await save).path())!, 'utf8'));
-  expect(saved.walls.map((wall: { h: number }) => wall.h)).toEqual([2.59, 2.59]);
+  expect(saved.walls[0].h).toBeCloseTo(2.59);
+  expect(saved.walls[1].h).toBeCloseTo(1.69);
+  expect(saved.walls[0].h - saved.walls[1].h).toBeCloseTo(.9);
   expect(saved.view.wh).toBe(2.59);
 
   await page.getByRole('button', { name: 'Geri al' }).click();
@@ -887,4 +891,24 @@ test('sahne renkleri ve ışık ayarları kaydedilir ve yeniden açılır', asyn
   await expect(background).toHaveValue('#123456');
   await expect(light).toHaveValue('#abc123');
   await expect(properties.getByRole('checkbox', { name: 'Gölgeleri göster' })).not.toBeChecked();
+});
+
+test('en yüksek duvar sınırın altındayken farklı yükseklikteki duvarları birlikte yükseltir', async ({ page }) => {
+  await page.goto('/');
+  const fixture = { version: 4, floors: [], objects: [], windows: [], doors: [], labels: [],
+    walls: [1.7, 2.2].map((h, index) => ({ id: -1 - index, x: 0, y: index, w: 4, d: .15, h })),
+    view: { wh: 2.6 },
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'farkli-duvarlar.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  const slider = page.getByRole('slider', { name: 'Duvar yüksekliği', exact: true });
+  await expect(slider).toHaveValue('2.2');
+  await slider.press('ArrowRight');
+  await expect(slider).toHaveValue('2.21');
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+  expect(saved.walls[0].h).toBeCloseTo(1.71);
+  expect(saved.walls[1].h).toBeCloseTo(2.21);
 });

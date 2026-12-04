@@ -24,12 +24,23 @@ export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
   const { project, selected, group } = editor.current;
   const [wallHeightDraft, setWallHeightDraft] = useState<number | null>(null);
-  const wallHeight = wallHeightDraft ?? project.view.wh;
-  const displayProject = useMemo(() => wallHeightDraft === null ? project : {
-    ...project,
-    walls: project.walls.map(wall => ({ ...wall, h: Math.max(.05, wallHeightDraft) })),
-    view: { ...project.view, wh: wallHeightDraft },
-  }, [project, wallHeightDraft]);
+  const heights = project.walls.map(wall => wall.h ?? 2.6);
+  const tallestWall = heights.length ? Math.max(...heights) : project.view.wh;
+  const baseWallHeight = Math.min(project.view.wh, tallestWall);
+  const wallHeight = wallHeightDraft ?? baseWallHeight;
+  const minShift = Math.max(-baseWallHeight, .05 - Math.min(tallestWall, ...heights));
+  const maxShift = 2.6 - tallestWall;
+  const minWallHeight = Number((baseWallHeight + Math.ceil(minShift * 100 - 1e-8) / 100).toFixed(9));
+  const maxWallHeight = Number((baseWallHeight + Math.floor(maxShift * 100 + 1e-8) / 100).toFixed(9));
+  const displayProject = useMemo(() => {
+    if (wallHeightDraft === null || wallHeightDraft === baseWallHeight) return project;
+    const shift = wallHeightDraft - baseWallHeight;
+    return {
+      ...project,
+      walls: project.walls.map(wall => ({ ...wall, h: (wall.h ?? 2.6) + shift })),
+      view: { ...project.view, wh: Math.min(2.6, project.view.wh + shift) },
+    };
+  }, [project, wallHeightDraft, baseWallHeight]);
 
   function commitWallHeight() {
     if (wallHeightDraft === null) return;
@@ -312,7 +323,8 @@ export function App() {
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
                 <span>Duvar yüksekliği <output>{wallHeight.toFixed(2)} m</output></span>
-                <input type="range" min="0" max="2.6" step=".01" value={wallHeight}
+                <input type="range" min={minWallHeight} max={maxWallHeight} step=".01" value={wallHeight}
+                  disabled={minWallHeight === maxWallHeight}
                   aria-label="Duvar yüksekliği" aria-valuetext={wallHeight.toFixed(2) + ' m'}
                   onChange={event => setWallHeightDraft(Number(event.target.value))}
                   onPointerUp={commitWallHeight} onPointerCancel={() => setWallHeightDraft(null)}
