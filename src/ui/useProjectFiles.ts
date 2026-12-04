@@ -76,6 +76,17 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     if (file) void read(file, null, ++revision.current);
   }
 
+  function startNew(project: Project) {
+    revision.current += 1;
+    handle.current = null;
+    remembered.current = '';
+    setSaveName(null);
+    setName('Yeni proje');
+    setError('');
+    setStatus('Yeni sahne oluşturuldu.');
+    open(project);
+  }
+
   function suggestion() {
     return remembered.current || name.replace(/-v7$/, '') + '-v7.json';
   }
@@ -136,6 +147,6 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     setSaveName(null);
   }
 
-  return { input, name, error, status, saveName, setSaveName, confirmName, openInput, choose, save,
+  return { input, name, error, status, saveName, setSaveName, confirmName, openInput, choose, save, startNew,
     exportJSON: () => download(contents(), name.replace(/-v7$/, '') + '-v7.json') };
 }

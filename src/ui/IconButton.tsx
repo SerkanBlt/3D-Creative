@@ -55,6 +55,11 @@ const paths = {
   shower: 'M5 21V3h14v18ZM12 3v18m2-10h2',
   tray: 'M3 14h18v5H3zm3-1 2-3h8l2 3m-7-1h2',
   tub: 'M2 12h20m-18 0 1 5a3 3 0 0 0 3 2h8a3 3 0 0 0 3-2l1-5M7 19l-1 2m11-2 1 2M5 12V6a2 2 0 0 1 4 0v1',
+  newScene: 'M14 3H5v18h14V8l-5-5Zm0 0v5h5m-7 3v7m-3.5-3.5h7',
+  snap: 'M5 4v9a7 7 0 0 0 14 0V4h-4v9a3 3 0 0 1-6 0V4H5Zm0 5h4m6 0h4',
+  cling: 'M11 4v16m2-16v16M3 12h5m-2-2 2 2-2 2m15-2h-5m2-2-2 2 2 2',
+  fullscreen: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  exitFullscreen: 'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
   sceneList: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
   chevron: 'm9 6 6 6-6 6',
 } as const;

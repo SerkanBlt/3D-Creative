@@ -41,6 +41,9 @@ export function App() {
   const appliedRevision = useRef(-1);
   const [mode, setMode] = useState<'plan' | 'orbit' | 'flight'>(project.view.is2D ? 'plan' : 'orbit');
   const [sceneError, setSceneError] = useState('');
+  const stage = useRef<HTMLElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const scene = useRef<SceneManager | null>(null);
   const clipboard = useRef<{ items: SceneClipboard; offset: number } | null>(null);
@@ -71,6 +74,35 @@ export function App() {
     setSunAzimuth(next.view.sunAzimuth ?? -49);
     setSunElevation(next.view.sunElevation ?? 54);
   }, () => serializeProject({ ...project, view: { ...project.view, is2D: mode === 'plan', sunAzimuth, sunElevation } }));
+
+  function startNewScene() {
+    if ((editor.past.length || editor.future.length || project.objects.length || project.labels.length
+      || architectureKinds.some(kind => project[kind].length))
+      && !window.confirm('Yeni sahne açılsın mı? Kaydedilmemiş değişiklikler kaybolacak.')) return;
+    setOpenPanel(null);
+    setAlignment('');
+    setFullscreenError('');
+    files.startNew(newProject());
+  }
+
+  async function toggleFullscreen() {
+    setFullscreenError('');
+    try {
+      if (document.fullscreenElement === stage.current) await document.exitFullscreen();
+      else if (stage.current?.requestFullscreen) await stage.current.requestFullscreen();
+      else setFullscreenError('Tarayıcı tam ekranı desteklemiyor.');
+    } catch {
+      setFullscreenError('Tam ekran değiştirilemedi.');
+    }
+  }
+
+  useEffect(() => {
+    function updateFullscreen() {
+      setFullscreen(document.fullscreenElement === stage.current);
+    }
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
+  }, []);
 
   useEffect(() => {
     try {
@@ -152,6 +184,7 @@ export function App() {
               event.currentTarget.value = '';
               files.openInput(file);
             }} />
+          <IconButton icon="newScene" label="Yeni sahne" onClick={startNewScene} />
           <IconButton icon="folder" label="JSON aç" onClick={() => void files.choose()} />
           <IconButton icon="save" label="Kaydet" className="primary" onClick={() => void files.save(false)} />
           <IconButton icon="saveAs" label="Farklı Kaydet" onClick={() => void files.save(true)} />
@@ -160,24 +193,24 @@ export function App() {
             aria-pressed={panelVisible} aria-controls="project-panel" onClick={() => setPanelVisible(!panelVisible)} />
         </div>
       </header>
-      {files.error && <p className="message" role="alert">{files.error}</p>}
-      {files.status && <p className="file-status" role="status">{files.status}</p>}
-      {files.saveName !== null && (
-        <dialog open className="save-dialog" aria-label="Proje dosya adı" onKeyDown={event => {
-          if (event.key === 'Escape') files.setSaveName(null);
-        }}>
-          <form onSubmit={event => { event.preventDefault(); files.confirmName(); }}>
-            <label>Dosya adı<input autoFocus required value={files.saveName}
-              onChange={event => files.setSaveName(event.target.value)} /></label>
-            <div className="actions">
-              <button type="button" onClick={() => files.setSaveName(null)}>İptal</button>
-              <button type="submit" className="primary">İndir</button>
-            </div>
-          </form>
-        </dialog>
-      )}
       <div className="content" data-panel-visible={panelVisible}>
-        <section className="stage" aria-label="Görünüm">
+        <section className="stage" aria-label="Görünüm" ref={stage}>
+          {files.saveName !== null && (
+            <dialog open className="save-dialog" aria-label="Proje dosya adı" onKeyDown={event => {
+              if (event.key === 'Escape') files.setSaveName(null);
+            }}>
+              <form onSubmit={event => { event.preventDefault(); files.confirmName(); }}>
+                <label>Dosya adı<input autoFocus required value={files.saveName}
+                  onChange={event => files.setSaveName(event.target.value)} /></label>
+                <div className="actions">
+                  <button type="button" onClick={() => files.setSaveName(null)}>İptal</button>
+                  <button type="submit" className="primary">İndir</button>
+                </div>
+              </form>
+            </dialog>
+          )}
+          <IconButton className="fullscreen-button" icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
+            label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />
           <div className="toolbar-stack">
             <div className="toolbar" role="group" aria-label="Görünüm araçları">
               <IconButton ref={newMaterialButton} icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
@@ -266,17 +299,22 @@ export function App() {
             <TransformHandles scene={scene.current} project={project} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
-          {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
           {mode !== 'flight' && <div className="alignment-controls" role="group" aria-label="Hizalama">
-            <button type="button" aria-pressed={snap} onClick={() => setSnap(!snap)}>Snap <small>5 cm</small></button>
-            <button type="button" aria-pressed={cling} onClick={() => setCling(!cling)}>Cling</button>
-            {alignment && <span className="alignment-guide">Cling · {alignment}</span>}
+            <IconButton icon="snap" label="Snap 5 cm" aria-pressed={snap} onClick={() => setSnap(!snap)} />
+            <IconButton icon="cling" label="Cling" aria-pressed={cling} onClick={() => setCling(!cling)} />
           </div>}
-          {moveTool && mode !== 'flight' && <p className="move-hint">
-            {selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
-              transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl serbest boyutlandırır · Esc iptal eder' :
-                'Sürükle veya döndür · Ctrl hizalamayı kapatır · Esc iptal eder'}
-          </p>}
+          <div className="stage-messages" data-flight={mode === 'flight'}>
+            {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}
+            {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
+            {files.status && <p className="stage-message" role="status">{files.status}</p>}
+            {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
+            {moveTool && mode !== 'flight' && <p className="stage-message">
+              {alignment ? 'Cling · ' + alignment :
+                selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
+                  transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl serbest boyutlandırır · Esc iptal eder' :
+                    'Sürükle veya döndür · Ctrl hizalamayı kapatır · Esc iptal eder'}
+            </p>}
+          </div>
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
         </section>
         {panelVisible && <aside id="project-panel" aria-label="Proje özeti">

@@ -395,7 +395,8 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Proje kaydedildi');
+  const stage = page.getByRole('region', { name: 'Görünüm' });
+  await expect(stage.getByRole('status')).toContainText('Proje kaydedildi');
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Mobilya ekle' }).click();
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
@@ -405,6 +406,21 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   expect(result.pickCount).toBe(1);
   expect(JSON.parse(result.writes[0]).objects).toHaveLength(0);
   expect(JSON.parse(result.writes[1]).objects).toHaveLength(1);
+
+  const newScene = page.locator('.workspace > header').getByRole('button', { name: 'Yeni sahne' });
+  page.once('dialog', dialog => dialog.dismiss());
+  await newScene.click();
+  await expect(page.getByLabel('Genişlik (m)')).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await newScene.click();
+  await expect(stage.getByRole('status')).toHaveText('Yeni sahne oluşturuldu.');
+  await expect(page.getByRole('heading', { name: 'Yeni proje' })).toBeVisible();
+  await expect(page.getByLabel('Genişlik (m)')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Geri al' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await expect.poll(async () => (await read()).writes.length).toBe(3);
+  expect((await read()).pickCount).toBe(2);
+  expect(JSON.parse((await read()).writes[2]).objects).toHaveLength(0);
 });
 
 test('güneş yönü gölgeyi değiştirir ve sağ panel sahneye yer açar', async ({ page }) => {
@@ -732,4 +748,28 @@ test('araç çubuğunda katalog ve sahne içeriği panellerini ayrı açar', asy
   await showPanel(page, 'Yeni Malzeme');
   await canvas.click({ position: { x: width - 25, y: 160 } });
   await expect(materials).toBeHidden();
+});
+
+test('sahne tam ekrana geçer ve hizalama düğmeleri simgeyle çalışır', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+  });
+  await page.goto('/');
+  const stage = page.getByRole('region', { name: 'Görünüm' });
+  const snap = stage.getByRole('button', { name: 'Snap 5 cm' });
+  const cling = stage.getByRole('button', { name: 'Cling' });
+  await expect(snap.locator('svg')).toHaveCount(1);
+  await expect(cling.locator('svg')).toHaveCount(1);
+  await snap.click();
+  await cling.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'false');
+  await expect(cling).toHaveAttribute('aria-pressed', 'true');
+  await stage.getByRole('button', { name: 'Tam ekran', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe('stage');
+  await page.keyboard.press('Control+s');
+  const saveDialog = stage.getByRole('dialog', { name: 'Proje dosya adı' });
+  await expect(saveDialog).toBeVisible();
+  await saveDialog.getByRole('button', { name: 'İptal' }).click();
+  await stage.getByRole('button', { name: 'Tam ekrandan çık' }).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
 });
