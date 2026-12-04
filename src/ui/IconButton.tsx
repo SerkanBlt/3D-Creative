@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 
 const paths = {
   folder: 'M3 19V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 19l4-9h14l-4 9H3Z',
@@ -55,6 +55,7 @@ const paths = {
   shower: 'M5 21V3h14v18ZM12 3v18m2-10h2',
   tray: 'M3 14h18v5H3zm3-1 2-3h8l2 3m-7-1h2',
   tub: 'M2 12h20m-18 0 1 5a3 3 0 0 0 3 2h8a3 3 0 0 0 3-2l1-5M7 19l-1 2m11-2 1 2M5 12V6a2 2 0 0 1 4 0v1',
+  sceneList: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
   chevron: 'm9 6 6 6-6 6',
 } as const;
 
@@ -65,7 +66,7 @@ export function Icon({ name }: { name: IconName }) {
     strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }
 
-interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface IconButtonProps extends ComponentPropsWithRef<'button'> {
   icon: IconName;
   label: string;
 }

@@ -27,6 +27,9 @@ export function App() {
   const [snap, setSnap] = useState(true);
   const [cling, setCling] = useState(false);
   const [alignment, setAlignment] = useState('');
+  const [openPanel, setOpenPanel] = useState<'new' | 'content' | null>(null);
+  const newMaterialButton = useRef<HTMLButtonElement>(null);
+  const sceneContentButton = useRef<HTMLButtonElement>(null);
   const [panelVisible, setPanelVisible] = useState(true);
   const [sunAzimuth, setSunAzimuth] = useState(-49);
   const [sunElevation, setSunElevation] = useState(54);
@@ -93,6 +96,28 @@ export function App() {
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
 
   useEffect(() => {
+    if (!openPanel) return;
+    document.getElementById(openPanel === 'new' ? 'new-material-panel' : 'scene-content-panel')?.focus();
+    function dismissOutside(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Element) || target.closest('.scene-popup')
+        || newMaterialButton.current?.contains(target) || sceneContentButton.current?.contains(target)) return;
+      setOpenPanel(null);
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setOpenPanel(null);
+      (openPanel === 'new' ? newMaterialButton : sceneContentButton).current?.focus();
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('keydown', dismissOnEscape);
+    };
+  }, [openPanel]);
+
+  useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
       if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.defaultPrevented) return;
       const key = event.key.toLowerCase();
@@ -152,81 +177,91 @@ export function App() {
         </dialog>
       )}
       <div className="content" data-panel-visible={panelVisible}>
-        <aside className="outliner" aria-label="Sahne listesi">
-          <div className="furniture-list-heading">
-            <h3>Mobilyalar <span>{project.objects.length}</span></h3>
-            <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
-          </div>
-          <FurnitureCatalog full={project.objects.length >= 500} addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
-          <ul>{project.objects.map(object => (
-            <li key={object.id}>
-              <button aria-pressed={group.includes(object.id)} onClick={event => selectFromMenu(object.id, event.shiftKey)}>
-                <i style={{ backgroundColor: object.color }} />{object.name}
-              </button>
-            </li>
-          ))}</ul>
-          <section aria-label="Mimari öğeler">
-            <div className="architecture-list-heading">
-              <h3>Mimari öğeler</h3>
-              <div className="actions">
-              {architectureKinds.map(kind => (
-                <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'}
-                  disabled={project[kind].length >= 500} onClick={() => dispatch({ type: 'addArchitecture', kind })} />
-              ))}
-              </div>
+        <section className="stage" aria-label="Görünüm">
+          <div className="toolbar-stack">
+            <div className="toolbar" role="group" aria-label="Görünüm araçları">
+              <IconButton ref={newMaterialButton} icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
+                aria-controls="new-material-panel" onClick={() => setOpenPanel(openPanel === 'new' ? null : 'new')} />
+              <IconButton ref={sceneContentButton} icon="sceneList" label="Sahne İçeriği" aria-expanded={openPanel === 'content'}
+                aria-controls="scene-content-panel" onClick={() => setOpenPanel(openPanel === 'content' ? null : 'content')} />
+              <span className="toolbar-divider" aria-hidden="true" />
+              <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
+              <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
+              <FlightModeButton active={mode === 'flight'} auto={flightState.status === 'auto'} disabled={!!sceneError}
+                toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={() => {
+                  if (flightState.status === 'auto') scene.current?.flight.stopAuto();
+                  else {
+                    scene.current?.startAutoFlight();
+                    setMode('flight');
+                  }
+                }} />
+              <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
+              <SunControl enabled={shadows} disabled={mode === 'plan'} azimuth={sunAzimuth} elevation={sunElevation}
+                toggle={() => setShadows(!shadows)} setAngles={(azimuth, elevation) => {
+                  setSunAzimuth(azimuth); setSunElevation(elevation);
+                }} />
+              <span className="toolbar-divider" aria-hidden="true" />
+              <IconButton icon="move" label="Taşı" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
+                onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
+              <IconButton icon="transform" label="Dönüştür" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
+                onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
+              <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
+              <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
+              <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
+              <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
             </div>
-            <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
-              const item = { kind, index };
-              return (
-                <li key={kind + ':' + index}>
-                  <button aria-pressed={group.some(member => sameSelection(item, member))}
-                    onClick={event => selectFromMenu(item, event.shiftKey)}>
-                    <Icon name={kind} />{architectureTitle(project, item)}
+            <aside id="new-material-panel" className="scene-popup" tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
+              <h2>Yeni Malzeme</h2>
+              <FurnitureCatalog full={project.objects.length >= 500}
+                addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
+              <div className="actions quick-add" role="group" aria-label="Temel öğeler">
+                <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
+                {architectureKinds.map(kind => (
+                  <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'} disabled={project[kind].length >= 500}
+                    onClick={() => dispatch({ type: 'addArchitecture', kind })} />
+                ))}
+              </div>
+            </aside>
+            <aside id="scene-content-panel" className="scene-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
+              <h2>Sahne İçeriği</h2>
+              <h3>Mobilyalar <span>{project.objects.length}</span></h3>
+              <ul>{project.objects.map(object => (
+                <li key={object.id}>
+                  <button aria-pressed={group.includes(object.id)} onClick={event => selectFromMenu(object.id, event.shiftKey)}>
+                    <i style={{ backgroundColor: object.color }} />{object.name}
                   </button>
                 </li>
-              );
-            }))}</ul>
-          </section>
-        </aside>
-        <section className="stage" aria-label="Görünüm" onDragOver={event => {
-          if (mode !== 'flight' && event.dataTransfer.types.includes(catalogDragType)) {
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
-          }
-        }} onDrop={event => {
-          if (!event.dataTransfer.types.includes(catalogDragType)) return;
-          event.preventDefault();
-          const model = event.dataTransfer.getData(catalogDragType);
-          const position = scene.current?.placementAt(event.clientX, event.clientY);
-          if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
-        }}>
-          <div className="toolbar" role="group" aria-label="Görünüm araçları">
-            <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
-            <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
-            <FlightModeButton active={mode === 'flight'} auto={flightState.status === 'auto'} disabled={!!sceneError}
-              toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={() => {
-                if (flightState.status === 'auto') scene.current?.flight.stopAuto();
-                else {
-                  scene.current?.startAutoFlight();
-                  setMode('flight');
-                }
-              }} />
-            <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
-            <SunControl enabled={shadows} disabled={mode === 'plan'} azimuth={sunAzimuth} elevation={sunElevation}
-              toggle={() => setShadows(!shadows)} setAngles={(azimuth, elevation) => {
-                setSunAzimuth(azimuth); setSunElevation(elevation);
-              }} />
-            <span className="toolbar-divider" aria-hidden="true" />
-            <IconButton icon="move" label="Taşı" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
-              onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
-            <IconButton icon="transform" label="Dönüştür" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
-              onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
-            <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
-            <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
-            <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
-            <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
+              ))}</ul>
+              <section aria-label="Mimari öğeler">
+                <h3>Mimari öğeler</h3>
+                <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
+                  const item = { kind, index };
+                  return (
+                    <li key={kind + ':' + index}>
+                      <button aria-pressed={group.some(member => sameSelection(item, member))}
+                        onClick={event => selectFromMenu(item, event.shiftKey)}>
+                        <Icon name={kind} />{architectureTitle(project, item)}
+                      </button>
+                    </li>
+                  );
+                }))}</ul>
+              </section>
+              {!project.objects.length && architectureKinds.every(kind => !project[kind].length) && <p>Sahne boş.</p>}
+            </aside>
           </div>
-          <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport} />
+          <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
+            onDragOver={event => {
+              if (mode !== 'flight' && event.dataTransfer.types.includes(catalogDragType)) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+              }
+            }} onDrop={event => {
+              if (!event.dataTransfer.types.includes(catalogDragType)) return;
+              event.preventDefault();
+              const model = event.dataTransfer.getData(catalogDragType);
+              const position = scene.current?.placementAt(event.clientX, event.clientY);
+              if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
+            }} />
           {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1 && (
             <TransformHandles scene={scene.current} project={project} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
