@@ -51,7 +51,7 @@ export function SceneContent({ project, group, onSelect }: Props) {
           <li key={object.id}>
             <button aria-pressed={group.includes(object.id)} onClick={event => onSelect(object.id, event.shiftKey)}>
               <span className="scene-item-icon" style={{ color: object.color }}><Icon name={furnitureIcon(object.model, object.shape)} /></span>
-              <span>{object.name}</span>
+              <span className="item-title" title={object.name}>{object.name}</span>
             </button>
           </li>
         ))}</ul>
@@ -63,7 +63,7 @@ export function SceneContent({ project, group, onSelect }: Props) {
             <button aria-pressed={group.some(member => sameSelection(item, member))}
               onClick={event => onSelect(item, event.shiftKey)}>
               <span className="scene-item-icon" style={{ color: architectureColor(project, item) }}><Icon name={item.kind} /></span>
-              <span>{title}</span>
+              <span className="item-title" title={title}>{title}</span>
             </button>
           </li>
         ))}</ul>

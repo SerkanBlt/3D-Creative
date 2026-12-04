@@ -6,6 +6,12 @@ async function showPanel(page: Page, name: 'Yeni Malzeme' | 'Sahne İçeriği') 
   if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
 }
 
+async function downloadProject(page: Page) {
+  await page.evaluate(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }));
+  await page.getByRole('button', { name: 'Farklı Kaydet' }).click();
+  await page.getByRole('button', { name: 'İndir', exact: true }).click();
+}
+
 async function showShapes(page: Page) {
   await showPanel(page, 'Yeni Malzeme');
   const shapes = page.locator('#new-material-panel details').filter({ hasText: 'Şekiller' });
@@ -39,7 +45,7 @@ test('sentetik projeyi açar, Orbit görünümünü çizer ve V7 dosyasını ind
   await expect(page.getByRole('alert')).toHaveCount(0);
 
   const pendingDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pendingDownload;
   expect(download.suggestedFilename()).toBe('sentetik-plan-v7.json');
   const contents = await readFile((await download.path())!);
@@ -108,7 +114,7 @@ test('duvara pencere ekler, duvarı taşır ve işlemi geri alır', async ({ pag
   await page.getByLabel('X konumu (m)').fill('2');
   await page.getByRole('button', { name: 'Uygula' }).click();
   const pendingDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pendingDownload;
   const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(project.windows[0]).toMatchObject({ x: 2.75, offset: .75, hostId: project.walls[0].id });
@@ -141,7 +147,7 @@ test('ikonlu araçlar erişilebilir kalır ve malzeme değişikliği geri alına
   await page.getByLabel('Yüzey', { exact: true }).selectOption('tile');
   await page.getByRole('button', { name: 'Uygula' }).click();
   const pendingDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pendingDownload;
   const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(project.floors[0]).toMatchObject({ surface: 'tile' });
@@ -242,7 +248,7 @@ test('katalogdan seçilen modeli boyutlandırır, taşır ve JSON kaydını yeni
   await page.getByRole('button', { name: '3D Orbit' }).click();
 
   const pendingDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pendingDownload;
   const buffer = await readFile((await download.path())!);
   expect(JSON.parse(buffer.toString()).objects[0]).toMatchObject({ model: 'sofa', w: 2.4 });
@@ -310,7 +316,7 @@ test('kapı ve pencere açık durumları sahneye ve proje kaydına uygulanır', 
   await page.getByLabel('Kapı açık').check();
   await page.getByRole('button', { name: 'Uygula' }).click();
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pending;
   const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(project.windows[0].isOpen).toBe(true);
@@ -511,7 +517,7 @@ test('seçilen duvara kapı yerleştirir ve parametrik pencereyi kaydeder', asyn
   await page.getByRole('button', { name: 'Uygula' }).click();
   await page.getByRole('button', { name: 'Pencereyi aç' }).click();
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pending;
   const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(project.doors[0]).toMatchObject({ hostId: project.walls[0].id, offset: 0 });
@@ -524,7 +530,7 @@ test('beyaz eşya ve banyo öğelerini Shift ile seçer, birlikte taşır ve tek
   await page.getByRole('button', { name: '2D Plan' }).click();
   async function savedObjects() {
     const pending = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+    await downloadProject(page);
     const download = await pending;
     return JSON.parse(await readFile((await download.path())!, 'utf8')).objects;
   }
@@ -575,7 +581,7 @@ test('dolabın yalnızca tıklanan kapağını açar', async ({ page }) => {
   await canvas.click({ position: { x: bounds.width / 2 - 48, y: bounds.height / 2 } });
   await expect(page.getByText('1 / 2', { exact: true })).toBeVisible();
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const download = await pending;
   const saved = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(saved.objects[0].cabinetLeaves).toEqual([true, false]);
@@ -605,7 +611,7 @@ test('kapı tarafını ve pencere kanatlarını kaydeder, raf ve küvet ekler', 
   await page.getByRole('button', { name: 'Küvet ekle' }).dragTo(page.locator('canvas'));
 
   const pending = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'V7 JSON indir' }).click();
+  await downloadProject(page);
   const save = await pending;
   const project = JSON.parse(await readFile((await save.path())!, 'utf8'));
   expect(project.doors[0].openingSide).toBe('left');
@@ -814,4 +820,35 @@ test('iki panelde arama ve kategori filtresi uygular, sahne gruplarını kapatı
   await expect(wall).toBeVisible();
   await contents.getByRole('combobox').selectOption('objects');
   await expect(contents.getByText('Sahnede eşleşme yok.')).toBeVisible();
+});
+
+test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölçü gösterir', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'V7 JSON indir' })).toHaveCount(0);
+  await showPanel(page, 'Yeni Malzeme');
+  const addWall = page.getByRole('button', { name: 'Duvar ekle' });
+  await addWall.click();
+  await addWall.click();
+
+  const slider = page.getByRole('slider', { name: 'Duvar yüksekliği', exact: true });
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuetext', '2.59 m');
+  const save = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await save).path())!, 'utf8'));
+  expect(saved.walls.map((wall: { h: number }) => wall.h)).toEqual([2.59, 2.59]);
+  expect(saved.view.wh).toBe(2.59);
+
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(slider).toHaveValue('2.6');
+  await page.getByRole('button', { name: 'Ortala' }).click();
+  await page.getByRole('button', { name: 'Dönüştür', exact: true }).click();
+  const handle = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
+  await expect(handle.getByText('4.00 m')).toBeVisible();
+
+  const alignment = page.getByRole('group', { name: 'Hizalama' });
+  await page.mouse.move(0, 0);
+  await expect(alignment).toHaveCSS('opacity', '0.55');
+  await alignment.hover();
+  await expect(alignment).toHaveCSS('opacity', '1');
 });

@@ -197,7 +197,7 @@ export function addArchitecture(project: Project, kind: ArchitectureKind, select
       const ids = new Set(project.walls.map(wall => wall.id));
       let id = -1;
       while (ids.has(id)) id -= 1;
-      return { ...project, walls: [...project.walls, { id, x, y, z: 0, w: 4, d: .15, h: 2.6 }] };
+      return { ...project, walls: [...project.walls, { id, x, y, z: 0, w: 4, d: .15, h: Math.max(.05, project.view.wh) }] };
     }
     case 'doors': {
       const ids = new Set(project.doors.map(door => door.id));

@@ -147,6 +147,5 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     setSaveName(null);
   }
 
-  return { input, name, error, status, saveName, setSaveName, confirmName, openInput, choose, save, startNew,
-    exportJSON: () => download(contents(), name.replace(/-v7$/, '') + '-v7.json') };
+  return { input, name, error, status, saveName, setSaveName, confirmName, openInput, choose, save, startNew };
 }

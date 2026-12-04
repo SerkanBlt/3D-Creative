@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
 import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
@@ -23,6 +23,20 @@ import { architectureFields, architectureKinds, architectureNames, editArchitect
 export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
   const { project, selected, group } = editor.current;
+  const [wallHeightDraft, setWallHeightDraft] = useState<number | null>(null);
+  const wallHeight = wallHeightDraft ?? project.view.wh;
+  const displayProject = useMemo(() => wallHeightDraft === null ? project : {
+    ...project,
+    walls: project.walls.map(wall => ({ ...wall, h: Math.max(.05, wallHeightDraft) })),
+    view: { ...project.view, wh: wallHeightDraft },
+  }, [project, wallHeightDraft]);
+
+  function commitWallHeight() {
+    if (wallHeightDraft === null) return;
+    dispatch({ type: 'edit', project: displayProject });
+    setWallHeightDraft(null);
+  }
+
   const furniture = group.length <= 1 ? project.objects.find(item => item.id === selected) : undefined;
   const architecture = group.length <= 1 && typeof selected === 'object' ? selected : null;
   const [snap, setSnap] = useState(true);
@@ -69,6 +83,7 @@ export function App() {
   }
 
   const files = useProjectFiles(next => {
+    setWallHeightDraft(null);
     dispatch({ type: 'open', project: next });
     setOpenRevision(revision => revision + 1);
     setMode(next.view.is2D ? 'plan' : 'orbit');
@@ -119,10 +134,10 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    scene.current?.setProject(project, appliedRevision.current !== openRevision);
+    scene.current?.setProject(displayProject, appliedRevision.current !== openRevision);
     appliedRevision.current = openRevision;
-  }, [project, openRevision]);
-  useEffect(() => { scene.current?.setSelection(selected, group); }, [project, selected, group]);
+  }, [displayProject, openRevision]);
+  useEffect(() => { scene.current?.setSelection(selected, group); }, [displayProject, selected, group]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
   useEffect(() => { scene.current?.setMoveTool(moveTool, snap, cling); }, [moveTool, snap, cling]);
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
@@ -189,7 +204,6 @@ export function App() {
           <IconButton icon="folder" label="JSON aç" onClick={() => void files.choose()} />
           <IconButton icon="save" label="Kaydet" className="primary" onClick={() => void files.save(false)} />
           <IconButton icon="saveAs" label="Farklı Kaydet" onClick={() => void files.save(true)} />
-          <IconButton icon="download" label="V7 JSON indir" onClick={files.exportJSON} />
           <IconButton icon="panel" label={panelVisible ? 'Sağ paneli gizle' : 'Sağ paneli göster'}
             aria-pressed={panelVisible} aria-controls="project-panel" onClick={() => setPanelVisible(!panelVisible)} />
         </div>
@@ -275,12 +289,23 @@ export function App() {
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
           {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1 && (
-            <TransformHandles scene={scene.current} project={project} selection={selected} snap={snap} onlyRotation={!transformTool}
+            <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
-          {mode !== 'flight' && <div className="alignment-controls" role="group" aria-label="Hizalama">
-            <IconButton icon="snap" label="Snap 5 cm" aria-pressed={snap} onClick={() => setSnap(!snap)} />
-            <IconButton icon="cling" label="Cling" aria-pressed={cling} onClick={() => setCling(!cling)} />
+          {mode !== 'flight' && <div className="stage-tools">
+            <label className="toolbar wall-height">
+              <span>Duvar yüksekliği</span>
+              <input type="range" min="0" max="2.6" step=".01" value={wallHeight}
+                aria-label="Duvar yüksekliği" aria-valuetext={wallHeight.toFixed(2) + ' m'}
+                onChange={event => setWallHeightDraft(Number(event.target.value))}
+                onPointerUp={commitWallHeight} onPointerCancel={() => setWallHeightDraft(null)}
+                onKeyUp={commitWallHeight} onBlur={commitWallHeight} />
+              <span>{wallHeight.toFixed(2)} m</span>
+            </label>
+            <div className="toolbar alignment-controls" role="group" aria-label="Hizalama">
+              <IconButton icon="snap" label="Snap 5 cm" aria-pressed={snap} onClick={() => setSnap(!snap)} />
+              <IconButton icon="cling" label="Cling" aria-pressed={cling} onClick={() => setCling(!cling)} />
+            </div>
           </div>}
           <div className="stage-messages" data-flight={mode === 'flight'}>
             {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}

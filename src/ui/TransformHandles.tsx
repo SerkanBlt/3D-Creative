@@ -42,7 +42,7 @@ interface Drag {
 export function TransformHandles({ scene, project, selection, snap, onlyRotation, apply }: Props) {
   const active = useRef<Drag | null>(null);
   const preview = useRef<Project | null>(null);
-  const [positions, setPositions] = useState<{ handle: TransformHandle; x: number; y: number }[]>([]);
+  const [positions, setPositions] = useState<{ handle: TransformHandle; x: number; y: number; size?: number }[]>([]);
 
   useEffect(() => {
     function arrange() {
@@ -74,7 +74,8 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         if (handle === 'rotate') offset = { x: 0, y: -47 };
         if (handle === 'height') offset = { x: 32, y: -40 };
         if (handle === 'elevate') offset = { x: -32, y: 22 };
-        return [{ handle, x: point.x + offset.x, y: point.y + offset.y }];
+        const size = horizontal ? target.w : edges.has(handle) ? target.d : handle === 'height' ? target.h : undefined;
+        return [{ handle, x: point.x + offset.x, y: point.y + offset.y, size }];
       });
       setPositions(points);
     }
@@ -167,11 +168,13 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
 
   return (
     <div className="transform-handles" role="group" aria-label="Dönüşüm tutamaçları">
-      {positions.map(({ handle, x, y }) => (
+      {positions.map(({ handle, x, y, size }) => (
         <IconButton key={handle} icon={icons[handle]} label={labels[handle]} className={'transform-handle ' + handle}
           style={{ left: x, top: y }} onPointerDown={event => begin(event, handle)} onPointerMove={move}
           onPointerUp={endEvent => end(endEvent)} onPointerCancel={event => end(event, true)}
-          onLostPointerCapture={event => end(event, true)} onKeyDown={event => key(event, handle)} />
+          onLostPointerCapture={event => end(event, true)} onKeyDown={event => key(event, handle)}>
+          {size !== undefined && <span className="handle-size">{size.toFixed(2)} m</span>}
+        </IconButton>
       ))}
     </div>
   );

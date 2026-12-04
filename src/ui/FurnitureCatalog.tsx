@@ -43,7 +43,7 @@ export function FurnitureCatalog({ full, addWithKeyboard, addShape }: {
           {visibleShapes.map(([shape, label]) => (
             <button key={shape} type="button" disabled={full} aria-label={label + ' ekle'} title={label + ' ekle'}
               onClick={() => addShape(shape)}>
-              <Icon name={furnitureIcon(undefined, shape)} /><span>{label}</span>
+              <Icon name={furnitureIcon(undefined, shape)} /><span className="item-title" title={label}>{label}</span>
             </button>
           ))}
         </div>
@@ -65,7 +65,7 @@ export function FurnitureCatalog({ full, addWithKeyboard, addShape }: {
                     event.preventDefault();
                     if (!event.repeat) addWithKeyboard(model);
                   }}>
-                  <Icon name={furnitureIcon(model)} /><span>{item.label}</span>
+                  <Icon name={furnitureIcon(model)} /><span className="item-title" title={item.label}>{item.label}</span>
                 </button>
               );
             })}
