@@ -56,6 +56,7 @@ export class SceneManager {
   private alignmentLines?: LineSegments<BufferGeometry, LineBasicMaterial>;
   private readonly alignmentMaterial = new LineBasicMaterial({ color: '#ffbe65', depthTest: false, toneMapped: false });
   private shadows = true;
+  private focusFrame = 0;
   private projectionListener?: () => void;
 
   constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection, extend?: boolean, preserve?: boolean) => void,
@@ -86,12 +87,14 @@ export class SceneManager {
     window.addEventListener('keydown', this.cancelByKey);
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
+    this.controls.addEventListener('start', this.stopFocus);
     this.controls.addEventListener('change', this.draw);
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(host);
   }
 
   setProject(project: Project, resetView: boolean, animate = true) {
+    if (resetView) this.stopFocus();
     this.clearDrag();
     const display = this.mode === 'flight' ? { ...project, view: { ...project.view, wh: 2.6 } } : project;
     const next = createPlan(display);
@@ -195,6 +198,7 @@ export class SceneManager {
   };
 
   private beginPick = (event: PointerEvent) => {
+    this.stopFocus();
     if (this.mode === 'flight' || !event.isPrimary || this.drag) return;
     this.pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : undefined;
     const project = this.project;
@@ -357,6 +361,7 @@ export class SceneManager {
   }
 
   setMode(mode: 'plan' | 'orbit' | 'flight') {
+    this.stopFocus();
     if (mode === 'flight' && mode === this.mode) return;
     this.clearDrag();
     this.pointerStart = undefined;
@@ -379,6 +384,7 @@ export class SceneManager {
   }
 
   frame() {
+    this.stopFocus();
     if (this.mode === 'flight') {
       this.flight.reset(this.flightSpawn());
       return;
@@ -410,6 +416,58 @@ export class SceneManager {
     this.top.lookAt(center);
     this.resize();
     this.controls.update();
+  }
+
+  private stopFocus = () => {
+    cancelAnimationFrame(this.focusFrame);
+    this.focusFrame = 0;
+  };
+
+  focusItem(id: Selection) {
+    if (!this.plan || this.mode === 'flight' || id === null) return;
+    const bounds = new Box3();
+    for (const mesh of this.plan.children) {
+      if (sameSelection(mesh.userData.selection, id)) bounds.expandByObject(mesh);
+    }
+    if (bounds.isEmpty()) return;
+    this.stopFocus();
+    const plan = this.mode === 'plan';
+    const destination = bounds.getCenter(new Vector3());
+    const start = plan ? this.top.position.clone() : this.controls.target.clone();
+    if (plan) destination.y = start.y;
+    const arm = this.camera.position.clone().sub(start);
+    const vertical = new Vector3(0, 1, 0);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const started = performance.now();
+    const step = (now: number) => {
+      const t = reducedMotion ? 1 : Math.min(1, Math.max(0, (now - started) / 850));
+      const eased = t * t * t * (t * (6 * t - 15) + 10);
+      if (plan) {
+        this.top.position.lerpVectors(start, destination, eased);
+      } else {
+        this.controls.target.lerpVectors(start, destination, eased);
+        this.camera.position.copy(arm).applyAxisAngle(vertical, .23 * eased).add(this.controls.target);
+      }
+      if (plan || !this.controls.update()) this.draw();
+      this.focusFrame = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    step(started);
+  }
+
+  placementAt(clientX: number, clientY: number) {
+    if (this.mode === 'flight') return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+    const floors = this.project?.floors.flatMap(floor => {
+      const point = this.planPointAt(clientX, clientY, floor.z);
+      if (!point || point.x < floor.x || point.x > floor.x + floor.w || point.y < floor.y || point.y > floor.y + floor.d) return [];
+      return [{ ...point, z: floor.z }];
+    });
+    const floor = floors?.reduce<(typeof floors)[number] | undefined>((highest, item) =>
+      !highest || item.z > highest.z ? item : highest, undefined);
+    if (floor) return floor;
+    const point = this.planPointAt(clientX, clientY, 0);
+    return point && { ...point, z: 0 };
   }
 
   private fitLight(bounds: Box3) {
@@ -504,6 +562,8 @@ export class SceneManager {
   };
 
   dispose() {
+    this.stopFocus();
+    this.controls.removeEventListener('start', this.stopFocus);
     this.clearDrag();
     this.flight.dispose();
     this.openings.dispose();

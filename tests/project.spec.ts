@@ -151,7 +151,7 @@ test('2D ve Orbit sahnelerinde sürükleme tek adımda geri alınır ve Esc ile 
   await expect(y).toHaveValue('0');
 
   await page.keyboard.down('Control');
-  await dragFromCenter(26, 0);
+  await dragFromCenter(27, 0);
   await page.keyboard.up('Control');
   const unaligned = Number(await x.inputValue());
   expect(unaligned).toBeGreaterThan(0);
@@ -188,8 +188,9 @@ test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page 
 
 test('katalogdan seçilen modeli boyutlandırır, taşır ve JSON kaydını yeniden açar', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: '2D Plan' }).click();
   await page.getByText('Mobilya kataloğu', { exact: true }).click();
-  await page.getByRole('button', { name: 'Koltuk ekle', exact: true }).click();
+  await page.getByRole('button', { name: 'Koltuk ekle', exact: true }).dragTo(page.locator('canvas'));
   const item = page.getByRole('button', { name: 'Koltuk 1', exact: true });
   await expect(item).toHaveAttribute('aria-pressed', 'true');
   const width = page.getByLabel('Genişlik (m)');
@@ -409,12 +410,12 @@ test('kapı ve pencereyi aynı yöntemle açar, dolap ve yatak modellerini ayarl
   await expect(page.getByLabel('Pencere açık')).toBeChecked();
 
   await page.getByText('Mobilya kataloğu', { exact: true }).click();
-  await page.getByRole('button', { name: 'Dolap ekle' }).click();
+  await page.getByRole('button', { name: 'Dolap ekle' }).dragTo(page.locator('canvas'));
   await page.getByLabel('Dolap kapı sayısı').selectOption('3');
   await page.getByRole('button', { name: 'Uygula' }).click();
   await page.getByRole('button', { name: 'Dolap kapılarını aç' }).click();
   await expect(page.getByRole('button', { name: 'Dolap kapılarını kapat' })).toBeVisible();
-  await page.getByRole('button', { name: 'Yatak ekle' }).click();
+  await page.getByRole('button', { name: 'Yatak ekle' }).dragTo(page.locator('canvas'));
   await page.getByLabel('Yatak türü').selectOption('single');
   await page.getByRole('button', { name: 'Uygula' }).click();
   await expect(page.getByLabel('Genişlik (m)')).toHaveValue('0.9');
@@ -452,10 +453,11 @@ test('seçilen duvara kapı yerleştirir ve parametrik pencereyi kaydeder', asyn
 
 test('beyaz eşya ve banyo öğelerini Shift ile seçer, birlikte taşır ve tek işlemde geri alır', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: '2D Plan' }).click();
   await page.getByText('Beyaz eşya ve elektronik', { exact: true }).click();
-  await page.getByRole('button', { name: 'Buzdolabı ekle' }).click();
+  await page.getByRole('button', { name: 'Buzdolabı ekle' }).dragTo(page.locator('canvas'));
   await page.getByText('Banyo kataloğu', { exact: true }).click();
-  await page.getByRole('button', { name: 'Lavabo ekle' }).click();
+  await page.getByRole('button', { name: 'Lavabo ekle' }).dragTo(page.locator('canvas'));
   await page.getByRole('button', { name: 'Buzdolabı 1', exact: true }).click({ modifiers: ['Shift'] });
   await expect(page.getByText('2 öğe seçili', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '2D Plan' }).click();
@@ -518,12 +520,12 @@ test('kapı tarafını ve pencere kanatlarını kaydeder, raf ve küvet ekler', 
   await page.getByRole('button', { name: 'Pencereyi aç' }).click();
 
   await page.getByText('Mobilya kataloğu', { exact: true }).click();
-  await page.getByRole('button', { name: 'Raf ekle' }).click();
+  await page.getByRole('button', { name: 'Raf ekle' }).dragTo(page.locator('canvas'));
   await page.getByLabel('Raf satır sayısı').fill('4');
   await page.getByLabel('Raf sütun sayısı').fill('3');
   await page.getByRole('button', { name: 'Uygula' }).click();
   await page.getByText('Banyo kataloğu', { exact: true }).click();
-  await page.getByRole('button', { name: 'Küvet ekle' }).click();
+  await page.getByRole('button', { name: 'Küvet ekle' }).dragTo(page.locator('canvas'));
 
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'V7 JSON indir' }).click();
@@ -554,4 +556,89 @@ test('uçuşta çift tıklama kapıyı açar ve otomatik tur başlatılıp durdu
   await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(100);
   await page.getByRole('button', { name: 'Otomatik uçuşu durdur' }).click();
   await expect(slider).toHaveValue('0');
+});
+
+test('katalog kapalı başlar, fareyle sürükleyerek ekler ve seçili öğeyi klavyeyle çoğaltır', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.catalog[open]')).toHaveCount(0);
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  const preset = page.getByRole('button', { name: 'Koltuk ekle' });
+  await expect(preset).toHaveAttribute('title', /2.05 × 0.86 × 0.88 m/);
+  await preset.click();
+  const item = page.getByRole('button', { name: 'Koltuk 1', exact: true });
+  await expect(item).toHaveCount(0);
+  await preset.dragTo(page.locator('canvas'));
+  await expect(item).toHaveAttribute('aria-pressed', 'true');
+  const originalX = Number(await page.getByLabel('X konumu (m)').inputValue());
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  const copy = page.getByRole('button', { name: 'Koltuk 1 kopyası', exact: true });
+  await expect(copy).toHaveAttribute('aria-pressed', 'true');
+  expect(Number(await page.getByLabel('X konumu (m)').inputValue())).toBeCloseTo(originalX + .25);
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(copy).toHaveCount(0);
+});
+
+test('sol sahne listesinden seçilen öğeye Orbit kamerasını taşır', async ({ page }) => {
+  await page.goto('/');
+  const fixture = {
+    version: 4, floors: [], walls: [], doors: [], windows: [], labels: [], view: { is2D: false },
+    objects: [-2, 2].map((x, index) => ({
+      id: index + 1, name: 'Odak ' + index, x, y: 0, z: 0, w: 1, d: .6, h: .75, a: 0, color: '#668975',
+    })),
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'odak.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  await expect(page.getByRole('heading', { name: 'odak', exact: true })).toBeVisible();
+  const outliner = page.getByRole('complementary', { name: 'Sahne listesi' });
+  await outliner.getByRole('button', { name: 'Odak 0' }).click();
+  await page.getByRole('button', { name: 'Dönüştür' }).click();
+  const handle = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
+  const first = await handle.boundingBox();
+  expect(first).not.toBeNull();
+  await expect.poll(async () => Math.abs((await handle.boundingBox())!.x - first!.x)).toBeGreaterThan(40);
+  await expect(outliner.getByRole('button', { name: 'Odak 0' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('kenarı komşuya hizalar ve Ctrl ile serbest boyutlandırır', async ({ page }) => {
+  await page.goto('/');
+  const fixture = {
+    version: 4, floors: [], walls: [], doors: [], windows: [], labels: [], view: { is2D: true },
+    objects: [0, 1.63].map((x, index) => ({
+      id: index + 1, name: 'Öğe ' + index, x, y: 0, z: 0, w: 1, d: .6, h: .75, a: 0, color: '#668975',
+    })),
+  };
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'hizalama.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  await page.getByRole('button', { name: 'Öğe 0', exact: true }).click();
+  await page.getByRole('button', { name: 'Dönüştür' }).click();
+  const right = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
+  const left = page.getByRole('button', { name: 'Sol kenarı boyutlandır' });
+  const width = page.getByLabel('Genişlik (m)');
+
+  async function resize() {
+    const a = (await left.boundingBox())!;
+    const b = (await right.boundingBox())!;
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + .58 * (b.x - a.x), y, { steps: 4 });
+    await page.mouse.up();
+  }
+
+  await resize();
+  expect(Number(await width.inputValue())).toBeCloseTo(1.63);
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(width).toHaveValue('1');
+  await page.keyboard.down('Control');
+  await resize();
+  await page.keyboard.up('Control');
+  const freeWidth = Number(await width.inputValue());
+  expect(Math.abs(freeWidth - 1.63)).toBeGreaterThan(.025);
+  expect(Math.abs(freeWidth * 20 - Math.round(freeWidth * 20))).toBeGreaterThan(.05);
 });

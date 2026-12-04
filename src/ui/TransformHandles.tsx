@@ -1,3 +1,4 @@
+import { snapResize } from '../project/alignment';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Selection } from '../project/architecture';
 import type { Project } from '../project/schema';
@@ -130,7 +131,9 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         ? sign * ((point.x - origin.x) * Math.cos(angle) + (point.y - origin.y) * Math.sin(angle))
         : sign * (horizontal ? dx : dy) * drag.meters;
     }
-    return transformSelection(drag.project, drag.selection, drag.handle, amount, snap && !event.ctrlKey);
+    const shouldSnap = snap && !event.ctrlKey;
+    const nearby = shouldSnap ? snapResize(drag.project, drag.selection, drag.target, drag.handle, amount) : undefined;
+    return transformSelection(drag.project, drag.selection, drag.handle, nearby ?? amount, shouldSnap && nearby === undefined);
   }
 
   function move(event: PointerEvent<HTMLButtonElement>) {

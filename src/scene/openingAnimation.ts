@@ -1,6 +1,7 @@
 export interface OpeningMotion {
   key: string;
   target: number;
+  duration?: number;
   rotate?: boolean;
   apply: (value: number) => void;
 }
@@ -27,22 +28,24 @@ export class OpeningAnimation {
     });
     if (!transitions.length) return;
     const started = performance.now();
-    const drawAt = (progress: number) => {
-      const eased = progress * progress * (3 - 2 * progress);
+    const drawAt = (elapsed: number) => {
+      let running = false;
       for (const { motion, initial, distance } of transitions) {
+        const progress = Math.max(0, Math.min(1, elapsed / (motion.duration ?? 380)));
+        const eased = progress ** 3 * (10 + progress * (-15 + 6 * progress));
+        running ||= progress < 1;
         const value = progress === 1 ? motion.target : initial + distance * eased;
         motion.apply(value);
         this.values.set(motion.key, value);
       }
       this.render();
+      return running;
     };
     const draw = (now: number) => {
-      const progress = Math.max(0, Math.min(1, (now - started) / 380));
-      drawAt(progress);
-      if (progress < 1) this.request = requestAnimationFrame(draw);
+      if (drawAt(now - started)) this.request = requestAnimationFrame(draw);
       else this.complete = undefined;
     };
-    this.complete = () => drawAt(1);
+    this.complete = () => drawAt(Infinity);
     this.request = requestAnimationFrame(draw);
   }
 

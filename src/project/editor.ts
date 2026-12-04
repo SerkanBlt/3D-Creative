@@ -1,4 +1,5 @@
 import type { Furniture, Project } from './schema';
+import { pasteItems, type SceneClipboard } from './clipboard';
 import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
 import { isMaterialColor } from './materials';
 import { moveGroup, type PlanDelta } from './movement';
@@ -43,7 +44,8 @@ type Action =
   | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
   | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean; group?: Selection[] }
-  | { type: 'add'; model?: FurnitureModel }
+  | { type: 'add'; model?: FurnitureModel; position?: { x: number; y: number; z: number } }
+  | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'toggleOpening'; id: Selection; leaf?: number }
   | { type: 'delete' }
@@ -79,6 +81,10 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       return commit(editor, { project: moveGroup(project, members, action.id, action.delta, action.snap, action.cling ?? false),
         selected: action.id, group: members });
     }
+    case 'paste': {
+      const pasted = pasteItems(project, action.items, action.offset);
+      return commit(editor, { ...pasted, selected: pasted.group.at(-1) ?? null });
+    }
     case 'add': {
       if (project.objects.length >= 500) return editor;
       const ids = new Set(project.objects.map(item => item.id));
@@ -88,8 +94,9 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       const preset = action.model ? furnitureCatalog[action.model] : undefined;
       const object: Furniture = {
         id, name: (preset?.label ?? 'Mobilya') + ' ' + id, color: preset?.color ?? '#668975',
-        x: floor ? floor.x + floor.w / 2 : 0, y: floor ? floor.y + floor.d / 2 : 0,
-        z: floor?.z ?? 0, w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
+        x: action.position?.x ?? (floor ? floor.x + floor.w / 2 : 0),
+        y: action.position?.y ?? (floor ? floor.y + floor.d / 2 : 0),
+        z: action.position?.z ?? floor?.z ?? 0, w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
         ...(action.model ? { model: action.model } : {}),
       };
       return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id, group: [id] });

@@ -3,7 +3,9 @@ import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
 import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
-import { FurnitureCatalog } from './FurnitureCatalog';
+import { copyItems, type SceneClipboard } from '../project/clipboard';
+import { isFurnitureModel } from '../project/furnitureCatalog';
+import { FurnitureCatalog, catalogDragType } from './FurnitureCatalog';
 import { FlightTimeline } from './FlightTimeline';
 import { FlightModeButton } from './FlightModeButton';
 import { emptyFlight } from '../scene/FlightControls';
@@ -15,7 +17,7 @@ import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState'
 import { useProjectFiles } from './useProjectFiles';
 import { applyCovering } from '../project/coverings';
 import { applyWindowOptions } from '../project/windowLayout';
-import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection } from '../project/architecture';
+import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection, type Selection } from '../project/architecture';
 
 export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
@@ -38,6 +40,27 @@ export function App() {
   const [sceneError, setSceneError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const scene = useRef<SceneManager | null>(null);
+  const clipboard = useRef<{ items: SceneClipboard; offset: number } | null>(null);
+  const [canPaste, setCanPaste] = useState(false);
+
+  function copy() {
+    if (!group.length) return;
+    clipboard.current = { items: copyItems(project, group), offset: .25 };
+    setCanPaste(true);
+  }
+
+  function paste() {
+    const data = clipboard.current;
+    if (!data) return;
+    dispatch({ type: 'paste', items: data.items, offset: data.offset });
+    data.offset += .25;
+  }
+
+  function selectFromMenu(id: Selection, extend: boolean) {
+    dispatch({ type: 'select', id, extend });
+    if (!extend) scene.current?.focusItem(id);
+  }
+
   const files = useProjectFiles(next => {
     dispatch({ type: 'open', project: next });
     setOpenRevision(revision => revision + 1);
@@ -80,6 +103,10 @@ export function App() {
       }
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+      if ((key === 'c' && group.length) || (key === 'v' && clipboard.current)) {
+        event.preventDefault();
+        if (!event.repeat) (key === 'c' ? copy : paste)();
+      }
       if (key === 'z' || key === 'y') {
         event.preventDefault();
         dispatch({ type: key === 'y' || event.shiftKey ? 'redo' : 'undo' });
@@ -87,7 +114,7 @@ export function App() {
     }
     window.addEventListener('keydown', shortcuts);
     return () => window.removeEventListener('keydown', shortcuts);
-  }, [files.save]);
+  }, [files.save, group, project]);
 
   return (
     <main className="workspace">
@@ -125,7 +152,54 @@ export function App() {
         </dialog>
       )}
       <div className="content" data-panel-visible={panelVisible}>
-        <section className="stage" aria-label="Görünüm">
+        <aside className="outliner" aria-label="Sahne listesi">
+          <div className="furniture-list-heading">
+            <h3>Mobilyalar <span>{project.objects.length}</span></h3>
+            <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
+          </div>
+          <FurnitureCatalog full={project.objects.length >= 500} addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
+          <ul>{project.objects.map(object => (
+            <li key={object.id}>
+              <button aria-pressed={group.includes(object.id)} onClick={event => selectFromMenu(object.id, event.shiftKey)}>
+                <i style={{ backgroundColor: object.color }} />{object.name}
+              </button>
+            </li>
+          ))}</ul>
+          <section aria-label="Mimari öğeler">
+            <div className="architecture-list-heading">
+              <h3>Mimari öğeler</h3>
+              <div className="actions">
+              {architectureKinds.map(kind => (
+                <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'}
+                  disabled={project[kind].length >= 500} onClick={() => dispatch({ type: 'addArchitecture', kind })} />
+              ))}
+              </div>
+            </div>
+            <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
+              const item = { kind, index };
+              return (
+                <li key={kind + ':' + index}>
+                  <button aria-pressed={group.some(member => sameSelection(item, member))}
+                    onClick={event => selectFromMenu(item, event.shiftKey)}>
+                    <Icon name={kind} />{architectureTitle(project, item)}
+                  </button>
+                </li>
+              );
+            }))}</ul>
+          </section>
+        </aside>
+        <section className="stage" aria-label="Görünüm" onDragOver={event => {
+          if (mode !== 'flight' && event.dataTransfer.types.includes(catalogDragType)) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }} onDrop={event => {
+          if (!event.dataTransfer.types.includes(catalogDragType)) return;
+          event.preventDefault();
+          const model = event.dataTransfer.getData(catalogDragType);
+          const position = scene.current?.placementAt(event.clientX, event.clientY);
+          if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
+        }}>
           <div className="toolbar" role="group" aria-label="Görünüm araçları">
             <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
             <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
@@ -147,6 +221,8 @@ export function App() {
               onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
             <IconButton icon="transform" label="Dönüştür" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
               onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
+            <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
+            <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
             <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
             <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
           </div>
@@ -163,7 +239,7 @@ export function App() {
           </div>}
           {moveTool && mode !== 'flight' && <p className="move-hint">
             {selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
-              transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Esc iptal et' :
+              transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl serbest boyutlandırır · Esc iptal eder' :
                 'Sürükle veya döndür · Ctrl hizalamayı kapatır · Esc iptal eder'}
           </p>}
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
@@ -177,40 +253,6 @@ export function App() {
             <div><dt>Pencere</dt><dd>{project.windows.length}</dd></div>
             <div><dt>Kapı</dt><dd>{project.doors.length}</dd></div>
           </dl>
-          <div className="furniture-list-heading">
-            <h3>Mobilyalar <span>{project.objects.length}</span></h3>
-            <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
-          </div>
-          <FurnitureCatalog full={project.objects.length >= 500} add={model => dispatch({ type: 'add', model })} />
-          <ul>{project.objects.map(object => (
-            <li key={object.id}>
-              <button aria-pressed={group.includes(object.id)} onClick={event => dispatch({ type: 'select', id: object.id, extend: event.shiftKey })}>
-                <i style={{ backgroundColor: object.color }} />{object.name}
-              </button>
-            </li>
-          ))}</ul>
-          <section aria-label="Mimari öğeler">
-            <div className="architecture-list-heading">
-              <h3>Mimari öğeler</h3>
-              <div className="actions">
-              {architectureKinds.map(kind => (
-                <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'}
-                  disabled={project[kind].length >= 500} onClick={() => dispatch({ type: 'addArchitecture', kind })} />
-              ))}
-              </div>
-            </div>
-            <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
-              const item = { kind, index };
-              return (
-                <li key={kind + ':' + index}>
-                  <button aria-pressed={group.some(member => sameSelection(item, member))}
-                    onClick={event => dispatch({ type: 'select', id: item, extend: event.shiftKey })}>
-                    <Icon name={kind} />{architectureTitle(project, item)}
-                  </button>
-                </li>
-              );
-            }))}</ul>
-          </section>
           {architecture && (
             <ArchitectureProperties
               key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,

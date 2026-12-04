@@ -27,3 +27,25 @@ it('kapı ve pencereyi ara konumdan hedefe taşır', () => {
   expect(render).toHaveBeenCalledTimes(2);
   animation.dispose();
 });
+
+it('kapının uzun açılışı sürerken kısa mobilya animasyonunu tamamlar', () => {
+  let tick: FrameRequestCallback = () => {};
+  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => { tick = draw; return 1; });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  const animation = new OpeningAnimation(vi.fn());
+  const door = vi.fn();
+  const cabinet = vi.fn();
+  const motions = (target: number) => [
+    { key: 'door', duration: 1150, target, apply: door },
+    { key: 'cabinet', target, apply: cabinet },
+  ];
+  animation.apply(motions(0), false);
+  const start = performance.now();
+  animation.apply(motions(1), true);
+  tick(start + 400);
+  expect(door.mock.lastCall?.[0]).toBeGreaterThan(0);
+  expect(door.mock.lastCall?.[0]).toBeLessThan(.5);
+  expect(cabinet).toHaveBeenLastCalledWith(1);
+  tick(start + 1200);
+  expect(door).toHaveBeenLastCalledWith(1);
+});

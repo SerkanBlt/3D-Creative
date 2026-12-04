@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { addArchitecture } from './architecture';
 import { createEditor, updateEditor } from './editor';
 import { newProject, parseProject, serializeProject } from './project';
-import { transformSelection } from './transforms';
+import { snapResize } from './alignment';
+import { transformSelection, transformTarget } from './transforms';
 
 it('dönmüş mobilyanın karşı kenarını sabit tutar ve yükseklik konumunu kaydeder', () => {
   const editor = updateEditor(createEditor(newProject()), { type: 'add' });
@@ -34,4 +35,16 @@ it('duvarı döndürür, bağlı pencerenin kenarını sabit tutar ve kapının 
   const saved = parseProject(serializeProject(taller));
   expect(saved.doors[0].z).toBeCloseTo(.4);
   expect(saved.doors[0].h).toBeCloseTo(2.3);
+});
+
+it('boyutlandırılan kenarı yakındaki ızgara dışı kenara hizalar', () => {
+  let editor = updateEditor(createEditor(newProject()), { type: 'add' });
+  editor = updateEditor(editor, { type: 'add', position: { x: 1.27, y: 0, z: 0 } });
+  const { project } = editor.current;
+  const target = transformTarget(project, 1)!;
+  const amount = snapResize(project, 1, target, 'right', .22)!;
+  const resized = transformSelection(project, 1, 'right', amount, false).objects[0];
+  expect(resized.x + resized.w / 2).toBeCloseTo(.77);
+  expect(resized.x - resized.w / 2).toBeCloseTo(-.5);
+  expect(snapResize(project, 1, target, 'right', -.35)).toBeUndefined();
 });

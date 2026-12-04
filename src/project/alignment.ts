@@ -1,28 +1,29 @@
+import type { TransformHandle, TransformTarget } from './transforms';
 import { doorPose } from './doorPose';
 import type { Footprint, Project } from './schema';
 import { sameSelection, type Selection } from './architecture';
 
 export interface AlignmentGuide { x?: number; y?: number; z: number }
-interface Edges { minX: number; maxX: number; minY: number; maxY: number; z: number }
+interface Edges { minX: number; maxX: number; minY: number; maxY: number; z: number; top?: number }
 const reach = .13;
 
-function rectangle(item: Footprint, z: number): Edges {
-  return { minX: item.x, maxX: item.x + item.w, minY: item.y, maxY: item.y + item.d, z };
+function rectangle(item: Footprint, z: number, top?: number): Edges {
+  return { minX: item.x, maxX: item.x + item.w, minY: item.y, maxY: item.y + item.d, z, top };
 }
 
-function rotated(item: Footprint, z: number, a: number): Edges {
+function rotated(item: Footprint, z: number, a: number, top?: number): Edges {
   const angle = a * Math.PI / 180;
   const cosine = Math.abs(Math.cos(angle));
   const sine = Math.abs(Math.sin(angle));
   const w = cosine * item.w + sine * item.d;
   const d = sine * item.w + cosine * item.d;
-  return rectangle({ x: item.x - w / 2, y: item.y - d / 2, w, d }, z);
+  return rectangle({ x: item.x - w / 2, y: item.y - d / 2, w, d }, z, top);
 }
 
 function selectionEdges(project: Project, selection: Exclude<Selection, null>): Edges | undefined {
   if (typeof selection === 'number') {
     const item = project.objects.find(object => object.id === selection);
-    return item && rotated(item, item.z, item.a);
+    return item && rotated(item, item.z, item.a, item.z + item.h);
   }
   const { kind, index } = selection;
   if (kind === 'doors') {
@@ -31,14 +32,76 @@ function selectionEdges(project: Project, selection: Exclude<Selection, null>): 
     const pose = doorPose(door, door.isOpen !== false);
     const distance = door.len * pose.sign / 2;
     return rotated({ x: pose.x + Math.cos(pose.angle) * distance,
-      y: pose.y + Math.sin(pose.angle) * distance, w: door.len, d: .04 }, door.z ?? 0, pose.angle * 180 / Math.PI);
+      y: pose.y + Math.sin(pose.angle) * distance, w: door.len, d: .04 }, door.z ?? 0, pose.angle * 180 / Math.PI,
+      (door.z ?? 0) + Math.min(project.view.wh, door.h ?? 2.15));
   }
   if (kind === 'windows') {
     const window = project.windows[index];
-    return window && rectangle(window, window.sill + (project.walls.find(wall => wall.id === window.hostId)?.z ?? 0));
+    if (!window) return;
+    const host = project.walls.find(wall => wall.id === window.hostId);
+    const z = window.sill + (host?.z ?? 0);
+    const height = Math.max(0, Math.min(window.height, Math.min(project.view.wh, host?.h ?? Infinity) - window.sill));
+    return rectangle(window, z, z + height);
   }
   const item = project[kind][index];
-  return item && rectangle(item, item.z);
+  const height = kind === 'walls' ? Math.min(project.view.wh, project.walls[index]?.h ?? 2.6) : 0;
+  return item && rectangle(item, item.z, item.z + height);
+}
+
+export function snapResize(project: Project, selection: Selection, target: TransformTarget, handle: TransformHandle, amount: number) {
+  if (selection === null || handle === 'rotate' || handle === 'elevate') return;
+  const height = handle === 'height';
+  const acrossWidth = handle === 'left' || handle === 'right';
+  const sign = handle === 'left' || handle === 'back' ? -1 : 1;
+  const angle = target.a * Math.PI / 180 + (acrossWidth ? 0 : Math.PI / 2);
+  const dx = sign * Math.cos(angle);
+  const dy = sign * Math.sin(angle);
+  const halfSize = (acrossWidth ? target.w : target.d) / 2;
+  const halfSide = (acrossWidth ? target.d : target.w) / 2;
+  const x = target.x + dx * (halfSize + amount);
+  const y = target.y + dy * (halfSize + amount);
+  const minX = x - Math.abs(dy) * halfSide;
+  const maxX = x + Math.abs(dy) * halfSide;
+  const minY = y - Math.abs(dx) * halfSide;
+  const maxY = y + Math.abs(dx) * halfSide;
+  let correction: number | undefined;
+  const check = (value: number) => {
+    if (Math.abs(value) <= reach && (correction === undefined || Math.abs(value) < Math.abs(correction))) correction = value;
+  };
+
+  const footprint = height ? selectionEdges(project, selection) : undefined;
+  const hostId = typeof selection === 'object' && (selection.kind === 'doors' || selection.kind === 'windows')
+    ? project[selection.kind][selection.index]?.hostId : undefined;
+  function match(edges: Edges) {
+    if (height) {
+      if (!footprint || footprint.minX > edges.maxX + reach || footprint.maxX < edges.minX - reach
+        || footprint.minY > edges.maxY + reach || footprint.maxY < edges.minY - reach) return;
+      if (edges.top !== undefined) check(edges.top - (target.z + target.h + amount));
+      return;
+    }
+    if (Math.abs(target.z - edges.z) > .25) return;
+    if (Math.abs(dx) >= .7 && minY <= edges.maxY + reach && maxY >= edges.minY - reach) {
+      for (const edge of [edges.minX, edges.maxX]) check((edge - (dx > 0 ? maxX : minX)) / dx);
+    }
+    if (Math.abs(dy) >= .7 && minX <= edges.maxX + reach && maxX >= edges.minX - reach) {
+      for (const edge of [edges.minY, edges.maxY]) check((edge - (dy > 0 ? maxY : minY)) / dy);
+    }
+  }
+
+  for (const item of project.objects) {
+    if (item.id !== selection) match(rotated(item, item.z, item.a, item.z + item.h));
+  }
+  for (const kind of ['walls', 'floors', 'doors', 'windows'] as const) {
+    project[kind].forEach((item, index) => {
+      const candidate = { kind, index };
+      if (sameSelection(selection, candidate) || (kind === 'walls' && project.walls[index].id === hostId)) return;
+      if (typeof selection === 'object' && selection.kind === 'walls' && 'hostId' in item
+        && item.hostId === project.walls[selection.index]?.id) return;
+      const edges = selectionEdges(project, candidate);
+      if (edges) match(edges);
+    });
+  }
+  return correction === undefined ? undefined : amount + correction;
 }
 
 export function clingPlacement(project: Project, selected: Exclude<Selection, null>, delta: { x: number; y: number }, ignored: Selection[] = []) {

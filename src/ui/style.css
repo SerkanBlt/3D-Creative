@@ -51,7 +51,7 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
 .icon-button svg { inline-size: 1.2rem; block-size: 1.2rem; }
 .content {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
+  grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr) minmax(16rem, 19rem);
   flex: 1;
   gap: .55rem;
   padding: .55rem clamp(.55rem, 1.8vw, 1.3rem);
@@ -200,10 +200,11 @@ aside li svg { color: var(--muted); }
 .catalog summary::-webkit-details-marker { display: none; }
 .catalog summary svg { width: .92rem; height: .92rem; color: var(--muted); }
 .catalog[open] summary { border-bottom: 1px solid var(--line); }
-.catalog[open] summary svg { transform: rotate(90deg); }
+.catalog summary svg:last-child { margin-left: auto; flex: 0 0 auto; }
+.catalog[open] summary svg:last-child { transform: rotate(90deg); }
 .catalog-models {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: .2rem;
   padding: .25rem;
 }
@@ -271,7 +272,7 @@ aside li svg { color: var(--muted); }
 .save-dialog input { display: block; width: 100%; margin: .4rem 0 .8rem; padding: .45rem; }
 .save-dialog .actions { justify-content: flex-end; }
 
-.content[data-panel-visible="false"] { grid-template-columns: minmax(0, 1fr); }
+.content[data-panel-visible="false"] { grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr); }
 .toolbar {
   opacity: .55;
   transition: opacity 150ms ease;
@@ -320,7 +321,14 @@ aside li svg { color: var(--muted); }
 }
 
 .group-count { margin: .35rem 0 0; color: var(--accent); font-size: .78rem; }
-.catalog-models button { overflow-wrap: anywhere; }
+.catalog-models button { width: 100%; min-width: 0; cursor: grab; }
+.catalog-models button:active { cursor: grabbing; }
+.catalog-models button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.outliner .architecture-list-heading { flex-wrap: wrap; }
+@media (max-width: 860px) {
+  .content, .content[data-panel-visible="false"] { grid-template-columns: minmax(0, 1fr); }
+  .outliner { max-height: 16rem; }
+}
 
 .flight-mode-control { position: relative; }
 .flight-mode-options { position: absolute; top: 100%; left: 0; z-index: 1; padding: .2rem 0 0; }

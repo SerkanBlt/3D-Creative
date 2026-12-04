@@ -135,7 +135,7 @@ export function createPlan(project: Project) {
           });
         };
         sashParts[0].userData.opening = {
-          key: ['window', window.id, row, column, window.motion, pane.side].join(':'), target, apply,
+          key: ['window', window.id, row, column, window.motion, pane.side].join(':'), target, apply, duration: 1050,
         } satisfies OpeningMotion;
         apply(target);
       }
@@ -191,7 +191,7 @@ export function createPlan(project: Project) {
         plan.add(hinge);
       }
     }
-    mesh.userData.opening = { key: ['door', door.id, door.motion, door.openingSide].join(':'), target, apply } satisfies OpeningMotion;
+    mesh.userData.opening = { key: ['door', door.id, door.motion, door.openingSide].join(':'), target, apply, duration: 1150 } satisfies OpeningMotion;
     apply(target);
     mesh.userData.selection = selection;
     plan.add(mesh);
