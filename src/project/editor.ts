@@ -44,7 +44,7 @@ type Action =
   | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
   | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean; group?: Selection[] }
-  | { type: 'add'; model?: FurnitureModel; position?: { x: number; y: number; z: number } }
+  | { type: 'add'; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'toggleOpening'; id: Selection; leaf?: number }
@@ -92,12 +92,14 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       while (ids.has(id)) id += 1;
       const floor = project.floors[0];
       const preset = action.model ? furnitureCatalog[action.model] : undefined;
+      const shapeName = action.shape === 'cylinder' ? 'Silindir' : action.shape === 'box' ? 'Kutu' : 'Mobilya';
       const object: Furniture = {
-        id, name: (preset?.label ?? 'Mobilya') + ' ' + id, color: preset?.color ?? '#668975',
+        id, name: (preset?.label ?? shapeName) + ' ' + id, color: preset?.color ?? '#668975',
         x: action.position?.x ?? (floor ? floor.x + floor.w / 2 : 0),
         y: action.position?.y ?? (floor ? floor.y + floor.d / 2 : 0),
         z: action.position?.z ?? floor?.z ?? 0, w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
         ...(action.model ? { model: action.model } : {}),
+        ...(action.shape ? { shape: action.shape } : {}),
       };
       return commit(editor, { project: { ...project, objects: [...project.objects, object] }, selected: id, group: [id] });
     }

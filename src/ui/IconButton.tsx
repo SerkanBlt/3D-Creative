@@ -60,6 +60,7 @@ const paths = {
   cling: 'M11 4v16m2-16v16M3 12h5m-2-2 2 2-2 2m15-2h-5m2-2-2 2 2 2',
   fullscreen: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
   exitFullscreen: 'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
+  cylinder: 'M4 6a8 3 0 0 0 16 0 8 3 0 0 0-16 0Zm0 0v12a8 3 0 0 0 16 0V6',
   sceneList: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
   chevron: 'm9 6 6 6-6 6',
 } as const;

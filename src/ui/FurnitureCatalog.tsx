@@ -1,4 +1,6 @@
-import { furnitureCatalog, type FurnitureModel } from '../project/furnitureCatalog';
+import { useState } from 'react';
+import { PanelSearch, emptyFilter, searchText } from './PanelSearch';
+import { furnitureCatalog, isFurnitureModel, type FurnitureModel } from '../project/furnitureCatalog';
 import { Icon, type IconName } from './IconButton';
 
 const groups: { title: string; icon: IconName; models: FurnitureModel[] }[] = [
@@ -9,11 +11,45 @@ const groups: { title: string; icon: IconName; models: FurnitureModel[] }[] = [
 ];
 export const catalogDragType = 'application/x-daire-model';
 
-export function FurnitureCatalog({ full, addWithKeyboard }: { full: boolean; addWithKeyboard: (model: FurnitureModel) => void }) {
+export function furnitureIcon(model?: string, shape?: string): IconName {
+  if (isFurnitureModel(model)) return model === 'sofa' ? 'furniture' : model;
+  return shape === 'cylinder' ? 'cylinder' : 'cube';
+}
+
+const shapes = [['box', 'Kutu'], ['cylinder', 'Silindir']] as const;
+type Shape = typeof shapes[number][0];
+
+export function FurnitureCatalog({ full, addWithKeyboard, addShape }: {
+  full: boolean;
+  addWithKeyboard: (model: FurnitureModel) => void;
+  addShape: (shape: Shape) => void;
+}) {
+  const [filter, setFilter] = useState(emptyFilter);
+  const query = searchText(filter.query);
+  const filtering = !!(query || filter.category);
+  const matches = (name: string) => searchText(name).includes(query);
+  const visibleShapes = filter.category && filter.category !== 'shapes' ? []
+    : shapes.filter(([, title]) => matches('Şekiller') || matches(title));
+  const visibleGroups = groups.filter(group => !filter.category || filter.category === group.title)
+    .map(group => ({ ...group, models: group.models.filter(model => matches(group.title) || matches(furnitureCatalog[model].label)) }))
+    .filter(group => group.models.length);
   return (
     <>
-      {groups.map(group => (
-        <details className="catalog" key={group.title}>
+      <PanelSearch filter={filter} onChange={setFilter} label="Katalogda ara"
+        categories={[[ 'shapes', 'Şekiller' ], ...groups.map(group => [group.title, group.title] as const)]} />
+      {visibleShapes.length > 0 && <details className="catalog" key={'shapes-' + filtering} open={filtering || undefined}>
+        <summary><Icon name="cube" /><span>Şekiller</span><Icon name="chevron" /></summary>
+        <div className="catalog-models shape-models">
+          {visibleShapes.map(([shape, label]) => (
+            <button key={shape} type="button" disabled={full} aria-label={label + ' ekle'} title={label + ' ekle'}
+              onClick={() => addShape(shape)}>
+              <Icon name={furnitureIcon(undefined, shape)} /><span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </details>}
+      {visibleGroups.map(group => (
+        <details className="catalog" key={group.title + filtering} open={filtering || undefined}>
           <summary><Icon name={group.icon} /><span>{group.title}</span><Icon name="chevron" /></summary>
           <div className="catalog-models">
             {group.models.map(model => {
@@ -29,13 +65,14 @@ export function FurnitureCatalog({ full, addWithKeyboard }: { full: boolean; add
                     event.preventDefault();
                     if (!event.repeat) addWithKeyboard(model);
                   }}>
-                  <Icon name={model === 'sofa' ? 'furniture' : model} /><span>{item.label}</span>
+                  <Icon name={furnitureIcon(model)} /><span>{item.label}</span>
                 </button>
               );
             })}
           </div>
         </details>
       ))}
+      {!visibleShapes.length && !visibleGroups.length && <p>Katalogda eşleşme yok.</p>}
     </>
   );
 }

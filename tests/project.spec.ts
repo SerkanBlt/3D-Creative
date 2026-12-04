@@ -6,6 +6,11 @@ async function showPanel(page: Page, name: 'Yeni Malzeme' | 'Sahne İçeriği') 
   if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
 }
 
+async function showShapes(page: Page) {
+  await showPanel(page, 'Yeni Malzeme');
+  const shapes = page.locator('#new-material-panel details').filter({ hasText: 'Şekiller' });
+  if (await shapes.getAttribute('open') === null) await shapes.locator('summary').click();
+}
 test('sentetik projeyi açar, Orbit görünümünü çizer ve V7 dosyasını indirir', async ({ page }) => {
   const pageErrors: Error[] = [];
   page.on('pageerror', error => pageErrors.push(error));
@@ -59,9 +64,9 @@ test('bozuk dosya açık sahneyi değiştirmez', async ({ page }) => {
 
 test('mobilya seçimini, düzenlemeyi, geri almayı ve silmeyi tamamlar', async ({ page }) => {
   await page.goto('/');
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
-  const item = page.getByRole('button', { name: 'Mobilya 1', exact: true });
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
+  const item = page.getByRole('button', { name: 'Kutu 1', exact: true });
   await showPanel(page, 'Sahne İçeriği');
   await expect(item).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '2D Plan' }).click();
@@ -118,17 +123,17 @@ test('duvara pencere ekler, duvarı taşır ve işlemi geri alır', async ({ pag
 
 test('ikonlu araçlar erişilebilir kalır ve malzeme değişikliği geri alınabilir', async ({ page }) => {
   await page.goto('/');
-  await showPanel(page, 'Yeni Malzeme');
-  const add = page.getByRole('button', { name: 'Mobilya ekle' });
+  await showShapes(page);
+  const add = page.getByRole('button', { name: 'Kutu ekle' });
   await expect(add.locator('svg')).toHaveCount(1);
-  await expect(add).toHaveAttribute('title', 'Mobilya ekle');
+  await expect(add).toHaveAttribute('title', 'Kutu ekle');
   await add.click();
   await expect(page.locator('summary').filter({ hasText: 'Malzeme' })).toBeVisible();
   await page.getByLabel('Renk', { exact: true }).fill('#b62f45');
   await page.getByRole('button', { name: 'Uygula' }).click();
-  const changed = page.getByRole('button', { name: 'Mobilya 1', exact: true }).locator('i');
+  const changed = page.getByRole('button', { name: 'Kutu 1', exact: true }).locator('svg');
   await showPanel(page, 'Sahne İçeriği');
-  await expect(changed).toHaveCSS('background-color', 'rgb(182, 47, 69)');
+  await expect(changed).toHaveCSS('color', 'rgb(182, 47, 69)');
   await page.getByRole('button', { name: 'Geri al' }).click();
   await expect(page.getByLabel('Renk', { exact: true })).toHaveValue('#668975');
   await showPanel(page, 'Yeni Malzeme');
@@ -144,8 +149,8 @@ test('ikonlu araçlar erişilebilir kalır ve malzeme değişikliği geri alına
 
 test('2D ve Orbit sahnelerinde sürükleme tek adımda geri alınır ve Esc ile iptal edilir', async ({ page }) => {
   await page.goto('/');
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: '2D Plan' }).click();
   const move = page.getByRole('button', { name: 'Taşı', exact: true });
   await move.click();
@@ -196,8 +201,8 @@ test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page 
   await page.goto('/');
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Zemin ekle' }).click();
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: 'Ortala' }).click();
   const shadows = page.getByRole('button', { name: 'Gölgeler' });
   await expect(shadows).toHaveAttribute('aria-pressed', 'true');
@@ -215,7 +220,7 @@ test('katalogdan seçilen modeli boyutlandırır, taşır ve JSON kaydını yeni
   await page.goto('/');
   await page.getByRole('button', { name: '2D Plan' }).click();
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Mobilya kataloğu' }).click();
   await page.getByRole('button', { name: 'Koltuk ekle', exact: true }).dragTo(page.locator('canvas'));
   const item = page.getByRole('button', { name: 'Koltuk 1', exact: true });
   await showPanel(page, 'Sahne İçeriği');
@@ -314,8 +319,8 @@ test('kapı ve pencere açık durumları sahneye ve proje kaydına uygulanır', 
 
 test('dönüşüm tutamaçları kenarı, açıyı ve kotu düzenler; kısayollar geri alır ve yineler', async ({ page }) => {
   await page.goto('/');
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: '2D Plan' }).click();
   await page.getByRole('button', { name: 'Dönüştür', exact: true }).click();
   const handle = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
@@ -351,8 +356,8 @@ test('dönüşüm tutamaçları kenarı, açıyı ve kotu düzenler; kısayollar
 test('türe göre kaplama seçer ve Farklı Kaydet ile adlandırılmış bir JSON indirir', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }));
   await page.goto('/');
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
   const covering = page.getByLabel('Kaplama', { exact: true });
   await covering.selectOption('fabric');
   await page.getByRole('button', { name: 'Uygula' }).click();
@@ -397,8 +402,8 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
   const stage = page.getByRole('region', { name: 'Görünüm' });
   await expect(stage.getByRole('status')).toContainText('Proje kaydedildi');
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
   const read = () => page.evaluate(() => (window as unknown as { saveTest: { pickCount: number; writes: string[] } }).saveTest);
   await expect.poll(async () => (await read()).writes.length).toBe(2);
@@ -427,8 +432,8 @@ test('güneş yönü gölgeyi değiştirir ve sağ panel sahneye yer açar', asy
   await page.goto('/');
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Zemin ekle' }).click();
-  await showPanel(page, 'Yeni Malzeme');
-  await page.getByRole('button', { name: 'Mobilya ekle' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
   await page.getByRole('button', { name: 'Ortala' }).click();
   const canvas = page.locator('canvas');
   const shadow = page.getByRole('button', { name: 'Gölgeler' });
@@ -467,7 +472,7 @@ test('kapı ve pencereyi aynı yöntemle açar, dolap ve yatak modellerini ayarl
   await expect(page.getByLabel('Pencere açık')).toBeChecked();
 
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Mobilya kataloğu' }).click();
   await page.getByRole('button', { name: 'Dolap ekle' }).dragTo(page.locator('canvas'));
   await page.getByLabel('Dolap kapı sayısı').selectOption('3');
   await page.getByRole('button', { name: 'Uygula' }).click();
@@ -525,10 +530,10 @@ test('beyaz eşya ve banyo öğelerini Shift ile seçer, birlikte taşır ve tek
   }
 
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Beyaz eşya ve elektronik', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Beyaz eşya ve elektronik' }).click();
   await page.getByRole('button', { name: 'Buzdolabı ekle' }).dragTo(page.locator('canvas'));
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Banyo kataloğu', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Banyo kataloğu' }).click();
   await page.getByRole('button', { name: 'Lavabo ekle' }).dragTo(page.locator('canvas'));
   await showPanel(page, 'Sahne İçeriği');
   await page.getByRole('button', { name: 'Buzdolabı 1', exact: true }).click({ modifiers: ['Shift'] });
@@ -590,13 +595,13 @@ test('kapı tarafını ve pencere kanatlarını kaydeder, raf ve küvet ekler', 
   await page.getByRole('button', { name: 'Pencereyi aç' }).click();
 
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Mobilya kataloğu' }).click();
   await page.getByRole('button', { name: 'Raf ekle' }).dragTo(page.locator('canvas'));
   await page.getByLabel('Raf satır sayısı').fill('4');
   await page.getByLabel('Raf sütun sayısı').fill('3');
   await page.getByRole('button', { name: 'Uygula' }).click();
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Banyo kataloğu', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Banyo kataloğu' }).click();
   await page.getByRole('button', { name: 'Küvet ekle' }).dragTo(page.locator('canvas'));
 
   const pending = page.waitForEvent('download');
@@ -632,10 +637,10 @@ test('uçuşta çift tıklama kapıyı açar ve otomatik tur başlatılıp durdu
 
 test('katalog kapalı başlar, fareyle sürükleyerek ekler ve seçili öğeyi klavyeyle çoğaltır', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.catalog[open]')).toHaveCount(0);
+  await expect(page.locator('#new-material-panel .catalog[open]')).toHaveCount(0);
   await page.getByRole('button', { name: '2D Plan' }).click();
   await showPanel(page, 'Yeni Malzeme');
-  await page.getByText('Mobilya kataloğu', { exact: true }).click();
+  await page.locator('#new-material-panel summary').filter({ hasText: 'Mobilya kataloğu' }).click();
   const preset = page.getByRole('button', { name: 'Koltuk ekle' });
   await expect(preset).toHaveAttribute('title', /2.05 × 0.86 × 0.88 m/);
   await preset.click();
@@ -734,11 +739,12 @@ test('araç çubuğunda katalog ve sahne içeriği panellerini ayrı açar', asy
   await expect(materials).toBeHidden();
   await expect(contents).toBeHidden();
   await showPanel(page, 'Yeni Malzeme');
-  await expect(materials.getByText('Mobilya kataloğu', { exact: true })).toBeVisible();
-  await materials.getByRole('button', { name: 'Mobilya ekle', exact: true }).click();
+  await expect(materials.locator('summary').filter({ hasText: 'Mobilya kataloğu' })).toBeVisible();
+  await showShapes(page);
+  await materials.getByRole('button', { name: 'Kutu ekle', exact: true }).click();
   await showPanel(page, 'Sahne İçeriği');
   await expect(materials).toBeHidden();
-  await expect(contents.getByRole('button', { name: 'Mobilya 1', exact: true })).toBeVisible();
+  await expect(contents.getByRole('button', { name: 'Kutu 1', exact: true })).toBeVisible();
   await expect(contents.getByRole('heading', { name: 'Mimari öğeler' })).toBeVisible();
   expect((await canvas.boundingBox())!.width).toBe(width);
   await page.keyboard.press('Escape');
@@ -772,4 +778,40 @@ test('sahne tam ekrana geçer ve hizalama düğmeleri simgeyle çalışır', asy
   await saveDialog.getByRole('button', { name: 'İptal' }).click();
   await stage.getByRole('button', { name: 'Tam ekrandan çık' }).click();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+});
+
+test('iki panelde arama ve kategori filtresi uygular, sahne gruplarını kapatır', async ({ page }) => {
+  await page.goto('/');
+  await showPanel(page, 'Yeni Malzeme');
+  const materials = page.getByRole('complementary', { name: 'Yeni Malzeme' });
+  const addWall = materials.getByRole('button', { name: 'Duvar ekle' });
+  await expect(addWall).toBeVisible();
+  await expect(materials.getByRole('button', { name: 'Kutu ekle' })).toBeHidden();
+  await addWall.click();
+  const catalogSearch = materials.getByRole('searchbox', { name: 'Katalogda ara' });
+  await catalogSearch.fill('silindir');
+  await expect(materials.getByRole('button', { name: 'Silindir ekle' })).toBeVisible();
+  await expect(materials.locator('summary').filter({ hasText: 'Mobilya kataloğu' })).toBeHidden();
+  const catalogCategory = materials.getByRole('combobox');
+  await catalogCategory.selectOption('Banyo kataloğu');
+  await expect(materials.getByText('Katalogda eşleşme yok.')).toBeVisible();
+  await catalogCategory.selectOption('shapes');
+  await materials.getByRole('button', { name: 'Silindir ekle' }).click();
+
+  await showPanel(page, 'Sahne İçeriği');
+  const contents = page.getByRole('complementary', { name: 'Sahne İçeriği' });
+  const cylinder = contents.getByRole('button', { name: 'Silindir 1' });
+  const wall = contents.getByRole('button', { name: 'Duvar 1' });
+  await expect(cylinder.locator('svg')).toHaveCSS('color', 'rgb(102, 137, 117)');
+  await expect(wall.locator('svg')).toHaveCSS('color', 'rgb(246, 243, 235)');
+  const furniture = contents.locator('summary').filter({ hasText: 'Mobilyalar' });
+  await furniture.click();
+  await expect(cylinder).toBeHidden();
+  await furniture.click();
+  await expect(cylinder).toBeVisible();
+  await contents.getByRole('searchbox', { name: 'Sahnede ara' }).fill('duvar');
+  await expect(cylinder).toBeHidden();
+  await expect(wall).toBeVisible();
+  await contents.getByRole('combobox').selectOption('objects');
+  await expect(contents.getByText('Sahnede eşleşme yok.')).toBeVisible();
 });

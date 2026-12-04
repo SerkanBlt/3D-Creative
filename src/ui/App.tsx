@@ -5,19 +5,20 @@ import { createEditor, editFurniture, furnitureFields, updateEditor } from '../p
 import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
 import { isFurnitureModel } from '../project/furnitureCatalog';
+import { SceneContent } from './SceneContent';
 import { FurnitureCatalog, catalogDragType } from './FurnitureCatalog';
 import { FlightTimeline } from './FlightTimeline';
 import { FlightModeButton } from './FlightModeButton';
 import { emptyFlight } from '../scene/FlightControls';
 import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
-import { Icon, IconButton } from './IconButton';
+import { IconButton } from './IconButton';
 import { TransformHandles } from './TransformHandles';
 import { SunControl } from './SunControl';
 import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { useProjectFiles } from './useProjectFiles';
 import { applyCovering } from '../project/coverings';
 import { applyWindowOptions } from '../project/windowLayout';
-import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, sameSelection, type Selection } from '../project/architecture';
+import { architectureFields, architectureKinds, architectureNames, editArchitecture, type Selection } from '../project/architecture';
 
 export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
@@ -245,41 +246,19 @@ export function App() {
             </div>
             <aside id="new-material-panel" className="scene-popup" tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
               <h2>Yeni Malzeme</h2>
-              <FurnitureCatalog full={project.objects.length >= 500}
-                addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
               <div className="actions quick-add" role="group" aria-label="Temel öğeler">
-                <IconButton icon="furniture" label="Mobilya ekle" disabled={project.objects.length >= 500} onClick={() => dispatch({ type: 'add' })} />
                 {architectureKinds.map(kind => (
                   <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'} disabled={project[kind].length >= 500}
                     onClick={() => dispatch({ type: 'addArchitecture', kind })} />
                 ))}
               </div>
+              <FurnitureCatalog full={project.objects.length >= 500}
+                addShape={shape => dispatch({ type: 'add', shape })}
+                addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
             </aside>
             <aside id="scene-content-panel" className="scene-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
               <h2>Sahne İçeriği</h2>
-              <h3>Mobilyalar <span>{project.objects.length}</span></h3>
-              <ul>{project.objects.map(object => (
-                <li key={object.id}>
-                  <button aria-pressed={group.includes(object.id)} onClick={event => selectFromMenu(object.id, event.shiftKey)}>
-                    <i style={{ backgroundColor: object.color }} />{object.name}
-                  </button>
-                </li>
-              ))}</ul>
-              <section aria-label="Mimari öğeler">
-                <h3>Mimari öğeler</h3>
-                <ul>{architectureKinds.flatMap(kind => project[kind].map((_, index) => {
-                  const item = { kind, index };
-                  return (
-                    <li key={kind + ':' + index}>
-                      <button aria-pressed={group.some(member => sameSelection(item, member))}
-                        onClick={event => selectFromMenu(item, event.shiftKey)}>
-                        <Icon name={kind} />{architectureTitle(project, item)}
-                      </button>
-                    </li>
-                  );
-                }))}</ul>
-              </section>
-              {!project.objects.length && architectureKinds.every(kind => !project[kind].length) && <p>Sahne boş.</p>}
+              <SceneContent project={project} group={group} onSelect={selectFromMenu} />
             </aside>
           </div>
           <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
