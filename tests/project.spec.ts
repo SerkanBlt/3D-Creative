@@ -933,10 +933,8 @@ test('TV ve duşakabin ayarlarını uygular ve proje kaydına taşır', async ({
   await page.getByRole('button', { name: 'Uygula' }).click();
   await showPanel(page, 'Sahne İçeriği');
   await page.getByRole('button', { name: 'Duşakabin', exact: true }).click();
-  await page.getByLabel('Duşakabin tipi').selectOption('curved');
-  await page.getByLabel('Kapı yüzeyi').selectOption('right');
-  await page.getByLabel('Menteşe tarafı').selectOption('right');
-  await page.getByLabel('Kapı açılma yönü').selectOption('in');
+  await page.getByLabel('Duşakabin tipi').selectOption('oval');
+  await page.getByLabel('Raylı kapı yönü').selectOption('left');
   await page.getByRole('button', { name: 'Uygula' }).click();
   await page.getByRole('button', { name: 'Kapakları aç' }).click();
   await expect(page.getByRole('button', { name: 'Kapakları kapat' })).toBeVisible();
@@ -944,8 +942,7 @@ test('TV ve duşakabin ayarlarını uygular ve proje kaydına taşır', async ({
   await downloadProject(page);
   const saved = JSON.parse(await readFile((await (await pendingDownload).path())!, 'utf8'));
   expect(saved.objects[0]).toMatchObject({ tvStand: false });
-  expect(saved.objects[1]).toMatchObject({ showerType: 'curved', showerFace: 'right', showerHinge: 'right',
-    showerSwing: 'in', applianceLeaves: [true] });
+  expect(saved.objects[1]).toMatchObject({ showerType: 'oval', showerSlide: 'left', applianceLeaves: [true] });
 });
 
 test('sahne kısayolları araçları ve otomatik uçuşu açar', async ({ page }) => {
@@ -1004,4 +1001,85 @@ test('otomatik oda turunda balık gözü gölgelendiricisini derler', async ({ p
   expect(shaderErrors).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.getByText('Otomatik uçuş · Esc ile durdur')).toBeHidden();
+});
+
+test('mutfak ve banyo model tiplerini ve menteşeleri dosyada korur', async ({ page }) => {
+  await page.goto('/');
+  const fixture = { version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+    objects: [
+      { model: 'fridge', name: 'Buzdolabı', w: .7, d: .68, h: 1.84 },
+      { model: 'washer', name: 'Çamaşır makinesi', w: .6, d: .6, h: .85 },
+      { model: 'toilet', name: 'Klozet', w: .4, d: .68, h: .79 },
+      { model: 'basin', name: 'Lavabo', w: .58, d: .46, h: .88 },
+    ].map((item, index) => ({ ...item, id: index + 1, x: index * 2, y: 0, z: 0, a: 0, color: '#ccddee' })),
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'tipler.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  async function choose(name: string) {
+    await showPanel(page, 'Sahne İçeriği');
+    await page.getByRole('button', { name, exact: true }).click();
+  }
+
+  await choose('Buzdolabı');
+  const fridge = page.getByLabel('Buzdolabı tipi');
+  await expect(fridge.locator('option')).toHaveText(['Dondurucu Üstte', 'Dondurucu Altta', 'Gardırop Tipi', 'Çok Kapılı', 'Tezgah Altı']);
+  await fridge.selectOption('undercounter');
+  await page.getByLabel('Buzdolabı menteşe tarafı').selectOption('left');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await expect(page.getByLabel('Yükseklik (m)', { exact: true })).toHaveValue('0.84');
+
+  await choose('Çamaşır makinesi');
+  await page.getByLabel('Çamaşır makinesi menteşe tarafı').selectOption('right');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+
+  await choose('Klozet');
+  const toilet = page.getByLabel('Klozet tipi');
+  await expect(toilet.locator('option')).toHaveText(['Asma', 'Duvara Sıfır', 'Klasik', 'Monoblok']);
+  await toilet.selectOption('suspended');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+
+  await choose('Lavabo');
+  const basin = page.getByLabel('Lavabo tipi');
+  await expect(basin.locator('option')).toHaveText(['Çanak', 'Klasik', 'Etajerli', 'Ayaklı', 'Asma']);
+  await basin.selectOption('vanity');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+  expect(saved.objects).toMatchObject([{ fridgeType: 'undercounter', fridgeHinge: 'left' },
+    { washerHinge: 'right' }, { toiletType: 'suspended' }, { basinType: 'vanity' }]);
+});
+
+test('sandalye, masa ve koltuk tiplerini değiştirip proje dosyasına kaydeder', async ({ page }) => {
+  await page.goto('/');
+  const fixture = { version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+    objects: [
+      { model: 'chair', name: 'Sandalye', w: .48, d: .50, h: .88 },
+      { model: 'table', name: 'Masa', w: .90, d: .90, h: .75 },
+      { model: 'sofa', name: 'Koltuk', w: 2.05, d: .86, h: .88 },
+    ].map((item, index) => ({ ...item, id: index + 1, x: 2 * index, y: 0, z: 0, a: 0, color: '#ccddee' })),
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'mobilya-tipleri.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  const cases = [
+    ['Sandalye', 'office', ['Yemek Masası', 'Bar', 'Ada', 'Ofis', 'Berjer']],
+    ['Masa', 'round', ['Kare', 'Yuvarlak']],
+    ['Koltuk', 'single', ['Tekli', 'İkili', 'Üçlü']],
+  ] as const;
+  for (const [name, choice, labels] of cases) {
+    await showPanel(page, 'Sahne İçeriği');
+    await page.getByRole('button', { name, exact: true }).click();
+    const field = page.getByLabel(name + ' tipi');
+    await expect(field.locator('option')).toHaveText([...labels]);
+    await field.selectOption(choice);
+    await page.getByRole('button', { name: 'Uygula' }).click();
+  }
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+  expect(saved.objects).toMatchObject([
+    { chairType: 'office', h: 1.02 }, { tableType: 'round', w: 1.05, d: 1.05 }, { sofaType: 'single', w: .92 },
+  ]);
 });

@@ -1,3 +1,4 @@
+import { basinTypes, chairTypes, fridgeLeaves, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from './modelVariants';
 import type { Selection } from './architecture';
 import type { Furniture, Project } from './schema';
 import { windowLayout, windowPanes } from './windowLayout';
@@ -13,7 +14,7 @@ export function cabinetLeafOpen(item: Furniture, index: number) {
 
 export function furnitureDoorCount(item: Furniture) {
   if (item.model === 'cabinet') return cabinetDoorCount(item);
-  if (item.model === 'fridge') return 2;
+  if (item.model === 'fridge') return fridgeLeaves(item.fridgeType ?? 'top');
   return ['washer', 'dryer', 'oven', 'microwave', 'dishwasher', 'shower'].includes(item.model ?? '') ? 1 : 0;
 }
 
@@ -75,7 +76,8 @@ export function toggleOpening(project: Project, selection: Selection, leaf?: num
 }
 
 export type FurnitureOptions = Pick<Furniture, 'cabinetDoors' | 'bedSize' | 'shelfRows' | 'shelfColumns' |
-  'tvStand' | 'showerType' | 'showerFace' | 'showerHinge' | 'showerSwing'>;
+  'tvStand' | 'showerType' | 'showerFace' | 'showerHinge' | 'showerSwing' | 'showerSlide' |
+  'fridgeType' | 'fridgeHinge' | 'washerHinge' | 'toiletType' | 'basinType' | 'chairType' | 'tableType' | 'sofaType'>;
 
 export function applyFurnitureOptions(project: Project, id: number, options: FurnitureOptions) {
   const item = project.objects.find(entry => entry.id === id);
@@ -91,14 +93,51 @@ export function applyFurnitureOptions(project: Project, id: number, options: Fur
   if (item.model === 'tv' && options.tvStand !== undefined && options.tvStand !== (item.tvStand ?? true)) {
     next = { ...next, tvStand: options.tvStand };
   }
+  const resize = (previous: readonly [string, number, number, number], preset: readonly [string, number, number, number]) => ({
+    w: item.w === previous[1] ? preset[1] : item.w,
+    d: item.d === previous[2] ? preset[2] : item.d,
+    h: item.h === previous[3] ? preset[3] : item.h,
+  });
+
+  if (item.model === 'fridge') {
+    const previous = item.fridgeType ?? 'top';
+    const fridgeType = options.fridgeType ?? previous;
+    const fridgeHinge = options.fridgeHinge ?? item.fridgeHinge ?? 'right';
+    if (fridgeType !== previous) {
+      next = { ...next, ...resize(fridgeTypes[previous], fridgeTypes[fridgeType]), fridgeType, applianceLeaves: undefined };
+    }
+    if (fridgeHinge !== (item.fridgeHinge ?? 'right')) next = { ...next, fridgeHinge };
+  }
+  if (item.model === 'washer' && options.washerHinge && options.washerHinge !== (item.washerHinge ?? 'left')) {
+    next = { ...next, washerHinge: options.washerHinge };
+  }
+  if (item.model === 'toilet' && options.toiletType && options.toiletType !== (item.toiletType ?? 'classic')) {
+    next = { ...next, ...resize(toiletTypes[item.toiletType ?? 'classic'], toiletTypes[options.toiletType]), toiletType: options.toiletType };
+  }
+  if (item.model === 'basin' && options.basinType && options.basinType !== (item.basinType ?? 'pedestal')) {
+    next = { ...next, ...resize(basinTypes[item.basinType ?? 'pedestal'], basinTypes[options.basinType]), basinType: options.basinType };
+  }
+  if (item.model === 'chair' && options.chairType && options.chairType !== (item.chairType ?? 'dining')) {
+    const previous = !item.chairType && item.d === .55 ? ['Yemek Masası', .48, .55, .88] as const : chairTypes[item.chairType ?? 'dining'];
+    next = { ...next, ...resize(previous, chairTypes[options.chairType]), chairType: options.chairType };
+  }
+  const legacyTable = !item.tableType && item.w === 1.45 && item.d === .8;
+  if (item.model === 'table' && options.tableType && (legacyTable || options.tableType !== (item.tableType ?? 'square'))) {
+    const previous = legacyTable ? ['Kare', 1.45, .8, .75] as const : tableTypes[item.tableType ?? 'square'];
+    next = { ...next, ...resize(previous, tableTypes[options.tableType]), tableType: options.tableType };
+  }
+  if (item.model === 'sofa' && options.sofaType && options.sofaType !== (item.sofaType ?? 'triple')) {
+    next = { ...next, ...resize(sofaTypes[item.sofaType ?? 'triple'], sofaTypes[options.sofaType]), sofaType: options.sofaType };
+  }
   if (item.model === 'shower') {
     const showerType = options.showerType ?? item.showerType ?? 'square';
     const showerFace = options.showerFace ?? item.showerFace ?? 'front';
     const showerHinge = options.showerHinge ?? item.showerHinge ?? 'left';
     const showerSwing = options.showerSwing ?? item.showerSwing ?? 'out';
-    if (showerType !== (item.showerType ?? 'square') || showerFace !== (item.showerFace ?? 'front')
+    const showerSlide = options.showerSlide ?? item.showerSlide ?? 'right';
+    if (showerSlide !== (item.showerSlide ?? 'right') || showerType !== (item.showerType ?? 'square') || showerFace !== (item.showerFace ?? 'front')
       || showerHinge !== (item.showerHinge ?? 'left') || showerSwing !== (item.showerSwing ?? 'out')) {
-      next = { ...next, showerType, showerFace, showerHinge, showerSwing };
+      next = { ...next, showerType, showerFace, showerHinge, showerSwing, showerSlide };
     }
   }
   if (item.model === 'shelf') {

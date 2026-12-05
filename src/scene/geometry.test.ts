@@ -1,4 +1,4 @@
-import { Box3, DataTexture, Mesh, MeshPhysicalMaterial, Vector3, type BoxGeometry, type MeshStandardMaterial } from 'three';
+import { Box3, DataTexture, Mesh, MeshPhysicalMaterial, Raycaster, Vector3, type BoxGeometry, type MeshStandardMaterial } from 'three';
 import { expect, it } from 'vitest';
 import { migrateProject } from '../project/project';
 import { createPlan, disposePlan } from './geometry';
@@ -140,7 +140,7 @@ it('buzdolabının ayrı kapaklarını ve fırının aşağı açılan kapağın
   const plan = createPlan(project);
   const motions = plan.children.filter(mesh => mesh.userData.opening);
   expect(motions.map(mesh => mesh.userData.opening.target)).toEqual([0, 1, 1]);
-  expect(motions[1].rotation.y).toBeLessThan(-1);
+  expect(motions[1].rotation.y).toBeGreaterThan(1);
   expect(motions[2].rotation.x).toBeGreaterThan(1);
   disposePlan(plan);
 });
@@ -159,3 +159,75 @@ it.each(['cabinet', 'fridge', 'washer', 'dryer', 'oven', 'microwave', 'dishwashe
     disposePlan(plan);
   },
 );
+
+it.each(['fridge', 'washer'])('%s menteşe tarafını ve kolu birlikte değiştirir', model => {
+  const make = (side: 'left' | 'right') => createPlan(migrateProject({
+    version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+    objects: [{ id: 1, name: model, model, fridgeHinge: side, washerHinge: side,
+      x: 0, y: 0, z: 0, w: 1, d: 1, a: 0, h: 1, color: '#ccddee' }],
+  }));
+  for (const side of ['left', 'right'] as const) {
+    const plan = make(side);
+    const leaf = plan.children.find(part => part.userData.opening)!;
+    const handle = plan.children.filter(part => part.userData.furnitureLeaf === 0).at(-1)!;
+    const sign = side === 'left' ? 1 : -1;
+    expect(sign * handle.position.x).toBeGreaterThan(.2);
+    const closed = handle.position.z;
+    leaf.userData.opening.apply(.5);
+    expect(handle.position.z).toBeGreaterThan(closed);
+    expect(-sign * leaf.rotation.y).toBeGreaterThan(.1);
+    disposePlan(plan);
+  }
+});
+
+it('oval duşakabin tabanını çeyrek daire çizer ve kanadı sağa/sola kaydırır', () => {
+  for (const showerSlide of ['left', 'right'] as const) {
+    const plan = createPlan(migrateProject({
+      version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+      objects: [{ id: 1, name: 'Duşakabin', model: 'shower', showerType: 'oval', showerSlide,
+        x: 0, y: 0, z: 0, w: 1, d: 1, a: 0, h: 2, color: '#ccddee' }],
+    }));
+    plan.updateMatrixWorld(true);
+    const ray = new Raycaster(new Vector3(.45, 1, .45), new Vector3(0, -1, 0));
+    expect(ray.intersectObject(plan.children[0])).toHaveLength(0);
+    ray.ray.origin.set(0, 1, 0);
+    expect(ray.intersectObject(plan.children[0]).length).toBeGreaterThan(0);
+    const leaf = plan.children.find(part => part.userData.opening)!;
+    const from = leaf.position.x;
+    leaf.userData.opening.apply(1);
+    expect((leaf.position.x - from) * (showerSlide === 'right' ? 1 : -1)).toBeGreaterThan(.15);
+    disposePlan(plan);
+  }
+});
+
+it.each([['top', 2], ['bottom', 2], ['sideBySide', 2], ['multi', 4], ['undercounter', 1]])(
+  '%s buzdolabında doğru sayıda açılabilir bölüm oluşturur', (fridgeType, count) => {
+    const plan = createPlan(migrateProject({
+      version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+      objects: [{ id: 1, name: 'Buzdolabı', model: 'fridge', fridgeType,
+        x: 0, y: 0, z: 0, w: 1, d: 1, a: 0, h: 1, color: '#ccddee' }],
+    }));
+    expect(plan.children.filter(part => part.userData.opening)).toHaveLength(count);
+    disposePlan(plan);
+  },
+);
+
+it('yuvarlak masaya silindirik tabla, koltuk tiplerine ayrı oturma minderleri çizer', () => {
+  const objects = [
+    { model: 'table', tableType: 'round' },
+    { model: 'sofa', sofaType: 'single' },
+    { model: 'sofa', sofaType: 'double' },
+    { model: 'sofa', sofaType: 'triple' },
+  ].map((item, index) => ({
+    ...item, id: index + 1, name: 'Öğe ' + index, x: index * 2, y: 0, z: 0,
+    w: 1, d: 1, h: 1, a: 0, color: '#ccddee',
+  }));
+  const plan = createPlan(migrateProject({ version: 4, floors: [], walls: [], windows: [], doors: [], labels: [], objects }));
+  const tableTop = plan.children.find(part => part.userData.selection === 1 && part.position.y > .9) as Mesh;
+  expect(tableTop.geometry.type).toBe('CylinderGeometry');
+  for (const [index, count] of [1, 2, 3].entries()) {
+    const seats = plan.children.filter(part => part.userData.selection === index + 2 && part.position.y === .355);
+    expect(seats).toHaveLength(count);
+  }
+  disposePlan(plan);
+});

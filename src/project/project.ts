@@ -1,3 +1,4 @@
+import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from './modelVariants';
 import defaults from './legacy-defaults.json';
 import { attachedDoor, wallOpeningArea } from './architecture';
 import type { Furniture, Project } from './schema';
@@ -97,7 +98,12 @@ export function migrateProject(input: unknown): Project {
     return { ...row, ...footprint(row, .05, 10), id: row.id, name: row.name, color: row.color,
       h: required(row, 'h', .05, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10),
       tvStand: typeof row.tvStand === 'boolean' ? row.tvStand : undefined,
-      showerType: row.showerType === 'square' || row.showerType === 'curved' ? row.showerType : undefined,
+      showerType: row.showerType === 'curved' || row.showerType === 'oval' ? 'oval' : row.showerType === 'square' ? 'square' : undefined,
+      showerSlide: row.showerSlide === 'left' || row.showerSlide === 'right' ? row.showerSlide : undefined,
+      fridgeType: variantKey(fridgeTypes, row.fridgeType), washerHinge: row.washerHinge === 'left' || row.washerHinge === 'right' ? row.washerHinge : undefined,
+      fridgeHinge: row.fridgeHinge === 'left' || row.fridgeHinge === 'right' ? row.fridgeHinge : undefined,
+      chairType: variantKey(chairTypes, row.chairType), tableType: variantKey(tableTypes, row.tableType), sofaType: variantKey(sofaTypes, row.sofaType),
+      toiletType: variantKey(toiletTypes, row.toiletType), basinType: variantKey(basinTypes, row.basinType),
       showerFace: row.showerFace === 'front' || row.showerFace === 'right' || row.showerFace === 'back' || row.showerFace === 'left' ? row.showerFace : undefined,
       showerHinge: row.showerHinge === 'left' || row.showerHinge === 'right' ? row.showerHinge : undefined,
       showerSwing: row.showerSwing === 'out' || row.showerSwing === 'in' ? row.showerSwing : undefined };

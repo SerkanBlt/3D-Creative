@@ -377,7 +377,7 @@ export function App() {
           )}
           {furniture && (
             <FurnitureProperties
-              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.tvStand, furniture.showerType, furniture.showerFace, furniture.showerHinge, furniture.showerSwing, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
+              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.tvStand, furniture.showerType, furniture.showerFace, furniture.showerHinge, furniture.showerSwing, furniture.showerSlide, furniture.fridgeType, furniture.fridgeHinge, furniture.washerHinge, furniture.toiletType, furniture.basinType, furniture.chairType, furniture.tableType, furniture.sofaType, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
               furniture={furniture}
               apply={(fields, color, covering, options) => {
                 const edited = editFurniture(project, furniture.id, fields, snap, color);

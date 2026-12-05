@@ -1,3 +1,5 @@
+import type { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from './modelVariants';
+
 export interface Footprint {
   x: number;
   y: number;
@@ -36,7 +38,16 @@ export interface Furniture extends Footprint {
   shelfColumns?: number;
   bedSize?: 'single' | 'double';
   tvStand?: boolean;
-  showerType?: 'square' | 'curved';
+  showerType?: 'square' | 'oval';
+  showerSlide?: 'left' | 'right';
+  fridgeType?: keyof typeof fridgeTypes;
+  fridgeHinge?: 'left' | 'right';
+  washerHinge?: 'left' | 'right';
+  toiletType?: keyof typeof toiletTypes;
+  basinType?: keyof typeof basinTypes;
+  chairType?: keyof typeof chairTypes;
+  tableType?: keyof typeof tableTypes;
+  sofaType?: keyof typeof sofaTypes;
   showerFace?: 'front' | 'right' | 'back' | 'left';
   showerHinge?: 'left' | 'right';
   showerSwing?: 'out' | 'in';

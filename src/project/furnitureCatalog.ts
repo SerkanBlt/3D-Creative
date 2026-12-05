@@ -1,7 +1,7 @@
 export const furnitureCatalog = {
   sofa: { label: 'Koltuk', w: 2.05, d: .86, h: .88, color: '#537764' },
-  table: { label: 'Masa', w: 1.45, d: .8, h: .75, color: '#a27950' },
-  chair: { label: 'Sandalye', w: .48, d: .55, h: .88, color: '#68818a' },
+  table: { label: 'Masa', w: .90, d: .90, h: .75, color: '#a27950' },
+  chair: { label: 'Sandalye', w: .48, d: .50, h: .88, color: '#68818a' },
   bed: { label: 'Yatak', w: 1.6, d: 2.05, h: .95, color: '#8b778e' },
   shelf: { label: 'Raf', w: 1.05, d: .34, h: 1.65, color: '#a48a69' },
   tub: { label: 'Küvet', w: 1.65, d: .75, h: .58, color: '#ece8de' },
