@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useLiveProperties } from './liveProperties';
 import { Icon, IconButton, type IconName } from './IconButton';
 
 export const propertyLabels: Record<string, string> = {
@@ -22,60 +23,84 @@ function PropertyGroup({ icon, title, children }: { icon: IconName; title: strin
 
 interface Props {
   title: string;
+  locked: boolean;
+  rename: (name: string) => void;
   icon: IconName;
   values: Record<string, number | undefined>;
   material: ReactNode;
   modelSettings?: ReactNode;
   opening?: { isOpen: boolean; label: string; toggle: () => void };
-  apply: (fields: Record<string, number>, data: FormData) => void;
+  apply: (fields: Record<string, number>, data: FormData, field: string) => void;
   remove: () => void;
   removeLabel: string;
 }
 
-export function PropertyPanel({ title, icon, values, material, modelSettings, opening, apply, remove, removeLabel }: Props) {
+export function PropertyPanel({ title, locked, rename, icon, values, material, modelSettings, opening, apply, remove, removeLabel }: Props) {
   const [error, setError] = useState('');
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const nameButton = useRef<HTMLButtonElement>(null);
   const fields = Object.entries(values);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  function finishName(value?: string, restoreFocus = false) {
+    setNameDraft(null);
+    if (value?.trim() && value.trim() !== title) rename(value);
+    if (restoreFocus) requestAnimationFrame(() => nameButton.current?.focus());
+  }
+
+  function save(form: HTMLFormElement, field: string) {
+    if (!form.checkValidity()) return;
+    const data = new FormData(form);
     try {
       apply(Object.fromEntries(fields.map(([key]) => [
         key, toggles.has(key) ? Number(data.has(key)) : Number(data.get(key)),
-      ])), data);
+      ])), data, field);
       setError('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Öğe güncellenemedi.');
     }
   }
 
+  const form = useLiveProperties(save, locked);
   const row = ([key, value]: [string, number | undefined]) => (
     <label className="property-row" key={key}>
       <span>{propertyLabels[key]}</span>
       {toggles.has(key)
         ? <input type="checkbox" name={key} defaultChecked={value === 1} />
-        : <input type="number" name={key} step="any" required defaultValue={value} />}
+        : <input type="number" name={key} step="any" required defaultValue={value} data-saved-value={value ?? ''} />}
     </label>
   );
 
   return (
-    <form className="properties" onSubmit={submit}>
+    <form className="properties" {...form}>
       <div className="property-heading">
-        <Icon name={icon} /><h3>{title}</h3>
+        <Icon name={icon} />
+        <h3 className="property-name">{locked ? title : nameDraft === null ? (
+          <button type="button" ref={nameButton} className="property-name-label" aria-label={title + ' · Adı düzenle'} title="Öğe adını düzenle"
+            onClick={() => setNameDraft(title)}>{title}</button>
+        ) : (
+          <input type="text" aria-label="Öğe adı" value={nameDraft} autoFocus onFocus={event => event.currentTarget.select()}
+            onChange={event => setNameDraft(event.currentTarget.value)} onBlur={event => finishName(event.currentTarget.value)}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+              event.preventDefault();
+              finishName(event.key === 'Enter' ? event.currentTarget.value : undefined, true);
+            }} />
+        )}</h3>
         <div className="actions">
-          {opening && <IconButton icon={opening.isOpen ? 'close' : 'play'} label={opening.label} onClick={opening.toggle} />}
-          <IconButton icon="apply" label="Uygula" type="submit" className="primary" />
-          <IconButton icon="trash" label={removeLabel} className="delete-button" onClick={remove} />
+          {opening && <IconButton icon={opening.isOpen ? 'close' : 'play'} label={opening.label} disabled={locked} onClick={opening.toggle} />}
+          <IconButton icon="trash" label={removeLabel} className="delete-button" disabled={locked} onClick={remove} />
         </div>
       </div>
-      <PropertyGroup icon="transform" title="Dönüşüm">
-        {fields.filter(([key]) => transformFields.has(key)).map(row)}
-      </PropertyGroup>
-      <PropertyGroup icon="dimensions" title="Boyutlar">
-        {fields.filter(([key]) => !transformFields.has(key)).map(row)}
-      </PropertyGroup>
-      {modelSettings && <PropertyGroup icon="cube" title="Model ayarları">{modelSettings}</PropertyGroup>}
-      <PropertyGroup icon="material" title="Malzeme">{material}</PropertyGroup>
+      <fieldset className="property-fields" disabled={locked}>
+        <PropertyGroup icon="transform" title="Dönüşüm">
+          {fields.filter(([key]) => transformFields.has(key)).map(row)}
+        </PropertyGroup>
+        <PropertyGroup icon="dimensions" title="Boyutlar">
+          {fields.filter(([key]) => !transformFields.has(key)).map(row)}
+        </PropertyGroup>
+        {modelSettings && <PropertyGroup icon="cube" title="Model ayarları">{modelSettings}</PropertyGroup>}
+        <PropertyGroup icon="material" title="Malzeme">{material}</PropertyGroup>
+      </fieldset>
       {error && <p className="message" role="alert">{error}</p>}
     </form>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
-import { createEditor, editFurniture, furnitureFields, updateEditor } from '../project/editor';
+import { createEditor, editFurniture, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
 import { isFurnitureModel } from '../project/furnitureCatalog';
@@ -9,24 +9,31 @@ import { WelcomeTour, shouldShowTour } from './tour/WelcomeTour';
 import { editFloorAppearance } from '../project/floorAppearance';
 import { GroupProperties } from './GroupProperties';
 import { nextPaint } from './nextPaint';
-import { SceneContent } from './SceneContent';
+import { LockButton, SceneContent, VisibilityButton } from './SceneContent';
 import { FurnitureCatalog, catalogDragType } from './FurnitureCatalog';
 import { FlightTimeline } from './FlightTimeline';
 import { FlightModeButton } from './FlightModeButton';
 import { emptyFlight } from '../scene/FlightControls';
-import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
+import { ArchitectureProperties } from './ArchitectureProperties';
 import { Icon, IconButton } from './IconButton';
 import { TransformHandles } from './TransformHandles';
 import { SceneProperties, sceneSettings } from './SceneProperties';
 import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { useProjectFiles } from './useProjectFiles';
+import { isItemLocked } from '../project/itemLock';
 import { applyCovering } from '../project/coverings';
 import { applyWindowOptions } from '../project/windowLayout';
-import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, type Selection } from '../project/architecture';
+import { architectureKinds, architectureNames, architectureTitle, editArchitecture, type Selection } from '../project/architecture';
 
 export function App() {
   const [showTour, setShowTour] = useState(shouldShowTour);
-  const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
+  const [editor, send] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
+  const [propertyRevision, resetProperties] = useReducer((revision: number) => revision + 1, 0);
+  function dispatch(action: Parameters<typeof updateEditor>[1]) {
+    if (action.type !== 'select') resetProperties();
+    send(action);
+  }
+  const applyProperties = (next: typeof editor.current.project) => send({ type: 'edit', project: next });
   const { project, selected, group } = editor.current;
   const [wallHeightDraft, setWallHeightDraft] = useState<number | null>(null);
   const tallestWall = Math.max(0, ...project.walls.map(wall => wall.h ?? 2.6));
@@ -45,8 +52,10 @@ export function App() {
 
   const furniture = group.length <= 1 ? project.objects.find(item => item.id === selected) : undefined;
   const architecture = group.length <= 1 && typeof selected === 'object' ? selected : null;
+  const locked = isItemLocked(project, selected);
+  const selectedItem = furniture ?? (architecture ? project[architecture.kind][architecture.index] : undefined);
   const selectionName = group.length > 1 ? group.length + ' öğe seçili'
-    : furniture?.name ?? (architecture ? architectureTitle(project, architecture) : 'Sahne özellikleri');
+    : furniture?.name ?? (architecture ? architectureTitle(project, architecture) : 'Malzeme seçiniz...');
   const [settings, setSettings] = useState(() => sceneSettings(project.view));
   const { snap, cling, sunAzimuth, sunElevation, shadows, backgroundColor, lightColor } = settings;
   const [alignment, setAlignment] = useState('');
@@ -187,7 +196,7 @@ export function App() {
   useEffect(() => {
     const isSceneTarget = (target: EventTarget | null) => target instanceof Node && stage.current?.contains(target);
     function releaseFlightKey(event: KeyboardEvent) {
-      if (event.code === 'Digit5' || event.code === 'Numpad5') flightKeyHeld.current = false;
+      if (event.code === 'Digit4' || event.code === 'Numpad4') flightKeyHeld.current = false;
     }
     function clearFlightKey() { flightKeyHeld.current = false; }
 
@@ -216,12 +225,10 @@ export function App() {
           if (!event.repeat) toggleAutoFlight();
           return;
         }
-        if (/^[1-8]$/.test(key) && !event.altKey && !event.shiftKey) {
+        if (/^[1-7]$/.test(key) && !event.altKey && !event.shiftKey) {
           event.preventDefault();
-          if (key === '5' && !event.repeat) flightKeyHeld.current = true;
-          if (!event.repeat && key === '2') {
-            setOpenPanel(current => current === 'content' ? null : 'content');
-          } else if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + key + '"]')?.click();
+          if (key === '4' && !event.repeat) flightKeyHeld.current = true;
+          if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + key + '"]')?.click();
           return;
         }
       }
@@ -305,15 +312,15 @@ export function App() {
               <IconButton ref={newMaterialButton} data-scene-shortcut="1" aria-keyshortcuts="1" icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
                 aria-controls="new-material-panel" onClick={() => setOpenPanel(openPanel === 'new' ? null : 'new')} />
               <span className="toolbar-divider" aria-hidden="true" />
-              <IconButton icon="plan" label="2D Plan" data-scene-shortcut="3" aria-keyshortcuts="3" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
-              <IconButton icon="cube" label="3D Orbit" data-scene-shortcut="4" aria-keyshortcuts="4" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
+              <IconButton icon="plan" label="2D Plan" data-scene-shortcut="2" aria-keyshortcuts="2" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
+              <IconButton icon="cube" label="3D Orbit" data-scene-shortcut="3" aria-keyshortcuts="3" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
               <FlightModeButton active={mode === 'flight'} auto={flightState.status === 'auto'} disabled={!!sceneError}
                 toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={toggleAutoFlight} />
-              <IconButton icon="frame" label="Ortala" data-scene-shortcut="6" aria-keyshortcuts="6" onClick={() => scene.current?.frame()} />
+              <IconButton icon="frame" label="Ortala" data-scene-shortcut="5" aria-keyshortcuts="5" onClick={() => scene.current?.frame()} />
               <span className="toolbar-divider" aria-hidden="true" />
-              <IconButton icon="move" label="Taşı" data-scene-shortcut="7" aria-keyshortcuts="7" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
+              <IconButton icon="move" label="Taşı" data-scene-shortcut="6" aria-keyshortcuts="6" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
-              <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="8" aria-keyshortcuts="8" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
+              <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="7" aria-keyshortcuts="7" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
               <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
@@ -332,11 +339,6 @@ export function App() {
                 addShape={shape => dispatch({ type: 'add', shape })}
                 addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
             </aside>
-            <aside id="scene-content-panel" className="scene-popup scene-picker-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
-              <SceneContent project={project} group={group} onSelect={selectFromMenu}
-                onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
-                onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
-            </aside>
           </div>
           <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
             onDragOver={event => {
@@ -352,7 +354,7 @@ export function App() {
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
           {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
-            && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (
+            && !locked && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (
             <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
@@ -373,12 +375,21 @@ export function App() {
         {panelVisible && <aside id="project-panel" aria-label="Proje özeti">
           <div className="scene-picker">
             <button type="button" ref={sceneContentButton} className="scene-picker-trigger" aria-label="Sahne İçeriği"
-              aria-expanded={openPanel === 'content'} aria-controls="scene-content-panel" aria-keyshortcuts="2"
+              aria-expanded={openPanel === 'content'} aria-controls="scene-content-panel"
               onClick={() => setOpenPanel(openPanel === 'content' ? null : 'content')}>
               <span className="item-title" title={selectionName}>{selectionName}</span>
               <Icon name="chevron" />
             </button>
+            <aside id="scene-content-panel" className="scene-popup scene-picker-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
+              <SceneContent project={project} group={group} onSelect={selectFromMenu}
+                onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
+                onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
+            </aside>
           </div>
+          {selectedItem && <div className="actions" role="group" aria-label="Öğe görünürlüğü ve kilidi">
+            <VisibilityButton name={selectionName} hidden={selectedItem.hidden} toggle={() => dispatch({ type: 'toggleVisibility', id: selected })} />
+            <LockButton name={selectionName} locked={locked} toggle={() => dispatch({ type: 'toggleLock', id: selected })} />
+          </div>}
           {selected === null && <SceneProperties settings={settings} onChange={setSettings} isPlan={mode === 'plan'}
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
@@ -390,19 +401,17 @@ export function App() {
                   onKeyUp={commitWallHeight} onBlur={commitWallHeight} />
               </label>
             )} />}
-          {group.length > 1 && <GroupProperties key={JSON.stringify(group)} project={project} group={group} snap={snap}
-            apply={next => dispatch({ type: 'edit', project: next })} />}
+          {group.length > 1 && <GroupProperties key={JSON.stringify(group) + ':' + propertyRevision} project={project} group={group} snap={snap}
+            apply={applyProperties} />}
           {architecture && (
             <ArchitectureProperties
-              key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,
-                architecture.kind === 'doors' ? [project.doors[architecture.index]?.motion, project.doors[architecture.index]?.openingSide]
-                  : architecture.kind === 'floors' ? [project.floors[architecture.index]?.color, project.floors[architecture.index]?.shape]
-                  : architecture.kind === 'windows' ? [project.windows[architecture.index]?.grid, project.windows[architecture.index]?.panes?.map(pane => [pane.row, pane.column, pane.side])] : undefined])}
-              project={project} selection={architecture}
+              key={architecture.kind + ':' + architecture.index + ':' + propertyRevision}
+              project={project} selection={architecture} locked={locked}
+              rename={name => send({ type: 'rename', id: architecture, name })}
               apply={(fields, material, covering, motion, grid, side, panes, floor) => {
                 let edited = editArchitecture(project, architecture, fields, snap, material);
                 if (floor && architecture.kind === 'floors') edited = editFloorAppearance(edited, architecture.index, floor);
-                dispatch({ type: 'edit', project: applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side), architecture, motion, grid, panes) });
+                applyProperties(applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side), architecture, motion, grid, panes));
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: architecture })}
               remove={() => dispatch({ type: 'delete' })}
@@ -410,11 +419,12 @@ export function App() {
           )}
           {furniture && (
             <FurnitureProperties
-              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.tvStand, furniture.showerType, furniture.showerFace, furniture.showerHinge, furniture.showerSwing, furniture.showerSlide, furniture.fridgeType, furniture.fridgeHinge, furniture.washerHinge, furniture.toiletType, furniture.basinType, furniture.chairType, furniture.tableType, furniture.sofaType, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
-              furniture={furniture}
+              key={furniture.id + ':' + propertyRevision}
+              furniture={furniture} locked={locked}
+              rename={name => send({ type: 'rename', id: furniture.id, name })}
               apply={(fields, color, covering, options) => {
                 const edited = editFurniture(project, furniture.id, fields, snap, color);
-                dispatch({ type: 'edit', project: applyFurnitureOptions(applyCovering(edited, furniture.id, covering), furniture.id, options) });
+                applyProperties(applyFurnitureOptions(applyCovering(edited, furniture.id, covering), furniture.id, options));
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: furniture.id })}
               remove={() => dispatch({ type: 'delete' })}

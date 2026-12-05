@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { floorShapes, readFloorShape, type FloorShape } from '../project/floorAppearance';
 import { architectureFields, architectureTitle, type ArchitectureSelection } from '../project/architecture';
 import { doorMaterials, floorMaterials, materialColor } from '../project/materials';
@@ -23,22 +22,22 @@ export function currentMaterial(project: Project, { kind, index }: ArchitectureS
 
 interface Props {
   project: Project;
+  locked: boolean;
+  rename: (name: string) => void;
   selection: ArchitectureSelection;
   apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[], floor?: { color?: string | null; shape?: FloorShape }) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
 
-export function ArchitectureProperties({ project, selection, apply, remove, toggleOpening }: Props) {
+export function ArchitectureProperties({ project, selection, locked, rename, apply, remove, toggleOpening }: Props) {
   const { kind } = selection;
   const open = openingIsOpen(project, selection);
   const openingLabel = kind === 'doors' ? 'Kapıyı ' : 'Pencereyi ';
   const motion = kind === 'doors' ? project.doors[selection.index]?.motion === 'sliding' ? 'sliding' : 'hinged' : undefined;
   const selectedMaterial = currentMaterial(project, selection);
   const floor = kind === 'floors' ? project.floors[selection.index] : undefined;
-  const [floorSurface, setFloorSurface] = useState(floor?.surface ?? 'wood');
-  const [floorColor, setFloorColor] = useState<string | null>();
-  const customFloorColor = floorColor === undefined ? floor?.color : floorColor;
+  const customFloorColor = floor?.color;
   const choices = kind === 'floors' ? floorMaterials : doorMaterials;
   const material = kind === 'windows'
     ? <div className="property-row"><span>Yüzey</span><span>Cam</span></div>
@@ -47,7 +46,7 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
         <input type="color" name="material" defaultValue={selectedMaterial} />
       </label>
       : <label className="property-row"><span>Yüzey</span>
-        <select name="material" aria-label="Yüzey" defaultValue={selectedMaterial} onChange={event => { if (floor) setFloorSurface(event.target.value); }}>
+        <select name="material" aria-label="Yüzey" defaultValue={selectedMaterial}>
           {selectedMaterial && !Object.hasOwn(choices, selectedMaterial) && (
             <option value={selectedMaterial}>{selectedMaterial}</option>
           )}
@@ -56,15 +55,15 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
       </label>;
 
   return (
-    <PropertyPanel title={architectureTitle(project, selection)} icon={kind}
+    <PropertyPanel locked={locked} rename={rename} title={architectureTitle(project, selection)} icon={kind}
       values={architectureFields(project, selection)} material={<>
         {kind !== 'floors' && <CoveringPicker kind={kind} value={project[kind][selection.index]?.covering} />}
         {material}
         {floor && <label className="property-row"><span>Renk</span>
-          <input type="color" aria-label="Zemin rengi" value={customFloorColor ?? materialColor(floorMaterials, floorSurface, 'wood')}
-            onChange={event => setFloorColor(event.target.value)} />
+          <input type="color" aria-label="Zemin rengi" name="floorColor" value={customFloorColor ?? materialColor(floorMaterials, floor.surface ?? 'wood', 'wood')}
+            onChange={() => {}} />
         </label>}
-        {floor && customFloorColor && <button type="button" onClick={() => setFloorColor(null)}>Varsayılan yüzey rengini kullan</button>}
+        {floor && customFloorColor && <button type="button" onClick={() => apply(architectureFields(project, selection) as Record<string, number>, selectedMaterial, undefined, undefined, undefined, undefined, undefined, { color: null })}>Varsayılan yüzey rengini kullan</button>}
       </>}
       remove={remove} removeLabel="Öğeyi sil"
       opening={open === undefined ? undefined : { isOpen: open, label: openingLabel + (open ? 'kapat' : 'aç'), toggle: toggleOpening }}
@@ -82,14 +81,14 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
           <option value="left">Sol</option><option value="right">Sağ</option>
         </select>
       </label></>}
-      apply={(fields, data) => {
+      apply={(fields, data, field) => {
         const value = data.get('material');
         const covering = data.get('covering');
         const nextMotion = data.get('motion');
         const side = data.get('openingSide');
         apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined,
           typeof nextMotion === 'string' ? nextMotion : undefined, kind === 'windows' ? readWindowGrid(data) : undefined, typeof side === 'string' ? side : undefined,
-          kind === 'windows' ? readWindowPanes(data) : undefined, floor ? { color: floorColor, shape: readFloorShape(data.get('floorShape')) } : undefined);
+          kind === 'windows' ? readWindowPanes(data) : undefined, floor ? { color: field === 'floorColor' ? String(data.get('floorColor')) : undefined, shape: readFloorShape(data.get('floorShape')) } : undefined);
       }}
     />
   );

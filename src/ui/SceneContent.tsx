@@ -19,13 +19,13 @@ function architectureColor(project: Project, { kind, index }: ArchitectureSelect
   }
 }
 
-function VisibilityButton({ name, hidden, toggle }: { name: string; hidden?: boolean; toggle: () => void }) {
-  return <IconButton className="scene-item-action" icon={hidden ? 'eyeOff' : 'eye'}
+export function VisibilityButton({ name, hidden, toggle }: { name: string; hidden?: boolean; toggle: () => void }) {
+  return <IconButton className="scene-item-action" data-muted={!!hidden} icon={hidden ? 'eyeOff' : 'eye'}
     label={name + (hidden ? ' · Göster' : ' · Gizle')} onClick={toggle} />;
 }
 
-function LockButton({ name, locked, toggle }: { name: string; locked?: boolean; toggle: () => void }) {
-  return <IconButton className="scene-item-action" icon={locked ? 'lock' : 'unlock'}
+export function LockButton({ name, locked, toggle }: { name: string; locked?: boolean; toggle: () => void }) {
+  return <IconButton className="scene-item-action" data-muted={!!locked} icon={locked ? 'lock' : 'unlock'}
     label={name + (locked ? ' · Kilidi aç' : ' · Kilitle')} onClick={toggle} />;
 }
 
@@ -61,7 +61,7 @@ export function SceneContent({ project, group, onSelect, onToggleVisibility, onT
         <summary><Icon name="furniture" /><h3>Mobilyalar <span>{objects.length}</span></h3><Icon name="chevron" /></summary>
         <ul>{objects.map(object => (
           <li key={object.id} data-hidden={!!object.hidden}>
-            <button disabled={object.locked} aria-pressed={group.includes(object.id)} onClick={event => onSelect(object.id, event.shiftKey)}>
+            <button aria-pressed={group.includes(object.id)} onClick={event => onSelect(object.id, event.shiftKey)}>
               <span className="scene-item-icon" style={{ color: object.color }}><Icon name={furnitureIcon(object.model, object.shape)} /></span>
               <span className="item-title" title={object.name}>{object.name}</span>
             </button>
@@ -74,7 +74,7 @@ export function SceneContent({ project, group, onSelect, onToggleVisibility, onT
         <summary><Icon name="walls" /><h3>Mimari öğeler</h3><Icon name="chevron" /></summary>
         <ul>{architecture.map(({ item, title }) => (
           <li key={item.kind + ':' + item.index} data-hidden={!!project[item.kind][item.index].hidden}>
-            <button disabled={project[item.kind][item.index].locked} aria-pressed={group.some(member => sameSelection(item, member))}
+            <button aria-pressed={group.some(member => sameSelection(item, member))}
               onClick={event => onSelect(item, event.shiftKey)}>
               <span className="scene-item-icon" style={{ color: architectureColor(project, item) }}><Icon name={item.kind} /></span>
               <span className="item-title" title={title}>{title}</span>

@@ -65,7 +65,7 @@ function openingSpace(project: Project, wall: Wall, preferred: number) {
 export function architectureTitle(project: Project, selection: ArchitectureSelection) {
   const { kind, index } = selection;
   const item = project[kind][index];
-  return item && 'name' in item ? item.name : architectureNames[kind] + ' ' + (index + 1);
+  return item?.name?.trim() || architectureNames[kind] + ' ' + (index + 1);
 }
 
 export function architectureFields(project: Project, selection: ArchitectureSelection) {

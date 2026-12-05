@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from '../project/modelVariants';
 import type { FurnitureFields } from '../project/editor';
 import type { Furniture } from '../project/schema';
@@ -8,6 +7,8 @@ import { cabinetDoorCount, furnitureDoorCount, furnitureLeafOpen, type Furniture
 
 interface Props {
   furniture: Furniture;
+  locked: boolean;
+  rename: (name: string) => void;
   apply: (fields: FurnitureFields, color: string, covering: string, options: FurnitureOptions) => void;
   toggleOpening: () => void;
   remove: () => void;
@@ -33,25 +34,25 @@ function sideSelect(name: string, title: string, selected: 'left' | 'right') {
   </label>;
 }
 
-export function FurnitureProperties({ furniture, apply, remove, toggleOpening }: Props) {
+export function FurnitureProperties({ furniture, locked, rename, apply, remove, toggleOpening }: Props) {
   const { x, y, z, w, d, h, a } = furniture;
   const cabinet = furniture.model === 'cabinet';
   const bed = furniture.model === 'bed';
   const shelf = furniture.model === 'shelf';
   const tv = furniture.model === 'tv';
   const shower = furniture.model === 'shower';
-  const [showerType, setShowerType] = useState(furniture.showerType ?? 'square');
+  const showerType = (furniture.showerType ?? 'square');
   const doors = furnitureDoorCount(furniture);
   const openLeaves = Array.from({ length: doors }, (_, index) => index)
     .filter(index => furnitureLeafOpen(furniture, index)).length;
   return (
-    <PropertyPanel title={furniture.name} icon="furniture" values={{ x, y, z, w, d, h, a }}
+    <PropertyPanel locked={locked} rename={rename} title={furniture.name} icon="furniture" values={{ x, y, z, w, d, h, a }}
       remove={remove} removeLabel="Mobilyayı sil"
       apply={(values, data) => apply({
         x: values.x, y: values.y, z: values.z, w: values.w, d: values.d, h: values.h, a: values.a,
       }, String(data.get('color')), String(data.get('covering')), {
         tvStand: tv ? data.get('tvStand') === 'stand' : undefined,
-        showerType: shower ? showerType : undefined,
+        showerType: shower ? data.get('showerType') === 'oval' ? 'oval' : 'square' : undefined,
         showerSlide: data.get('showerSlide') === null ? undefined : data.get('showerSlide') === 'left' ? 'left' : 'right',
         fridgeType: variantKey(fridgeTypes, data.get('fridgeType')),
         fridgeHinge: data.get('fridgeHinge') === 'left' ? 'left' : 'right',
@@ -82,7 +83,7 @@ export function FurnitureProperties({ furniture, apply, remove, toggleOpening }:
       </label> : shelf ? <>
         {(['shelfRows', 'shelfColumns'] as const).map((key, index) => (
           <label className="property-row" key={key}><span>{index ? 'Raf sütun sayısı' : 'Raf satır sayısı'}</span>
-            <input type="number" min="1" max="8" step="1" required name={key} defaultValue={furniture[key] ?? (index ? 2 : 3)} />
+            <input type="number" min="1" max="8" step="1" required name={key} defaultValue={furniture[key] ?? (index ? 2 : 3)} data-saved-value={furniture[key] ?? (index ? 2 : 3)} />
           </label>
         ))}
       </> : tv ? <label className="property-row"><span>TV ayağı</span>
@@ -99,7 +100,7 @@ export function FurnitureProperties({ furniture, apply, remove, toggleOpening }:
         : furniture.model === 'sofa' ? variantSelect('sofaType', 'Koltuk tipi', sofaTypes, furniture.sofaType ?? 'triple')
         : furniture.model === 'basin' ? variantSelect('basinType', 'Lavabo tipi', basinTypes, furniture.basinType ?? 'pedestal') : shower ? <>
         <label className="property-row"><span>Duşakabin tipi</span>
-          <select name="showerType" value={showerType} onChange={event => setShowerType(event.target.value === 'oval' ? 'oval' : 'square')}>
+          <select name="showerType" defaultValue={showerType}>
             <option value="square">Düz kapı yüzü</option><option value="oval">Oval Tip</option>
           </select>
         </label>

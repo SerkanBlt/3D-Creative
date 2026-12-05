@@ -49,13 +49,13 @@ it('kilitlenmiş mobilya ve duvarı dosyada korur ve kilitlemeyi geri alır', ()
   let editor = updateEditor(createEditor(newProject()), { type: 'add' });
   const objectId = editor.current.project.objects[0].id;
   editor = updateEditor(editor, { type: 'toggleLock', id: objectId });
-  expect(editor.current.selected).toBeNull();
-  expect(updateEditor(editor, { type: 'select', id: objectId })).toBe(editor);
+  expect(editor.current.selected).toBe(objectId);
+  expect(updateEditor(editor, { type: 'select', id: objectId }).current.selected).toBe(objectId);
 
   const wallId = { kind: 'walls', index: 0 } as const;
   editor = updateEditor(editor, { type: 'addArchitecture', kind: 'walls' });
   const locked = updateEditor(editor, { type: 'toggleLock', id: wallId });
-  expect(locked.current.selected).toBeNull();
+  expect(locked.current.selected).toEqual(wallId);
   const saved = parseProject(serializeProject(locked.current.project));
   expect(saved.objects[0].locked).toBe(true);
   expect(saved.walls[0].locked).toBe(true);

@@ -80,7 +80,7 @@ export function migrateProject(input: unknown): Project {
 
   const floors = list('floors').map(value => {
     const row = record(value, 'Geçersiz zemin.');
-    return { ...row, ...footprint(row, .1, 50), z: number(row.z, 0, -10, 10),
+    return { ...row, ...footprint(row, .1, 50), name: name(row.name, '').trim() || undefined, z: number(row.z, 0, -10, 10),
       surface: name(row.surface, 'wood'), color: color(row.color) ? row.color : undefined,
       shape: readFloorShape(row.shape) };
   });
@@ -88,7 +88,7 @@ export function migrateProject(input: unknown): Project {
     const row = record(value, 'Geçersiz duvar.');
     if (!safeID(row.id) || row.id >= 0) throw new Error('Geçersiz duvar kimliği.');
     const area = footprint(row, .05);
-    return { ...row, ...area, id: row.id, z: legacy ? 0 : number(row.z, 0),
+    return { ...row, ...area, id: row.id, name: name(row.name, '').trim() || undefined, z: legacy ? 0 : number(row.z, 0),
       color: legacy ? '#f6f3eb' : color(row.color) ? row.color : '#f6f3eb',
       h: number(row.h, Math.min(area.w, area.d) < .09 ? .85 : 2.6, .05, 2.6) };
   }));

@@ -10,7 +10,7 @@ export function FlightModeButton({ active, auto, disabled, toggle, toggleAuto }:
   return (
     <div className="flight-mode-control" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       onKeyDown={event => { if (event.key === 'Escape') { setPin(false); setHover(false); } }}>
-      <IconButton icon="flight" data-scene-shortcut="5" aria-keyshortcuts="5" label="Uçuş" aria-pressed={active} aria-expanded={open} disabled={disabled}
+      <IconButton icon="flight" data-scene-shortcut="4" aria-keyshortcuts="4" label="Uçuş" aria-pressed={active} aria-expanded={open} disabled={disabled}
         onClick={() => { setPin(!active); toggle(); }} />
       {open && <div className="flight-mode-options">
         <IconButton icon={auto ? 'stop' : 'autoFlight'} label={auto ? 'Otomatik uçuşu durdur' : 'Otomatik uçuş'}

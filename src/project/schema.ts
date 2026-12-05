@@ -9,6 +9,7 @@ export interface Footprint {
 }
 
 export interface Floor extends Footprint {
+  name?: string;
   hidden?: boolean;
   locked?: boolean;
   color?: string;
@@ -19,6 +20,7 @@ export interface Floor extends Footprint {
 }
 
 export interface Wall extends Footprint {
+  name?: string;
   hidden?: boolean;
   locked?: boolean;
   id: number;

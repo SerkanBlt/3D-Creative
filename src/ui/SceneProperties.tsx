@@ -25,7 +25,7 @@ interface Props {
 export function SceneProperties({ settings, onChange, wallHeight, isPlan }: Props) {
   return (
     <section className="scene-properties" aria-labelledby="scene-properties-title">
-      <h3 id="scene-properties-title">Sahne özellikleri</h3>
+      <h3 id="scene-properties-title">Sahne</h3>
       <label className="property-row">
         <span>Arka plan rengi</span>
         <input type="color" value={settings.backgroundColor}

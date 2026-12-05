@@ -66,8 +66,8 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
 @media (prefers-reduced-motion: reduce) { .icon-spinner { animation: none; } }
 .icon-button[aria-busy="true"] { opacity: .85; cursor: progress; }
 .app-heading { display: flex; align-items: center; gap: .48rem; }
-.app-heading .tour-info { inline-size: 1.65rem; block-size: 1.65rem; background: transparent; border-color: transparent; color: var(--muted); }
-.app-heading .tour-info:hover { background: var(--surface); color: var(--accent); }
+.app-heading .tour-info { inline-size: 1.3rem; block-size: 1.3rem; border: 0; background: transparent; color: var(--muted); }
+.app-heading .tour-info:hover { color: var(--accent); }
 .content {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
@@ -139,6 +139,10 @@ aside li svg { color: var(--muted); }
 .property-heading { justify-content: flex-start; margin-bottom: .3rem; }
 .property-heading > svg { flex: 0 0 1.05rem; width: 1.05rem; color: var(--accent); }
 .property-heading h3 { min-width: 0; overflow-wrap: anywhere; }
+.property-heading .property-name { flex: 1; }
+.property-name-label { width: 100%; border: 0; background: transparent; padding: 0; text-align: start; overflow-wrap: anywhere; }
+.property-name-label:hover { background: transparent; color: var(--accent); }
+.property-name input { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line); padding: .18rem .25rem; border-radius: .25rem; }
 .property-heading .actions { flex-wrap: nowrap; margin-inline-start: auto; }
 .delete-button:hover { background: #503630; border-color: #80564c; }
 .property-group { border: 1px solid var(--line); border-radius: .38rem; margin-top: .32rem; }
@@ -394,11 +398,15 @@ aside li svg { color: var(--muted); }
 .scene-group li .scene-item-action svg { width: .85rem; height: .85rem; }
 .scene-group li button:first-child { padding-block: .18rem; }
 .scene-group li + li { margin-top: .08rem; }
-.scene-picker { margin-bottom: .45rem; }
+.scene-picker { position: relative; margin-bottom: .45rem; }
 .scene-picker-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .4rem; background: var(--surface); border-color: var(--line); }
 .scene-picker-trigger svg { width: 1rem; height: 1rem; flex: none; transform: rotate(90deg); }
 .scene-picker-trigger[aria-expanded="true"] svg { transform: rotate(-90deg); }
-.scene-popup.scene-picker-popup { inset-inline: auto 0; padding: .5rem; }
+.scene-popup.scene-picker-popup { position: static; width: 100%; padding: .5rem; }
+.scene-group li .scene-item-action { border: 0; background: transparent; color: var(--accent); }
+.scene-group li .scene-item-action[data-muted="true"] { color: var(--muted); opacity: .65; }
+.scene-group li .scene-item-action:hover { background: var(--surface); opacity: 1; }
+.property-fields { display: grid; gap: .45rem; min-width: 0; padding: 0; margin: 0; border: 0; }
 .scene-group li .scene-item-icon { display: flex; flex: 0 0 auto; }
 .scene-group li .scene-item-icon svg { width: 1.15rem; height: 1.15rem; color: inherit; }
 .shape-models button:not(:disabled) { cursor: pointer; }

@@ -48,6 +48,7 @@ type Action =
   | { type: 'add'; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
+  | { type: 'rename'; id: Selection; name: string }
   | { type: 'toggleLock'; id: Selection }
   | { type: 'toggleVisibility'; id: Selection }
   | { type: 'toggleOpening'; id: Selection; leaf?: number }
@@ -71,7 +72,6 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       return createEditor(action.project);
     case 'select': {
       if (action.id === null) return { ...editor, current: { project, selected: null, group: [] } };
-      if (isItemLocked(project, action.id)) return editor;
       const contains = group.some(item => sameSelection(item, action.id));
       const next = action.extend ? contains ? group.filter(item => !sameSelection(item, action.id)) : [...group, action.id]
         : action.preserve && contains ? group : [action.id];
@@ -112,11 +112,25 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       const id = { kind: action.kind, index: project[action.kind].length };
       return commit(editor, { project: addArchitecture(project, action.kind, selected), selected: id, group: [id] });
     }
+    case 'rename': {
+      const { id } = action;
+      const name = action.name.trim();
+      if (id === null || !name || isItemLocked(project, id)) return editor;
+      if (typeof id === 'number') {
+        const object = project.objects.find(item => item.id === id);
+        if (!object || name === object.name) return editor;
+        const objects = project.objects.map(item => item === object ? { ...item, name } : item);
+        return commit(editor, { project: { ...project, objects }, selected, group });
+      }
+      const items = project[id.kind];
+      const item = items[id.index];
+      if (!item || name === item.name) return editor;
+      const renamed = items.map((entry, index) => index === id.index ? { ...entry, name } : entry);
+      return commit(editor, { project: { ...project, [id.kind]: renamed }, selected, group });
+    }
     case 'toggleLock': {
       const next = toggleItemLock(project, action.id);
-      const remaining = group.filter(item => !isItemLocked(next, item));
-      return commit(editor, { project: next, group: remaining,
-        selected: isItemLocked(next, selected) ? remaining.at(-1) ?? null : selected });
+      return commit(editor, { project: next, group, selected });
     }
     case 'toggleVisibility': {
       const id = action.id;

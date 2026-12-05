@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { architectureFields, editArchitecture, type Selection } from '../project/architecture';
 import { applyCovering, coverings, type CoveringKind } from '../project/coverings';
 import { editFloorAppearance, floorShapes, readFloorShape } from '../project/floorAppearance';
@@ -9,7 +9,8 @@ import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState'
 import { applyWindowOptions } from '../project/windowLayout';
 import type { Furniture, Project } from '../project/schema';
 import { currentMaterial } from './ArchitectureProperties';
-import { IconButton } from './IconButton';
+import { isItemLocked } from '../project/itemLock';
+import { useLiveProperties } from './liveProperties';
 import { propertyLabels } from './PropertyPanel';
 
 const coveringDefaults: Record<CoveringKind, string> = {
@@ -63,8 +64,9 @@ export function GroupProperties({ project, group, snap, apply }: {
   project: Project; group: Selection[]; snap: boolean; apply: (next: Project) => void;
 }) {
   const [error, setError] = useState('');
-  const [colorDraft, setColorDraft] = useState<{ key: string; value: string }>();
-  const members = membersOf(project, group);
+  const editable = group.filter(id => !isItemLocked(project, id));
+  const locked = editable.length === 0;
+  const members = membersOf(project, locked ? group : editable);
   const keys = Object.keys(members[0]?.fields ?? {}).filter(key => members.every(member => member.fields[key] !== undefined));
   const sharedColor = members.every(({ kind }) => kind === 'objects' || kind === 'walls' || kind === 'floors');
   const sameKind = common(members.map(({ kind }) => kind));
@@ -78,20 +80,16 @@ export function GroupProperties({ project, group, snap, apply }: {
   const currentVariant = variant ? common(members.map(({ item }) => (item as Furniture)[variant[0]] ?? variant[3])) : undefined;
   const extras = model && Object.hasOwn(extraSettings, model) ? extraSettings[model] : [];
   const openingKind = sameKind === 'doors' || sameKind === 'windows' ? sameKind : undefined;
-  const openingMotion = openingKind ? common(group.map(id => {
+  const openingMotion = openingKind ? common(members.map(({ id }) => {
     const item = typeof id === 'object' && id !== null ? project[openingKind][id.index] : undefined;
     return item?.motion ?? (openingKind === 'doors' ? 'hinged' : 'sliding');
   })) : undefined;
   const cover = common(members.map(({ kind, item }) => kind === 'floors' && 'surface' in item
     ? item.surface ?? 'wood' : item.covering ?? coveringDefaults[kind]));
   const initialColor = common(members.map(({ item }) => 'color' in item ? item.color ?? '#f6f3eb' : undefined));
-  const formKey = JSON.stringify(members.map(({ id, fields, item }) => [id, fields, item]));
-  const color = colorDraft?.key === formKey ? colorDraft.value : undefined;
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const chosen = (key: string) => String(data.get(key) ?? '') || undefined;
+  function save(form: HTMLFormElement, field: string) {
+    const data = new FormData(form);
+    const chosen = (key: string) => field === key ? String(data.get(key) ?? '') || undefined : undefined;
     const changes = Object.fromEntries(keys.flatMap(key => {
       const value = chosen(key);
       const same = common(members.map(member => member.fields[key]));
@@ -104,7 +102,7 @@ export function GroupProperties({ project, group, snap, apply }: {
       const original = common(members.map(({ item }) => (item as Furniture)[key] ?? fallback));
       return value === undefined || value === original ? [] : [[key, value]];
     }));
-    const nextColor = color ?? (initialColor ? chosen('color') : undefined);
+    const nextColor = chosen('color');
     try {
       let next = project;
       // Apply changes to supporting walls before updating their door and window positions.
@@ -148,60 +146,60 @@ export function GroupProperties({ project, group, snap, apply }: {
     }
   }
 
+  const form = useLiveProperties(save, locked);
   return (
-    <form key={formKey} className="properties" onSubmit={submit}>
-      <div className="property-heading"><h3>Ortak özellikler</h3>
-        <div className="actions"><IconButton icon="apply" type="submit" label="Uygula" className="primary" /></div>
-      </div>
-      {keys.map(key => {
-        const value = common(members.map(member => member.fields[key]));
-        return <label className="property-row" key={key}>
-          <span>{propertyLabels[key]}</span>
-          {booleanFields.has(key) ? <select name={key} defaultValue={value ?? ''}>
-            <option value="">Farklı değerler</option><option value="0">Kapalı</option><option value="1">Açık</option>
-          </select> : <input type="number" name={key} step="any" defaultValue={value} placeholder={value === undefined ? 'Farklı' : undefined} />}
-        </label>;
-      })}
-      {sharedColor && <label className="property-row"><span>Renk{!initialColor && !color ? ' · Farklı' : ''}</span>
-        <input name="color" type="color" defaultValue={initialColor ?? '#808080'}
-          onChange={event => setColorDraft({ key: formKey, value: event.target.value })} />
-      </label>}
-      {sharedMaterial && <label className="property-row"><span>Yüzey</span>
-        <select name="material" defaultValue={material ?? ''}>
-          <option value="">Farklı değerler</option>
-          {Object.entries(doorMaterials).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
-        </select>
-      </label>}
-      {coveringOptions.length > 0 && <label className="property-row"><span>Kaplama</span>
-        <select name="covering" defaultValue={cover ?? ''}>
-          <option value="">Farklı değerler</option>
-          {coveringOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>}
-      {variant && <label className="property-row"><span>{variant[1]}</span>
-        <select name="variant" defaultValue={currentVariant ?? ''}>
-          <option value="">Farklı değerler</option>
-          {Object.entries(variant[2]).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>}
-      {extras.map(([key, label, choices, fallback]) => <label className="property-row" key={key}>
-        <span>{label}</span>
-        <select name={key} defaultValue={String(common(members.map(({ item }) => (item as Furniture)[key] ?? fallback)) ?? '')}>
-          <option value="">Farklı değerler</option>
-          {choices.map(([value, title]) => <option key={String(value)} value={String(value)}>{title}</option>)}
-        </select>
-      </label>)}
-      {sameKind === 'floors' && <label className="property-row"><span>Zemin biçimi</span>
-        <select name="floorShape" defaultValue={floorShape ?? ''}>
-          <option value="">Farklı değerler</option>
-          {Object.entries(floorShapes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>}
-      {openingKind && <label className="property-row"><span>Açılma biçimi</span>
-        <select name="motion" defaultValue={openingMotion ?? ''}>
-          <option value="">Farklı değerler</option><option value="hinged">Menteşeli</option><option value="sliding">Sürgülü</option>
-        </select>
-      </label>}
+    <form className="properties" {...form}>
+      <div className="property-heading"><h3>Ortak özellikler</h3></div>
+      <fieldset className="property-fields" disabled={locked}>
+        {keys.map(key => {
+          const value = common(members.map(member => member.fields[key]));
+          return <label className="property-row" key={key}>
+            <span>{propertyLabels[key]}</span>
+            {booleanFields.has(key) ? <select name={key} defaultValue={value ?? ''}>
+              <option value="">Farklı değerler</option><option value="0">Kapalı</option><option value="1">Açık</option>
+            </select> : <input type="number" name={key} step="any" defaultValue={value} data-saved-value={value ?? ''} placeholder={value === undefined ? 'Farklı' : undefined} />}
+          </label>;
+        })}
+        {sharedColor && <label className="property-row"><span>Renk{!initialColor ? ' · Farklı' : ''}</span>
+          <input name="color" type="color" defaultValue={initialColor ?? '#808080'} />
+        </label>}
+        {sharedMaterial && <label className="property-row"><span>Yüzey</span>
+          <select name="material" defaultValue={material ?? ''}>
+            <option value="">Farklı değerler</option>
+            {Object.entries(doorMaterials).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
+          </select>
+        </label>}
+        {coveringOptions.length > 0 && <label className="property-row"><span>Kaplama</span>
+          <select name="covering" defaultValue={cover ?? ''}>
+            <option value="">Farklı değerler</option>
+            {coveringOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>}
+        {variant && <label className="property-row"><span>{variant[1]}</span>
+          <select name="variant" defaultValue={currentVariant ?? ''}>
+            <option value="">Farklı değerler</option>
+            {Object.entries(variant[2]).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>}
+        {extras.map(([key, label, choices, fallback]) => <label className="property-row" key={key}>
+          <span>{label}</span>
+          <select name={key} defaultValue={String(common(members.map(({ item }) => (item as Furniture)[key] ?? fallback)) ?? '')}>
+            <option value="">Farklı değerler</option>
+            {choices.map(([value, title]) => <option key={String(value)} value={String(value)}>{title}</option>)}
+          </select>
+        </label>)}
+        {sameKind === 'floors' && <label className="property-row"><span>Zemin biçimi</span>
+          <select name="floorShape" defaultValue={floorShape ?? ''}>
+            <option value="">Farklı değerler</option>
+            {Object.entries(floorShapes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>}
+        {openingKind && <label className="property-row"><span>Açılma biçimi</span>
+          <select name="motion" defaultValue={openingMotion ?? ''}>
+            <option value="">Farklı değerler</option><option value="hinged">Menteşeli</option><option value="sliding">Sürgülü</option>
+          </select>
+        </label>}
+      </fieldset>
       {error && <p className="message" role="alert">{error}</p>}
     </form>
   );

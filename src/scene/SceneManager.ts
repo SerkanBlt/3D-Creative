@@ -230,7 +230,8 @@ export class SceneManager {
     const selected: Selection = hit?.object.userData.selection ?? null;
     if (!hit || selected === null || isItemLocked(project, selected) || Math.abs(this.raycaster.ray.direction.y) < .04) return;
 
-    const group = this.selectionGroup.some(item => sameSelection(item, selected)) ? this.selectionGroup : [selected];
+    const group = this.selectionGroup.some(item => sameSelection(item, selected))
+      ? this.selectionGroup.filter(item => !isItemLocked(project, item)) : [selected];
     const meshes = this.plan.children.flatMap(mesh =>
       mesh instanceof Mesh && group.some(item => isMovedTogether(project, item, mesh.userData.selection ?? null))
         ? [{ mesh, origin: mesh.position.clone() }] : []);
