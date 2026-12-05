@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
+test.beforeEach(async ({ page }, testInfo) => {
+  if (!testInfo.title.startsWith('tanıtım ')) {
+    await page.addInitScript(() => localStorage.setItem('daire-planner-welcome-tour-v1', 'dismissed'));
+  }
+});
+
 async function showPanel(page: Page, name: 'Yeni Malzeme' | 'Sahne İçeriği') {
   const button = page.getByRole('button', { name, exact: true });
   if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
@@ -1197,4 +1203,43 @@ test('çoklu seçimde ortak alanları düzenler ve ayrı değerleri korur', asyn
   expect(saved.objects).toMatchObject([{ x: 1, w: 1.5, color: '#123456' }, { x: 0, w: 1.5, color: '#123456' }]);
   await page.getByRole('button', { name: 'Geri al' }).click();
   await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1');
+});
+
+test('tanıtım ilk açılışta görünür, ileri ve geri gider ve tercih hatırlanır', async ({ page }) => {
+  await page.goto('/');
+  const tour = page.getByRole('dialog', { name: '3D Daire Planlayıcı’ya hoş geldin' });
+  await expect(tour).toBeVisible();
+  const preview = tour.getByRole('img', { name: /örnek sahnesi/ });
+  await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(100);
+  await tour.getByRole('button', { name: 'İlerle' }).click();
+  const dialog = page.locator('.welcome-tour');
+  await expect(dialog.getByRole('heading', { name: 'Yeni sahne' })).toBeVisible();
+  await expect(dialog.locator('.tour-highlight')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Geri' }).click();
+  await expect(tour).toBeVisible();
+  await dialog.getByRole('button', { name: 'Atla' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(tour).toBeVisible();
+  await tour.getByRole('checkbox', { name: 'Bir daha gösterme' }).check();
+  await tour.getByRole('button', { name: 'Atla' }).click();
+  await page.reload();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tanıtım turu' }).click();
+  await expect(tour).toBeVisible();
+});
+
+test('tanıtım son adımda kapanır ve sonraki açılışta yeniden gösterilmez', async ({ page }) => {
+  await page.goto('/');
+  const dialog = page.locator('.welcome-tour');
+  const progress = dialog.getByRole('progressbar');
+  const steps = Number(await progress.getAttribute('aria-valuemax'));
+  for (let index=1; index<steps; index++) {
+    await dialog.getByRole('button', { name: 'İlerle' }).click();
+  }
+  await expect(dialog.getByRole('heading', { name: 'Tasarlamaya hazırsın' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Sonlandır' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  await expect(dialog).toHaveCount(0);
 });

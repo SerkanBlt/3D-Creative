@@ -5,6 +5,7 @@ import { createEditor, editFurniture, furnitureFields, updateEditor } from '../p
 import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
 import { isFurnitureModel } from '../project/furnitureCatalog';
+import { WelcomeTour, shouldShowTour } from './tour/WelcomeTour';
 import { GroupProperties } from './GroupProperties';
 import { SceneContent } from './SceneContent';
 import { FurnitureCatalog, catalogDragType } from './FurnitureCatalog';
@@ -22,6 +23,7 @@ import { applyWindowOptions } from '../project/windowLayout';
 import { architectureFields, architectureKinds, architectureNames, editArchitecture, type Selection } from '../project/architecture';
 
 export function App() {
+  const [showTour, setShowTour] = useState(shouldShowTour);
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
   const { project, selected, group } = editor.current;
   const [wallHeightDraft, setWallHeightDraft] = useState<number | null>(null);
@@ -173,7 +175,7 @@ export function App() {
     function clearFlightKey() { flightKeyHeld.current = false; }
 
     function shortcuts(event: KeyboardEvent) {
-      if (event.defaultPrevented) return;
+      if (showTour || event.defaultPrevented) return;
       const modified = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (modified && key === 's' && !event.altKey) {
@@ -222,7 +224,7 @@ export function App() {
       window.removeEventListener('keyup', releaseFlightKey);
       window.removeEventListener('blur', clearFlightKey);
     };
-  }, [files.save, group, project]);
+  }, [files.save, group, project, showTour]);
 
   function toggleAutoFlight() {
     if (flightState.status === 'auto') scene.current?.flight.stopAuto();
@@ -243,6 +245,7 @@ export function App() {
               event.currentTarget.value = '';
               files.openInput(file);
             }} />
+          <IconButton icon="help" label="Tanıtım turu" onClick={() => setShowTour(true)} />
           <IconButton icon="newScene" label="Yeni sahne" onClick={startNewScene} />
           <IconButton icon="folder" label="JSON aç" title="Dosya Aç" onClick={() => void files.choose()} />
           <IconButton icon="save" label="Kaydet" onClick={() => void files.save(false)} />
@@ -391,6 +394,7 @@ export function App() {
           )}
         </aside>}
       </div>
+      {showTour && <WelcomeTour close={() => setShowTour(false)} />}
     </main>
   );
 }
