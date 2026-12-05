@@ -261,3 +261,18 @@ it('duvar yüksekliği sınırını yalnızca daha uzun duvarlara uygular', () =
     disposePlan(plan);
   }
 });
+
+it.each(['ellipse', 'semicircle', 'lShape'])('%s zeminin biçimini ve rengini çizer', shape => {
+  const floor = { x: 0, y: 0, z: 0, w: 4, d: 4, surface: 'marble', color: '#527c94', shape };
+  const project = migrateProject({ version: 4, floors: [floor], walls: [], objects: [], windows: [], doors: [], labels: [] });
+  const plan = createPlan(project);
+  plan.updateMatrixWorld(true);
+  const mesh = plan.children[0] as Mesh<BoxGeometry, MeshStandardMaterial>;
+  expect(mesh.material.color.getHexString()).toBe('527c94');
+  expect(mesh.material.map).not.toBeNull();
+  const ray = new Raycaster(new Vector3(3.9, 2, 3.9), new Vector3(0, -1, 0));
+  expect(ray.intersectObject(mesh)).toHaveLength(0);
+  ray.ray.origin.set(1.5, 2, 1.5);
+  expect(ray.intersectObject(mesh).length).toBeGreaterThan(0);
+  disposePlan(plan);
+});

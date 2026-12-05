@@ -1,5 +1,6 @@
 import { Box3, Vector3 } from 'three';
 import type { FlightFrame, FlightPose } from '../project/flight';
+import { floorContains } from '../project/floorAppearance';
 import type { Project } from '../project/schema';
 import { cameraRadius, isClear, type FlightCollider } from './flightCollision';
 
@@ -32,11 +33,11 @@ export function planAutoFlight(project: Project, start: FlightPose, bounds: Box3
 
   const floors = project.floors.filter(floor => !floor.hidden);
   const areas = project.labels.map(([x, z]) => {
-      const floor = floors.find(item => x >= item.x && x <= item.x + item.w && z >= item.y && z <= item.y + item.d);
+      const floor = floors.find(item => floorContains(item, x, z));
       return { x, z, y: (floor?.z ?? 0) + 1.55, w: Math.min(floor?.w ?? 2, 3), d: Math.min(floor?.d ?? 2, 3) };
   });
   for (const floor of floors) {
-    const labeled = project.labels.some(([x, z]) => x >= floor.x && x <= floor.x + floor.w && z >= floor.y && z <= floor.y + floor.d);
+    const labeled = project.labels.some(([x, z]) => floorContains(floor, x, z));
     if (!labeled) areas.push({ x: floor.x + floor.w / 2, z: floor.y + floor.d / 2, y: floor.z + 1.55,
       w: floor.w, d: floor.d });
   }

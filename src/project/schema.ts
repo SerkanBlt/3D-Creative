@@ -1,3 +1,4 @@
+import type { FloorShape } from './floorAppearance';
 import type { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from './modelVariants';
 
 export interface Footprint {
@@ -9,6 +10,9 @@ export interface Footprint {
 
 export interface Floor extends Footprint {
   hidden?: boolean;
+  locked?: boolean;
+  color?: string;
+  shape?: FloorShape;
   z: number;
   surface?: string;
   covering?: string;
@@ -16,6 +20,7 @@ export interface Floor extends Footprint {
 
 export interface Wall extends Footprint {
   hidden?: boolean;
+  locked?: boolean;
   id: number;
   z: number;
   h?: number;
@@ -25,6 +30,7 @@ export interface Wall extends Footprint {
 
 export interface Furniture extends Footprint {
   hidden?: boolean;
+  locked?: boolean;
   id: number;
   z: number;
   h: number;
@@ -61,6 +67,7 @@ export interface Aperture {
   id: string;
   name: string;
   hidden?: boolean;
+  locked?: boolean;
   covering?: string;
 }
 

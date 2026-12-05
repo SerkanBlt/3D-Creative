@@ -1,5 +1,7 @@
+import { useState } from 'react';
+import { floorShapes, readFloorShape, type FloorShape } from '../project/floorAppearance';
 import { architectureFields, architectureTitle, type ArchitectureSelection } from '../project/architecture';
-import { doorMaterials, floorMaterials } from '../project/materials';
+import { doorMaterials, floorMaterials, materialColor } from '../project/materials';
 import type { Project } from '../project/schema';
 import { PropertyPanel } from './PropertyPanel';
 import { CoveringPicker } from './CoveringPicker';
@@ -22,7 +24,7 @@ export function currentMaterial(project: Project, { kind, index }: ArchitectureS
 interface Props {
   project: Project;
   selection: ArchitectureSelection;
-  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[]) => void;
+  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[], floor?: { color?: string | null; shape?: FloorShape }) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
@@ -33,6 +35,10 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
   const openingLabel = kind === 'doors' ? 'Kapıyı ' : 'Pencereyi ';
   const motion = kind === 'doors' ? project.doors[selection.index]?.motion === 'sliding' ? 'sliding' : 'hinged' : undefined;
   const selectedMaterial = currentMaterial(project, selection);
+  const floor = kind === 'floors' ? project.floors[selection.index] : undefined;
+  const [floorSurface, setFloorSurface] = useState(floor?.surface ?? 'wood');
+  const [floorColor, setFloorColor] = useState<string | null>();
+  const customFloorColor = floorColor === undefined ? floor?.color : floorColor;
   const choices = kind === 'floors' ? floorMaterials : doorMaterials;
   const material = kind === 'windows'
     ? <div className="property-row"><span>Yüzey</span><span>Cam</span></div>
@@ -41,7 +47,7 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
         <input type="color" name="material" defaultValue={selectedMaterial} />
       </label>
       : <label className="property-row"><span>Yüzey</span>
-        <select name="material" aria-label="Yüzey" defaultValue={selectedMaterial}>
+        <select name="material" aria-label="Yüzey" defaultValue={selectedMaterial} onChange={event => { if (floor) setFloorSurface(event.target.value); }}>
           {selectedMaterial && !Object.hasOwn(choices, selectedMaterial) && (
             <option value={selectedMaterial}>{selectedMaterial}</option>
           )}
@@ -54,10 +60,19 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
       values={architectureFields(project, selection)} material={<>
         {kind !== 'floors' && <CoveringPicker kind={kind} value={project[kind][selection.index]?.covering} />}
         {material}
+        {floor && <label className="property-row"><span>Renk</span>
+          <input type="color" aria-label="Zemin rengi" value={customFloorColor ?? materialColor(floorMaterials, floorSurface, 'wood')}
+            onChange={event => setFloorColor(event.target.value)} />
+        </label>}
+        {floor && customFloorColor && <button type="button" onClick={() => setFloorColor(null)}>Varsayılan yüzey rengini kullan</button>}
       </>}
       remove={remove} removeLabel="Öğeyi sil"
       opening={open === undefined ? undefined : { isOpen: open, label: openingLabel + (open ? 'kapat' : 'aç'), toggle: toggleOpening }}
-      modelSettings={kind === 'windows' ? <WindowSettings window={project.windows[selection.index]} /> : motion && <><label className="property-row"><span>Açılma biçimi</span>
+      modelSettings={floor ? <label className="property-row"><span>Zemin biçimi</span>
+        <select name="floorShape" defaultValue={floor.shape ?? 'rectangle'}>
+          {Object.entries(floorShapes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label> : kind === 'windows' ? <WindowSettings window={project.windows[selection.index]} /> : motion && <><label className="property-row"><span>Açılma biçimi</span>
         <select name="motion" aria-label="Açılma biçimi" defaultValue={motion}>
           <option value="sliding">Sürgülü</option><option value="hinged">Menteşeli</option>
         </select>
@@ -74,7 +89,7 @@ export function ArchitectureProperties({ project, selection, apply, remove, togg
         const side = data.get('openingSide');
         apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined,
           typeof nextMotion === 'string' ? nextMotion : undefined, kind === 'windows' ? readWindowGrid(data) : undefined, typeof side === 'string' ? side : undefined,
-          kind === 'windows' ? readWindowPanes(data) : undefined);
+          kind === 'windows' ? readWindowPanes(data) : undefined, floor ? { color: floorColor, shape: readFloorShape(data.get('floorShape')) } : undefined);
       }}
     />
   );

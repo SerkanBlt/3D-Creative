@@ -14,12 +14,17 @@ body { margin: 0; }
 .workspace { min-height: 100dvh; display: flex; flex-direction: column; }
 header, .actions, .toolbar { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
 header {
+  position: relative;
   justify-content: space-between;
   padding: .55rem;
   background: #202622;
   border-bottom: 1px solid var(--line);
 }
 h1 { margin: 0; font-size: clamp(1rem, 2.5vw, 1.22rem); letter-spacing: -.025em; }
+.project-filename { position: absolute; left: 50%; transform: translateX(-50%); max-width: 32%; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 720px) {
+  .project-filename { position: static; transform: none; order: 3; max-width: 100%; flex-basis: 100%; text-align: center; }
+}
 h1 small { margin-left: .45em; font-size: .68em; font-weight: 550; color: var(--muted); }
 button, input, select { font: inherit; color: inherit; }
 button {
@@ -49,6 +54,20 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
   border-color: var(--line);
 }
 .icon-button svg { inline-size: 1.2rem; block-size: 1.2rem; }
+.icon-spinner {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: button-spin 700ms linear infinite;
+}
+@keyframes button-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-spinner { animation: none; } }
+.icon-button[aria-busy="true"] { opacity: .85; cursor: progress; }
+.app-heading { display: flex; align-items: center; gap: .48rem; }
+.app-heading .tour-info { inline-size: 1.65rem; block-size: 1.65rem; background: transparent; border-color: transparent; color: var(--muted); }
+.app-heading .tour-info:hover { background: var(--surface); color: var(--accent); }
 .content {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
@@ -97,10 +116,6 @@ aside {
   padding: .65rem;
 }
 h2 { margin: 0; font-size: 1.03rem; overflow-wrap: anywhere; }
-dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .2rem; margin: .65rem 0; }
-dl div { padding: .28rem .3rem; border-radius: .28rem; background: var(--surface); text-align: center; }
-dt { color: var(--muted); font-size: .7rem; overflow-wrap: anywhere; }
-dd { margin: 0; font-weight: 650; }
 h3 { margin: 0; font-size: .86rem; font-weight: 650; }
 h3 span { margin-left: .25rem; color: var(--muted); font-weight: 500; }
 .property-heading {
@@ -328,7 +343,6 @@ aside li svg { color: var(--muted); }
   .toolbar { transition: none; }
 }
 
-.group-count { margin: .35rem 0 0; color: var(--accent); font-size: .78rem; }
 .catalog-models button { width: 100%; min-width: 0; cursor: grab; }
 .catalog-models button:active { cursor: grabbing; }
 .scene-popup :is(.catalog-models button, .scene-group li button) {
@@ -376,8 +390,15 @@ aside li svg { color: var(--muted); }
 .scene-group li { display: flex; align-items: center; gap: .2rem; }
 .scene-group li button:first-child { flex: 1; }
 .scene-group li[data-hidden="true"] button:first-child { opacity: .55; }
-.scene-group li .visibility-button { display: inline-grid; width: 1.8rem; height: 1.8rem; padding: 0; }
-.scene-group li + li { margin-top: .2rem; }
+.scene-group li .scene-item-action { display: inline-grid; width: 1.35rem; height: 1.35rem; padding: 0; }
+.scene-group li .scene-item-action svg { width: .85rem; height: .85rem; }
+.scene-group li button:first-child { padding-block: .18rem; }
+.scene-group li + li { margin-top: .08rem; }
+.scene-picker { margin-bottom: .45rem; }
+.scene-picker-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .4rem; background: var(--surface); border-color: var(--line); }
+.scene-picker-trigger svg { width: 1rem; height: 1rem; flex: none; transform: rotate(90deg); }
+.scene-picker-trigger[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.scene-popup.scene-picker-popup { inset-inline: auto 0; padding: .5rem; }
 .scene-group li .scene-item-icon { display: flex; flex: 0 0 auto; }
 .scene-group li .scene-item-icon svg { width: 1.15rem; height: 1.15rem; color: inherit; }
 .shape-models button:not(:disabled) { cursor: pointer; }

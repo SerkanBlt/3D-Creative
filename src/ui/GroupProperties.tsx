@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { architectureFields, editArchitecture, type Selection } from '../project/architecture';
 import { applyCovering, coverings, type CoveringKind } from '../project/coverings';
+import { editFloorAppearance, floorShapes, readFloorShape } from '../project/floorAppearance';
 import { editFurniture, furnitureFields, type FurnitureFields } from '../project/editor';
 import { doorMaterials } from '../project/materials';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from '../project/modelVariants';
@@ -65,8 +66,9 @@ export function GroupProperties({ project, group, snap, apply }: {
   const [colorDraft, setColorDraft] = useState<{ key: string; value: string }>();
   const members = membersOf(project, group);
   const keys = Object.keys(members[0]?.fields ?? {}).filter(key => members.every(member => member.fields[key] !== undefined));
-  const sharedColor = members.every(({ kind }) => kind === 'objects' || kind === 'walls');
+  const sharedColor = members.every(({ kind }) => kind === 'objects' || kind === 'walls' || kind === 'floors');
   const sameKind = common(members.map(({ kind }) => kind));
+  const floorShape = sameKind === 'floors' ? common(members.map(({ item }) => 'shape' in item ? item.shape ?? 'rectangle' : 'rectangle')) : undefined;
   const sharedMaterial = sameKind === 'doors';
   const coveringOptions = Object.entries(coverings[members[0]?.kind ?? 'objects'])
     .filter(([key]) => members.every(({ kind }) => Object.hasOwn(coverings[kind], key)));
@@ -121,11 +123,15 @@ export function GroupProperties({ project, group, snap, apply }: {
             next = applyFurnitureOptions(next, id, options);
           }
         } else {
-          const finish = sharedMaterial ? chosen('material') : sharedColor ? nextColor : undefined;
+          const finish = sharedMaterial ? chosen('material') : id.kind === 'walls' && sharedColor ? nextColor : undefined;
           if (Object.keys(changes).length || (finish && finish !== currentMaterial(next, id))) {
             const fields = architectureFields(next, id);
             Object.assign(fields, changes);
             next = editArchitecture(next, id, fields as Record<string, number>, false, finish);
+          }
+          if (id.kind === 'floors') {
+            const shape = readFloorShape(chosen('floorShape'));
+            next = editFloorAppearance(next, id.index, { color: sharedColor ? nextColor : undefined, shape: shape === floorShape ? undefined : shape });
           }
           const motion = chosen('motion');
           if (motion && motion !== openingMotion) {
@@ -185,6 +191,12 @@ export function GroupProperties({ project, group, snap, apply }: {
           {choices.map(([value, title]) => <option key={String(value)} value={String(value)}>{title}</option>)}
         </select>
       </label>)}
+      {sameKind === 'floors' && <label className="property-row"><span>Zemin biçimi</span>
+        <select name="floorShape" defaultValue={floorShape ?? ''}>
+          <option value="">Farklı değerler</option>
+          {Object.entries(floorShapes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>}
       {openingKind && <label className="property-row"><span>Açılma biçimi</span>
         <select name="motion" defaultValue={openingMotion ?? ''}>
           <option value="">Farklı değerler</option><option value="hinged">Menteşeli</option><option value="sliding">Sürgülü</option>

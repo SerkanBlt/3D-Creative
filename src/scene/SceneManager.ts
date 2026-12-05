@@ -3,6 +3,8 @@ import {
   EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { isItemLocked } from '../project/itemLock';
+import { floorContains } from '../project/floorAppearance';
 import type { Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
@@ -226,7 +228,7 @@ export class SceneManager {
     this.openings.finish();
     const hit = this.hitAt(event);
     const selected: Selection = hit?.object.userData.selection ?? null;
-    if (!hit || selected === null || Math.abs(this.raycaster.ray.direction.y) < .04) return;
+    if (!hit || selected === null || isItemLocked(project, selected) || Math.abs(this.raycaster.ray.direction.y) < .04) return;
 
     const group = this.selectionGroup.some(item => sameSelection(item, selected)) ? this.selectionGroup : [selected];
     const meshes = this.plan.children.flatMap(mesh =>
@@ -484,7 +486,7 @@ export class SceneManager {
     const floors = this.project?.floors.flatMap(floor => {
       if (floor.hidden) return [];
       const point = this.planPointAt(clientX, clientY, floor.z);
-      if (!point || point.x < floor.x || point.x > floor.x + floor.w || point.y < floor.y || point.y > floor.y + floor.d) return [];
+      if (!point || !floorContains(floor, point.x, point.y)) return [];
       return [{ ...point, z: floor.z }];
     });
     const floor = floors?.reduce<(typeof floors)[number] | undefined>((highest, item) =>

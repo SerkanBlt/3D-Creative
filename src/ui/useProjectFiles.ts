@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { nextPaint } from './nextPaint';
 import { parseProject } from '../project/project';
 import type { Project } from '../project/schema';
 
@@ -30,6 +31,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
   const remembered = useRef('');
   const revision = useRef(0);
   const saving = useRef(false);
+  const [pendingSave, setPendingSave] = useState<'save' | 'saveAs' | null>(null);
   const [name, setName] = useState('Yeni proje');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState({ text: '', timed: false });
@@ -83,11 +85,21 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     if (file) void read(file, null, ++revision.current);
   }
 
+  function finishSave() {
+    saving.current = false;
+    setPendingSave(null);
+  }
+
+  function cancelName() {
+    setSaveName(null);
+    finishSave();
+  }
+
   function startNew(project: Project) {
     revision.current += 1;
     handle.current = null;
     remembered.current = '';
-    setSaveName(null);
+    cancelName();
     setName('Yeni proje');
     setError('');
     setStatus('Yeni sahne oluşturuldu.');
@@ -108,20 +120,22 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
 
   async function save(as: boolean) {
     if (saving.current) return;
-    if (!handle.current && !native.showSaveFilePicker) {
-      if (as || !remembered.current) setSaveName(suggestion());
-      else finishDownload(remembered.current);
-      return;
-    }
-    if (as && !native.showSaveFilePicker) {
+    saving.current = true;
+    setPendingSave(as ? 'saveAs' : 'save');
+    const ticket = revision.current;
+    let waitingForName = false;
+    function askForName() {
+      waitingForName = true;
       setSaveName(suggestion());
-      return;
     }
 
-    const ticket = revision.current;
-    const snapshot = contents();
-    saving.current = true;
     try {
+      if (!native.showSaveFilePicker && (as || !handle.current)) {
+        if (as || !remembered.current) askForName();
+        else finishDownload(remembered.current);
+        return;
+      }
+      const snapshot = contents();
       const target = !as && handle.current ? handle.current
         : await native.showSaveFilePicker?.({ types, suggestedName: suggestion() });
       if (!target || ticket !== revision.current) return;
@@ -140,19 +154,27 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
       setStatus('Proje kaydedildi.', true);
     } catch (cause) {
       if (aborted(cause) || ticket !== revision.current) return;
-      if (cause instanceof DOMException && cause.name === 'SecurityError') setSaveName(suggestion());
+      if (cause instanceof DOMException && cause.name === 'SecurityError') askForName();
       else report('Proje kaydedilemedi.');
     } finally {
-      saving.current = false;
+      if (!waitingForName) {
+        await nextPaint();
+        finishSave();
+      }
     }
   }
 
   function confirmName() {
     const clean = basename(saveName ?? '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim();
     if (!clean) return;
-    finishDownload(clean + '.json');
-    setSaveName(null);
+    try {
+      finishDownload(clean + '.json');
+      cancelName();
+    } catch {
+      report('Proje indirilemedi.');
+      cancelName();
+    }
   }
 
-  return { input, name, error, status, saveName, setSaveName, confirmName, openInput, choose, save, startNew };
+  return { input, name, error, status, pendingSave, saveName, setSaveName, cancelName, confirmName, openInput, choose, save, startNew };
 }

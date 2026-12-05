@@ -1,7 +1,7 @@
 import {
-  BoxGeometry, CylinderGeometry, Group, Mesh, type MeshStandardMaterial,
+  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, type MeshStandardMaterial,
 } from 'three';
-import type { Footprint, Project } from '../project/schema';
+import type { Floor, Footprint, Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { addFurnitureModel } from './furnitureModels';
 import type { Selection } from '../project/architecture';
@@ -13,6 +13,26 @@ import { doorPose } from '../project/doorPose';
 
 export function center(area: Footprint) {
   return [area.x + area.w / 2, area.y + area.d / 2] as const;
+}
+
+function floorGeometry(floor: Floor) {
+  const { w, d, shape } = floor;
+  const outline = new Shape();
+  if (shape === 'ellipse') {
+    outline.absellipse(w / 2, d / 2, w / 2, d / 2, 0, Math.PI * 2, false, 0);
+  } else if (shape === 'semicircle') {
+    outline.absellipse(w / 2, 0, w / 2, d, 0, Math.PI, false, 0);
+    outline.closePath();
+  } else {
+    outline.moveTo(0, 0);
+    outline.lineTo(w, 0);
+    outline.lineTo(w, d / 2);
+    outline.lineTo(w / 2, d / 2);
+    outline.lineTo(w / 2, d);
+    outline.lineTo(0, d);
+    outline.closePath();
+  }
+  return new ExtrudeGeometry(outline, { depth: .04, bevelEnabled: false, curveSegments: 32 }).rotateX(Math.PI / 2);
 }
 
 export function createPlan(project: Project) {
@@ -33,8 +53,18 @@ export function createPlan(project: Project) {
 
   for (const [index, floor] of project.floors.entries()) {
     if (floor.hidden) continue;
-    const mesh = box(floor, floor.z - .04, .04, materials.floor(floor.surface), { kind: 'floors', index });
-    if (mesh) mesh.castShadow = false;
+    const material = materials.floor(floor.surface, floor.color);
+    const selection = { kind: 'floors', index } as const;
+    if (!floor.shape || floor.shape === 'rectangle') {
+      const mesh = box(floor, floor.z - .04, .04, material, selection);
+      if (mesh) mesh.castShadow = false;
+    } else {
+      const mesh = new Mesh(floorGeometry(floor), material);
+      mesh.position.set(floor.x, floor.z, floor.y);
+      mesh.receiveShadow = true;
+      mesh.userData.selection = selection;
+      plan.add(mesh);
+    }
   }
   for (const [wallIndex, wall] of project.walls.entries()) {
     if (wall.hidden) continue;

@@ -6,21 +6,23 @@ import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { WelcomeTour, shouldShowTour } from './tour/WelcomeTour';
+import { editFloorAppearance } from '../project/floorAppearance';
 import { GroupProperties } from './GroupProperties';
+import { nextPaint } from './nextPaint';
 import { SceneContent } from './SceneContent';
 import { FurnitureCatalog, catalogDragType } from './FurnitureCatalog';
 import { FlightTimeline } from './FlightTimeline';
 import { FlightModeButton } from './FlightModeButton';
 import { emptyFlight } from '../scene/FlightControls';
 import { ArchitectureProperties, currentMaterial } from './ArchitectureProperties';
-import { IconButton } from './IconButton';
+import { Icon, IconButton } from './IconButton';
 import { TransformHandles } from './TransformHandles';
 import { SceneProperties, sceneSettings } from './SceneProperties';
 import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { useProjectFiles } from './useProjectFiles';
 import { applyCovering } from '../project/coverings';
 import { applyWindowOptions } from '../project/windowLayout';
-import { architectureFields, architectureKinds, architectureNames, editArchitecture, type Selection } from '../project/architecture';
+import { architectureFields, architectureKinds, architectureNames, architectureTitle, editArchitecture, type Selection } from '../project/architecture';
 
 export function App() {
   const [showTour, setShowTour] = useState(shouldShowTour);
@@ -43,6 +45,8 @@ export function App() {
 
   const furniture = group.length <= 1 ? project.objects.find(item => item.id === selected) : undefined;
   const architecture = group.length <= 1 && typeof selected === 'object' ? selected : null;
+  const selectionName = group.length > 1 ? group.length + ' öğe seçili'
+    : furniture?.name ?? (architecture ? architectureTitle(project, architecture) : 'Sahne özellikleri');
   const [settings, setSettings] = useState(() => sceneSettings(project.view));
   const { snap, cling, sunAzimuth, sunElevation, shadows, backgroundColor, lightColor } = settings;
   const [alignment, setAlignment] = useState('');
@@ -53,6 +57,7 @@ export function App() {
   const [moveTool, setMoveTool] = useState(false);
   const [transformTool, setTransformTool] = useState(false);
   const [flightState, setFlightState] = useState(emptyFlight);
+  const [newScenePending, setNewScenePending] = useState(false);
   const [openRevision, setOpenRevision] = useState(0);
   const appliedRevision = useRef(-1);
   const [mode, setMode] = useState<'plan' | 'orbit' | 'flight'>(project.view.is2D ? 'plan' : 'orbit');
@@ -81,7 +86,11 @@ export function App() {
 
   function selectFromMenu(id: Selection, extend: boolean) {
     dispatch({ type: 'select', id, extend });
-    if (!extend) scene.current?.focusItem(id);
+    if (!extend) {
+      setOpenPanel(null);
+      sceneContentButton.current?.focus();
+      scene.current?.focusItem(id);
+    }
   }
 
   const files = useProjectFiles(next => {
@@ -92,14 +101,22 @@ export function App() {
     setSettings(sceneSettings(next.view));
   }, () => serializeProject({ ...project, view: { ...project.view, ...settings, is2D: mode === 'plan' } }));
 
-  function startNewScene() {
-    if ((editor.past.length || editor.future.length || project.objects.length || project.labels.length
-      || architectureKinds.some(kind => project[kind].length))
-      && !window.confirm('Yeni sahne açılsın mı? Kaydedilmemiş değişiklikler kaybolacak.')) return;
-    setOpenPanel(null);
-    setAlignment('');
-    setFullscreenError('');
-    files.startNew(newProject());
+  async function startNewScene() {
+    if (newScenePending || files.pendingSave) return;
+    setNewScenePending(true);
+    try {
+      await nextPaint();
+      if ((editor.past.length || editor.future.length || project.objects.length || project.labels.length
+        || architectureKinds.some(kind => project[kind].length))
+        && !window.confirm('Yeni sahne açılsın mı? Kaydedilmemiş değişiklikler kaybolacak.')) return;
+      setOpenPanel(null);
+      setAlignment('');
+      setFullscreenError('');
+      files.startNew(newProject());
+      await nextPaint();
+    } finally {
+      setNewScenePending(false);
+    }
   }
 
   async function toggleFullscreen() {
@@ -180,7 +197,7 @@ export function App() {
       const key = event.key.toLowerCase();
       if (modified && key === 's' && !event.altKey) {
         event.preventDefault();
-        if (!event.repeat) void files.save(event.shiftKey);
+        if (!event.repeat && !newScenePending) void files.save(event.shiftKey);
         return;
       }
       const target = event.target;
@@ -202,7 +219,9 @@ export function App() {
         if (/^[1-8]$/.test(key) && !event.altKey && !event.shiftKey) {
           event.preventDefault();
           if (key === '5' && !event.repeat) flightKeyHeld.current = true;
-          if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + key + '"]')?.click();
+          if (!event.repeat && key === '2') {
+            setOpenPanel(current => current === 'content' ? null : 'content');
+          } else if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + key + '"]')?.click();
           return;
         }
       }
@@ -224,7 +243,7 @@ export function App() {
       window.removeEventListener('keyup', releaseFlightKey);
       window.removeEventListener('blur', clearFlightKey);
     };
-  }, [files.save, group, project, showTour]);
+  }, [files.save, group, project, showTour, newScenePending]);
 
   function toggleAutoFlight() {
     if (flightState.status === 'auto') scene.current?.flight.stopAuto();
@@ -237,7 +256,12 @@ export function App() {
   return (
     <main className="workspace">
       <header>
-        <h1>3D Daire Planlayıcı <small>V7.3</small></h1>
+        <div className="app-heading">
+          <h1>3D Daire Planlayıcı <small>V7.3</small></h1>
+          <IconButton icon="info" className="tour-info" label="Tanıtım turu"
+            title="Uygulama kullanımı tanıtım turu için tıklayınız" onClick={() => setShowTour(true)} />
+        </div>
+        <h2 className="project-filename" title={files.name}>{files.name}</h2>
         <div className="actions">
           <input ref={files.input} type="file" accept=".json,application/json" aria-label="Proje dosyası" hidden
             onChange={event => {
@@ -245,26 +269,30 @@ export function App() {
               event.currentTarget.value = '';
               files.openInput(file);
             }} />
-          <IconButton icon="help" label="Tanıtım turu" onClick={() => setShowTour(true)} />
-          <IconButton icon="newScene" label="Yeni sahne" onClick={startNewScene} />
+          <IconButton icon="newScene" label="Yeni sahne" loading={newScenePending} disabled={newScenePending || !!files.pendingSave} onClick={() => void startNewScene()} />
           <IconButton icon="folder" label="JSON aç" title="Dosya Aç" onClick={() => void files.choose()} />
-          <IconButton icon="save" label="Kaydet" onClick={() => void files.save(false)} />
-          <IconButton icon="saveAs" label="Farklı Kaydet" onClick={() => void files.save(true)} />
+          <IconButton icon="save" label="Kaydet" loading={files.pendingSave === 'save'} disabled={!!files.pendingSave || newScenePending}
+            onClick={() => void files.save(false)} />
+          <IconButton icon="saveAs" label="Farklı Kaydet" loading={files.pendingSave === 'saveAs'} disabled={!!files.pendingSave || newScenePending}
+            onClick={() => void files.save(true)} />
           <IconButton icon="panel" label={panelVisible ? 'Sağ paneli gizle' : 'Sağ paneli göster'}
-            aria-expanded={panelVisible} aria-controls="project-panel" onClick={() => setPanelVisible(!panelVisible)} />
+            aria-expanded={panelVisible} aria-controls="project-panel" onClick={() => {
+              if (panelVisible && openPanel === 'content') setOpenPanel(null);
+              setPanelVisible(!panelVisible);
+            }} />
         </div>
       </header>
       <div className="content" data-panel-visible={panelVisible}>
         <section className="stage" aria-label="Görünüm" ref={stage}>
           {files.saveName !== null && (
             <dialog open className="save-dialog" aria-label="Proje dosya adı" onKeyDown={event => {
-              if (event.key === 'Escape') files.setSaveName(null);
+              if (event.key === 'Escape') files.cancelName();
             }}>
               <form onSubmit={event => { event.preventDefault(); files.confirmName(); }}>
                 <label>Dosya adı<input autoFocus required value={files.saveName}
                   onChange={event => files.setSaveName(event.target.value)} /></label>
                 <div className="actions">
-                  <button type="button" onClick={() => files.setSaveName(null)}>İptal</button>
+                  <button type="button" onClick={() => files.cancelName()}>İptal</button>
                   <button type="submit" className="primary">İndir</button>
                 </div>
               </form>
@@ -276,8 +304,6 @@ export function App() {
             <div className="toolbar" role="group" aria-label="Görünüm araçları">
               <IconButton ref={newMaterialButton} data-scene-shortcut="1" aria-keyshortcuts="1" icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
                 aria-controls="new-material-panel" onClick={() => setOpenPanel(openPanel === 'new' ? null : 'new')} />
-              <IconButton ref={sceneContentButton} data-scene-shortcut="2" aria-keyshortcuts="2" icon="sceneList" label="Sahne İçeriği" aria-expanded={openPanel === 'content'}
-                aria-controls="scene-content-panel" onClick={() => setOpenPanel(openPanel === 'content' ? null : 'content')} />
               <span className="toolbar-divider" aria-hidden="true" />
               <IconButton icon="plan" label="2D Plan" data-scene-shortcut="3" aria-keyshortcuts="3" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
               <IconButton icon="cube" label="3D Orbit" data-scene-shortcut="4" aria-keyshortcuts="4" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
@@ -306,10 +332,10 @@ export function App() {
                 addShape={shape => dispatch({ type: 'add', shape })}
                 addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
             </aside>
-            <aside id="scene-content-panel" className="scene-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
-              <h2>Sahne İçeriği</h2>
+            <aside id="scene-content-panel" className="scene-popup scene-picker-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
               <SceneContent project={project} group={group} onSelect={selectFromMenu}
-                onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })} />
+                onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
+                onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
             </aside>
           </div>
           <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
@@ -345,14 +371,14 @@ export function App() {
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
         </section>
         {panelVisible && <aside id="project-panel" aria-label="Proje özeti">
-          <h2>{files.name}</h2>
-          {group.length > 1 && <p className="group-count" role="status">{group.length} öğe seçili</p>}
-          <dl>
-            <div><dt>Zemin</dt><dd>{project.floors.length}</dd></div>
-            <div><dt>Duvar</dt><dd>{project.walls.length}</dd></div>
-            <div><dt>Pencere</dt><dd>{project.windows.length}</dd></div>
-            <div><dt>Kapı</dt><dd>{project.doors.length}</dd></div>
-          </dl>
+          <div className="scene-picker">
+            <button type="button" ref={sceneContentButton} className="scene-picker-trigger" aria-label="Sahne İçeriği"
+              aria-expanded={openPanel === 'content'} aria-controls="scene-content-panel" aria-keyshortcuts="2"
+              onClick={() => setOpenPanel(openPanel === 'content' ? null : 'content')}>
+              <span className="item-title" title={selectionName}>{selectionName}</span>
+              <Icon name="chevron" />
+            </button>
+          </div>
           {selected === null && <SceneProperties settings={settings} onChange={setSettings} isPlan={mode === 'plan'}
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
@@ -370,10 +396,12 @@ export function App() {
             <ArchitectureProperties
               key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,
                 architecture.kind === 'doors' ? [project.doors[architecture.index]?.motion, project.doors[architecture.index]?.openingSide]
+                  : architecture.kind === 'floors' ? [project.floors[architecture.index]?.color, project.floors[architecture.index]?.shape]
                   : architecture.kind === 'windows' ? [project.windows[architecture.index]?.grid, project.windows[architecture.index]?.panes?.map(pane => [pane.row, pane.column, pane.side])] : undefined])}
               project={project} selection={architecture}
-              apply={(fields, material, covering, motion, grid, side, panes) => {
-                const edited = editArchitecture(project, architecture, fields, snap, material);
+              apply={(fields, material, covering, motion, grid, side, panes, floor) => {
+                let edited = editArchitecture(project, architecture, fields, snap, material);
+                if (floor && architecture.kind === 'floors') edited = editFloorAppearance(edited, architecture.index, floor);
                 dispatch({ type: 'edit', project: applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side), architecture, motion, grid, panes) });
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: architecture })}

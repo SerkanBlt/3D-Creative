@@ -4,6 +4,7 @@ import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
 import { isMaterialColor } from './materials';
 import { moveGroup, type PlanDelta } from './movement';
 import { addArchitecture, removeArchitecture, sameSelection, type ArchitectureKind, type Selection } from './architecture';
+import { isItemLocked, toggleItemLock } from './itemLock';
 import { toggleOpening } from './openingState';
 
 export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
@@ -47,6 +48,7 @@ type Action =
   | { type: 'add'; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
+  | { type: 'toggleLock'; id: Selection }
   | { type: 'toggleVisibility'; id: Selection }
   | { type: 'toggleOpening'; id: Selection; leaf?: number }
   | { type: 'delete' }
@@ -69,6 +71,7 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       return createEditor(action.project);
     case 'select': {
       if (action.id === null) return { ...editor, current: { project, selected: null, group: [] } };
+      if (isItemLocked(project, action.id)) return editor;
       const contains = group.some(item => sameSelection(item, action.id));
       const next = action.extend ? contains ? group.filter(item => !sameSelection(item, action.id)) : [...group, action.id]
         : action.preserve && contains ? group : [action.id];
@@ -78,7 +81,8 @@ export function updateEditor(editor: Editor, action: Action): Editor {
     case 'edit':
       return commit(editor, { project: action.project, selected, group });
     case 'move': {
-      const members = action.group?.length ? action.group : [action.id];
+      if (isItemLocked(project, action.id)) return editor;
+      const members = (action.group?.length ? action.group : [action.id]).filter(id => !isItemLocked(project, id));
       return commit(editor, { project: moveGroup(project, members, action.id, action.delta, action.snap, action.cling ?? false),
         selected: action.id, group: members });
     }
@@ -108,6 +112,12 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       const id = { kind: action.kind, index: project[action.kind].length };
       return commit(editor, { project: addArchitecture(project, action.kind, selected), selected: id, group: [id] });
     }
+    case 'toggleLock': {
+      const next = toggleItemLock(project, action.id);
+      const remaining = group.filter(item => !isItemLocked(next, item));
+      return commit(editor, { project: next, group: remaining,
+        selected: isItemLocked(next, selected) ? remaining.at(-1) ?? null : selected });
+    }
     case 'toggleVisibility': {
       const id = action.id;
       if (id === null) return editor;
@@ -122,9 +132,10 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       return commit(editor, { project: { ...project, [id.kind]: next }, selected, group });
     }
     case 'toggleOpening':
+      if (isItemLocked(project, action.id)) return editor;
       return commit(editor, { project: toggleOpening(project, action.id, action.leaf), selected: action.id, group: action.id === null ? [] : [action.id] });
     case 'delete':
-      if (selected === null) return editor;
+      if (selected === null || isItemLocked(project, selected)) return editor;
       if (typeof selected === 'object') {
         return commit(editor, { project: removeArchitecture(project, selected), selected: null, group: [] });
       }

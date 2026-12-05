@@ -27,7 +27,7 @@ export const tourSteps: TourStep[] = [
   { title: 'Farklı Kaydet', detail: 'Projenin başka bir adla veya konuma kaydedilmiş kopyasını oluştur.', icon: 'saveAs', preview: 'workspace', target: 'button3' },
   { title: 'Sağ panel', detail: 'Sahneye daha fazla yer açmak için özellik panelini gizle. Aynı düğmeyle yeniden aç.', icon: 'panel', preview: 'workspace', target: 'button4' },
   { title: 'Yeni Malzeme', detail: 'Duvar, zemin, kapı ve pencere ekle. Kataloglarda ara, kategori seç ve mobilyaları sahneye sürükle. Şekiller bölümünde kutu ve silindir var.', icon: 'furniture', preview: 'catalog', target: 'catalog' },
-  { title: 'Sahne İçeriği', detail: 'Mobilyaları ve mimari öğeleri bul. Bir öğeyi seçerek kamerayı ona yönelt veya göz simgesiyle öğeyi gizleyip göster.', icon: 'sceneList', preview: 'contents', target: 'contents' },
+  { title: 'Sahne İçeriği', detail: 'Mobilyaları ve mimari öğeleri bul. Sağdaki açılır kutudan bir öğe seçerek kamerayı ona yönelt. Göz simgesi görünürlüğü, kilit simgesi düzenleme durumunu değiştirir.', icon: 'sceneList', preview: 'contents', target: 'contents' },
   { title: '2D Plan', detail: 'Yerleşimi üstten incele. Fare tekerleğiyle sahnenin içinde yakınlaş ve uzaklaş.', icon: 'plan', preview: 'workspace', target: 'button7' },
   { title: '3D Orbit', detail: 'Fareyle sahnenin etrafında dön ve yakınlaş. Taban ızgarası ölçüleri ve eksenleri takip etmene yardımcı olur.', icon: 'cube', preview: 'workspace', target: 'button8' },
   { title: 'Uçuş', detail: 'Sahneyi göz hizasından keşfet. Kapı ve açılabilir öğeleri çift tıklayarak hareket ettir.', icon: 'flight', preview: 'workspace', target: 'button9' },
@@ -41,5 +41,5 @@ export const tourSteps: TourStep[] = [
   { title: 'Öğe ve ortak özellikler', detail: 'Ölçüleri, rengi, kaplamayı ve model seçeneklerini düzenle. Çoklu seçimde değiştirdiğin ortak alanlar tüm seçili öğelere uygulanır.', icon: 'material', preview: 'editing', target: 'editing' },
   { title: 'Sahne özellikleri', detail: 'Seçimi kaldırınca arka planı, ışığı, gölgeyi, duvar yüksekliği sınırını, Snap ve Cling ayarlarını düzenleyebilirsin.', icon: 'sun', preview: 'workspace', target: 'settings' },
   { title: 'Tam ekran', detail: 'Sahneyi pencerenin tamamına yay. Çıkmak için aynı denetimi ya da Esc tuşunu kullan.', icon: 'fullscreen', preview: 'workspace', target: 'button17' },
-  { title: 'Tasarlamaya hazırsın', detail: 'Sahne odaktayken 1–8 tuşları ilk sekiz aracı açar. Bu turu üstteki Tanıtım turu düğmesinden yeniden başlatabilirsin.', icon: 'apply', preview: 'workspace' },
+  { title: 'Tasarlamaya hazırsın', detail: 'Sahne odaktayken 1–8 tuşları araçları açar. 2 ile Sahne İçeriği listesine gidebilirsin. Bu turu başlığın yanındaki bilgi simgesinden yeniden başlatabilirsin.', icon: 'apply', preview: 'workspace' },
 ];

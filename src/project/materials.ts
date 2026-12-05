@@ -1,8 +1,10 @@
 export const floorMaterials = {
-  wood: { label: 'Ahşap', color: '#bc986d' },
+  wood: { label: 'Parke', color: '#bc986d' },
   tile: { label: 'Seramik', color: '#aebbbd' },
   carpet: { label: 'Halı', color: '#8f9d91' },
   stone: { label: 'Taş', color: '#c1b7a6' },
+  concrete: { label: 'Beton', color: '#a6a6a0' },
+  marble: { label: 'Mermer', color: '#e2ded6' },
 };
 
 export const doorMaterials = {

@@ -41,6 +41,11 @@ function surfaceTone(kind: Pattern, x: number, y: number) {
     }
     case 'plaster': return 242 + grain * 18 + noise(Math.floor(x / 4), Math.floor(y / 4)) * 10;
     case 'leather': return 228 + grain * 16 + noise(Math.floor(x / 2), Math.floor(y / 2)) * 20;
+    case 'concrete': return 225 + grain * 30 + noise(Math.floor(x / 5), Math.floor(y / 5)) * 18;
+    case 'marble': {
+      const vein = Math.abs(Math.sin((x + 2 * y) * Math.PI / 64 + Math.sin(y * Math.PI / 32) * .8));
+      return 244 - 65 * Math.pow(1 - vein, 9) + grain * 7;
+    }
     case 'stone': {
       const vein = Math.abs(Math.sin((x + y * 2) * Math.PI / 64 + Math.sin(y * Math.PI / 32) * .7));
       return 225 + vein * 17 + grain * 23;
@@ -93,7 +98,7 @@ const variedSurfaces: Record<string, { pattern?: Pattern; roughness: number; met
 };
 
 export function createPlanMaterials() {
-  const floors = new Map<FloorSurface, MeshStandardMaterial>();
+  const floors = new Map<string, MeshStandardMaterial>();
   const solids = new Map<string, MeshStandardMaterial>();
   const glass = new Map<string, MeshPhysicalMaterial>();
   const textures = new Map<Pattern, DataTexture>();
@@ -106,16 +111,17 @@ export function createPlanMaterials() {
     return value;
   }
   return {
-    floor(surface = 'wood') {
+    floor(surface = 'wood', color?: string) {
       const kind = (Object.hasOwn(floorMaterials, surface) ? surface : 'wood') as FloorSurface;
-      let material = floors.get(kind);
+      const key = kind + ':' + (color ?? '');
+      let material = floors.get(key);
       if (!material) {
         material = new MeshStandardMaterial({
-          color: materialColor(floorMaterials, surface, 'wood'),
+          color: color ?? materialColor(floorMaterials, surface, 'wood'),
           map: texture(kind),
-          roughness: kind === 'tile' ? .4 : kind === 'carpet' ? .98 : .67,
+          roughness: kind === 'tile' || kind === 'marble' ? .4 : kind === 'carpet' ? .98 : .67,
         });
-        floors.set(kind, material);
+        floors.set(key, material);
       }
       return material;
     },

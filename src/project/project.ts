@@ -1,4 +1,5 @@
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from './modelVariants';
+import { readFloorShape } from './floorAppearance';
 import defaults from './legacy-defaults.json';
 import { attachedDoor, wallOpeningArea } from './architecture';
 import type { Furniture, Project } from './schema';
@@ -80,7 +81,8 @@ export function migrateProject(input: unknown): Project {
   const floors = list('floors').map(value => {
     const row = record(value, 'Geçersiz zemin.');
     return { ...row, ...footprint(row, .1, 50), z: number(row.z, 0, -10, 10),
-      surface: name(row.surface, 'wood') };
+      surface: name(row.surface, 'wood'), color: color(row.color) ? row.color : undefined,
+      shape: readFloorShape(row.shape) };
   });
   const walls = unique(list('walls').map(value => {
     const row = record(value, 'Geçersiz duvar.');

@@ -1,4 +1,5 @@
 import type { ArchitectureKind, Selection } from './architecture';
+import { floorMaterials } from './materials';
 import type { Project } from './schema';
 
 export type CoveringKind = ArchitectureKind | 'objects';
@@ -6,7 +7,7 @@ export type CoveringKind = ArchitectureKind | 'objects';
 export const coverings: Record<CoveringKind, Record<string, string>> = {
   objects: { smooth: 'Düz', fabric: 'Kumaş', leather: 'Deri', wood: 'Ahşap', metal: 'Metal' },
   walls: { smooth: 'Boya', plaster: 'Sıva', brick: 'Tuğla', concrete: 'Beton' },
-  floors: { wood: 'Ahşap', tile: 'Seramik', carpet: 'Halı', stone: 'Taş' },
+  floors: Object.fromEntries(Object.entries(floorMaterials).map(([key, material]) => [key, material.label])),
   doors: { smooth: 'Düz', wood: 'Ahşap damar', lacquer: 'Lake', metal: 'Metal' },
   windows: { clear: 'Şeffaf cam', tinted: 'Renkli cam', frosted: 'Buzlu cam' },
 };

@@ -435,6 +435,7 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   page.once('dialog', dialog => dialog.dismiss());
   await newScene.click();
   await expect(page.getByLabel('Genişlik (m)')).toBeVisible();
+  await expect(newScene).toBeEnabled();
   page.once('dialog', dialog => dialog.accept());
   await newScene.click();
   await expect(stage.getByRole('status')).toHaveText('Yeni sahne oluşturuldu.');
@@ -750,7 +751,7 @@ test('kenarı komşuya hizalar ve Ctrl ile serbest boyutlandırır', async ({ pa
   expect(Math.abs(freeWidth * 20 - Math.round(freeWidth * 20))).toBeGreaterThan(.05);
 });
 
-test('araç çubuğunda katalog ve sahne içeriği panellerini ayrı açar', async ({ page }) => {
+test('kataloğu araç çubuğundan, sahne içeriğini sağ panelden açar', async ({ page }) => {
   await page.goto('/');
   const materials = page.getByRole('complementary', { name: 'Yeni Malzeme' });
   const contents = page.getByRole('complementary', { name: 'Sahne İçeriği' });
@@ -759,6 +760,7 @@ test('araç çubuğunda katalog ve sahne içeriği panellerini ayrı açar', asy
 
   await expect(materials).toBeHidden();
   await expect(contents).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Görünüm araçları' }).getByRole('button', { name: 'Sahne İçeriği' })).toHaveCount(0);
   await showPanel(page, 'Yeni Malzeme');
   await expect(materials.locator('summary').filter({ hasText: 'Mobilya kataloğu' })).toBeVisible();
   await showShapes(page);
@@ -767,6 +769,8 @@ test('araç çubuğunda katalog ve sahne içeriği panellerini ayrı açar', asy
   await expect(materials).toBeHidden();
   await expect(contents.getByRole('button', { name: 'Kutu 1', exact: true })).toBeVisible();
   await expect(contents.getByRole('heading', { name: 'Mimari öğeler' })).toBeVisible();
+  await expect(contents.getByRole('heading', { name: 'Sahne İçeriği' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sahne İçeriği', exact: true })).toHaveText('Kutu 1');
   expect((await canvas.boundingBox())!.width).toBe(width);
   await page.keyboard.press('Escape');
   await expect(contents).toBeHidden();
@@ -1225,7 +1229,9 @@ test('tanıtım ilk açılışta görünür, ileri ve geri gider ve tercih hatı
   await tour.getByRole('button', { name: 'Atla' }).click();
   await page.reload();
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Tanıtım turu' }).click();
+  const info = page.locator('.app-heading').getByRole('button', { name: 'Tanıtım turu' });
+  await expect(info).toHaveAttribute('title', 'Uygulama kullanımı tanıtım turu için tıklayınız');
+  await info.click();
   await expect(tour).toBeVisible();
 });
 
@@ -1242,4 +1248,93 @@ test('tanıtım son adımda kapanır ve sonraki açılışta yeniden gösterilme
   await expect(dialog).toHaveCount(0);
   await page.reload();
   await expect(dialog).toHaveCount(0);
+});
+
+test('zemin yüzeyi, rengi ve biçimi ayrı ayrı değişir ve kaydedilir', async ({ page }) => {
+  await page.goto('/');
+  await showPanel(page, 'Yeni Malzeme');
+  await page.getByRole('button', { name: 'Zemin ekle' }).click();
+  const surface = page.getByLabel('Yüzey', { exact: true });
+  await expect(surface.locator('option[value="wood"]')).toHaveText('Parke');
+  await surface.selectOption('marble');
+  const color = page.getByLabel('Zemin rengi');
+  await expect(color).toHaveValue('#e2ded6');
+  await color.fill('#527c94');
+  await page.getByLabel('Zemin biçimi').selectOption('lShape');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+  expect(saved.floors[0]).toMatchObject({ surface: 'marble', color: '#527c94', shape: 'lShape' });
+  await page.getByRole('button', { name: 'Varsayılan yüzey rengini kullan' }).click();
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await expect(color).toHaveValue('#e2ded6');
+});
+
+test('işlem süresince yalnızca kullanılan düğmede yükleme simgesini gösterir', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: async () => ({
+      name: 'bekletilen.json',
+      createWritable: async () => ({
+        write: () => new Promise<void>(resolve => {
+          Object.assign(window, { finishTestSave: resolve });
+        }),
+        close: async () => {},
+        abort: async () => {},
+      }),
+    }) });
+  });
+  await page.goto('/');
+  const save = page.getByRole('button', { name: 'Kaydet', exact: true });
+  const saveAs = page.getByRole('button', { name: 'Farklı Kaydet' });
+  const fresh = page.getByRole('button', { name: 'Yeni sahne' });
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  await expect(save.locator('.icon-spinner')).toBeVisible();
+  await expect(saveAs.locator('.icon-spinner')).toHaveCount(0);
+  await page.waitForFunction(() => typeof (window as unknown as { finishTestSave?: () => void }).finishTestSave === 'function');
+  await page.evaluate(() => (window as unknown as { finishTestSave: () => void }).finishTestSave());
+  await expect(save.locator('svg')).toBeVisible();
+  await expect(save).toBeEnabled();
+
+  await page.evaluate(() => Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined }));
+  await saveAs.click();
+  await expect(saveAs).toHaveAttribute('aria-busy', 'true');
+  await page.getByRole('button', { name: 'İptal' }).click();
+  await expect(saveAs).toBeEnabled();
+  await expect(saveAs.locator('.icon-spinner')).toHaveCount(0);
+
+  await fresh.evaluate(button => {
+    const observer = new MutationObserver(() => {
+      if (!button.querySelector('.icon-spinner')) return;
+      button.setAttribute('data-spinner-seen', 'true');
+      observer.disconnect();
+    });
+    observer.observe(button, { childList: true });
+  });
+  await fresh.click();
+  await expect(fresh).toHaveAttribute('data-spinner-seen', 'true');
+  await expect(page.getByRole('region', { name: 'Görünüm' }).getByRole('status')).toHaveText('Yeni sahne oluşturuldu.');
+  await expect(fresh).toBeEnabled();
+  await expect(fresh.locator('svg')).toBeVisible();
+});
+
+
+test('sahne öğesini kilitler, bağımsız olarak gizler ve kilidini açar', async ({ page }) => {
+  await page.goto('/');
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle', exact: true }).click();
+  await showPanel(page, 'Sahne İçeriği');
+  const contents = page.getByRole('complementary', { name: 'Sahne İçeriği' });
+  const row = contents.getByRole('button', { name: 'Kutu 1', exact: true });
+  await contents.getByRole('button', { name: 'Kutu 1 · Kilitle', exact: true }).click();
+  await expect(row).toBeDisabled();
+  await contents.getByRole('button', { name: 'Kutu 1 · Gizle', exact: true }).click();
+  await expect(contents.getByRole('button', { name: 'Kutu 1 · Göster', exact: true })).toBeVisible();
+  await expect(row).toBeDisabled();
+  await contents.getByRole('button', { name: 'Kutu 1 · Göster', exact: true }).click();
+  await contents.getByRole('button', { name: 'Kutu 1 · Kilidi aç', exact: true }).click();
+  await row.click();
+  await expect(contents).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Sahne İçeriği', exact: true })).toHaveText('Kutu 1');
 });
