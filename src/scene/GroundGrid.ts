@@ -2,11 +2,10 @@ import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, type Box3 } fro
 
 export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
   constructor() {
-    super(new PlaneGeometry(2, 2, 96, 96).rotateX(-Math.PI / 2), new ShaderMaterial({
+    super(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new ShaderMaterial({
       uniforms: {
-        curved: { value: 1 },
-        radius: { value: 1 },
-        flatRadius: { value: 1 },
+        fadeHorizon: { value: 1 },
+        fadeDistance: { value: 96 },
         ink: { value: new Color('#344038') },
         xAxis: { value: new Color('#bc5757') },
         yAxis: { value: new Color('#488659') },
@@ -17,22 +16,18 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
       toneMapped: false,
       vertexShader: `
         varying vec2 ground;
-        varying float horizon;
-        uniform float curved;
-        uniform float radius;
-        uniform float flatRadius;
+        varying vec2 gridPosition;
         void main() {
           vec4 world = modelMatrix * vec4(position, 1.0);
           ground = world.xz;
-          float distanceFromCenter = length(position.xz) * radius;
-          float bend = clamp((distanceFromCenter - flatRadius) / (radius - flatRadius), 0.0, 1.0);
-          world.y -= curved * (radius - flatRadius) * (1.0 - sqrt(max(0.0, 1.0 - bend * bend)));
-          horizon = curved * distanceFromCenter / radius;
+          gridPosition = position.xz;
           gl_Position = projectionMatrix * viewMatrix * world;
         }`,
       fragmentShader: `
         varying vec2 ground;
-        varying float horizon;
+        varying vec2 gridPosition;
+        uniform float fadeHorizon;
+        uniform float fadeDistance;
         uniform vec3 ink;
         uniform vec3 xAxis;
         uniform vec3 yAxis;
@@ -49,10 +44,13 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
           vec2 footprint = fwidth(ground);
           float lines = max(gridLine(ground, footprint, .1) * .14, gridLine(ground, footprint, 1.0) * .29);
           lines = max(lines, gridLine(ground, footprint, 10.0) * .40);
-          vec2 axis = 1.0 - smoothstep(footprint * .4, footprint * 1.5, abs(ground));
+          vec2 axisWidth = clamp(footprint, vec2(.00001), vec2(.25));
+          vec2 axis = 1.0 - smoothstep(axisWidth * .4, axisWidth * 1.5, abs(ground));
           float strength = max(axis.x, axis.y);
           vec3 axisInk = axis.y >= axis.x ? xAxis : yAxis;
-          float fade = 1.0 - smoothstep(.66, .97, horizon);
+          float distanceFade = 1.0 - smoothstep(fadeDistance * .28, fadeDistance * .86, distance(ground, cameraPosition.xz));
+          float edgeFade = 1.0 - smoothstep(.70, .98, max(abs(gridPosition.x), abs(gridPosition.y)));
+          float fade = mix(1.0, distanceFade * edgeFade, fadeHorizon);
           gl_FragColor = vec4(mix(ink, axisInk, strength), max(lines, strength * .78) * fade);
           #include <colorspace_fragment>
         }`,
@@ -66,12 +64,11 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
     this.position.z = (bounds.max.z + bounds.min.z) / 2;
     const radius = size * 4;
     this.scale.set(radius, 1, radius);
-    this.material.uniforms.radius.value = radius;
-    this.material.uniforms.flatRadius.value = size * .8;
+    this.material.uniforms.fadeDistance.value = radius;
   }
 
-  setCurved(value: boolean) {
-    this.material.uniforms.curved.value = Number(value);
+  setHorizonFade(value: boolean) {
+    this.material.uniforms.fadeHorizon.value = Number(value);
   }
 
   setBackground(color: Color) {

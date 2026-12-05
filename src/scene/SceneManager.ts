@@ -389,7 +389,7 @@ export class SceneManager {
     if (wasFlying) this.flight.leave();
     this.mode = mode;
     this.grid.visible = mode !== 'flight';
-    this.grid.setCurved(mode === 'orbit');
+    this.grid.setHorizonFade(mode === 'orbit');
     if (this.project && (wasFlying || mode === 'flight')) {
       this.setProject(this.project, false, false);
       const group = this.selectionGroup;
