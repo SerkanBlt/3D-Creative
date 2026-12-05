@@ -15,7 +15,7 @@ body { margin: 0; }
 header, .actions, .toolbar { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }
 header {
   justify-content: space-between;
-  padding: .55rem clamp(.65rem, 2vw, 1.4rem);
+  padding: .55rem;
   background: #202622;
   border-bottom: 1px solid var(--line);
 }
@@ -54,7 +54,7 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
   flex: 1;
   gap: .55rem;
-  padding: .55rem clamp(.55rem, 1.8vw, 1.3rem);
+  padding: .55rem;
 }
 .stage {
   position: relative;

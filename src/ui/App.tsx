@@ -177,34 +177,35 @@ export function App() {
   useEffect(() => {
     const isSceneTarget = (target: EventTarget | null) => target instanceof Node && stage.current?.contains(target);
     function releaseFlightKey(event: KeyboardEvent) {
-      if (event.code === 'Digit5' || event.key === 'Control') flightKeyHeld.current = false;
+      if (event.code === 'Digit5' || event.code === 'Numpad5') flightKeyHeld.current = false;
     }
     function clearFlightKey() { flightKeyHeld.current = false; }
 
     function shortcuts(event: KeyboardEvent) {
-      if ((!event.ctrlKey && !event.metaKey) || event.defaultPrevented) return;
+      if (event.defaultPrevented) return;
+      const modified = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
-      if (key === 's' && !event.altKey) {
+      if (modified && key === 's' && !event.altKey) {
         event.preventDefault();
         if (!event.repeat) void files.save(event.shiftKey);
         return;
       }
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
-      if (event.ctrlKey && isSceneTarget(target)) {
+      if (!modified && isSceneTarget(target)) {
         if (event.altKey && flightKeyHeld.current && event.key.startsWith('Arrow')) {
           event.preventDefault();
           if (!event.repeat) toggleAutoFlight();
           return;
         }
-        if (/^Digit[1-8]$/.test(event.code) && !event.altKey) {
+        if (/^[1-8]$/.test(key) && !event.altKey && !event.shiftKey) {
           event.preventDefault();
-          if (event.code === 'Digit5') flightKeyHeld.current = true;
-          if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + event.code.at(-1) + '"]')?.click();
+          if (key === '5' && !event.repeat) flightKeyHeld.current = true;
+          if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + key + '"]')?.click();
           return;
         }
       }
-      if (event.altKey) return;
+      if (!modified || event.altKey) return;
       if ((key === 'c' && group.length) || (key === 'v' && clipboard.current)) {
         event.preventDefault();
         if (!event.repeat) (key === 'c' ? copy : paste)();
@@ -271,20 +272,20 @@ export function App() {
             label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />
           <div className="toolbar-stack">
             <div className="toolbar" role="group" aria-label="Görünüm araçları">
-              <IconButton ref={newMaterialButton} data-scene-shortcut="1" aria-keyshortcuts="Control+1" icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
+              <IconButton ref={newMaterialButton} data-scene-shortcut="1" aria-keyshortcuts="1" icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
                 aria-controls="new-material-panel" onClick={() => setOpenPanel(openPanel === 'new' ? null : 'new')} />
-              <IconButton ref={sceneContentButton} data-scene-shortcut="2" aria-keyshortcuts="Control+2" icon="sceneList" label="Sahne İçeriği" aria-expanded={openPanel === 'content'}
+              <IconButton ref={sceneContentButton} data-scene-shortcut="2" aria-keyshortcuts="2" icon="sceneList" label="Sahne İçeriği" aria-expanded={openPanel === 'content'}
                 aria-controls="scene-content-panel" onClick={() => setOpenPanel(openPanel === 'content' ? null : 'content')} />
               <span className="toolbar-divider" aria-hidden="true" />
-              <IconButton icon="plan" label="2D Plan" data-scene-shortcut="3" aria-keyshortcuts="Control+3" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
-              <IconButton icon="cube" label="3D Orbit" data-scene-shortcut="4" aria-keyshortcuts="Control+4" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
+              <IconButton icon="plan" label="2D Plan" data-scene-shortcut="3" aria-keyshortcuts="3" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
+              <IconButton icon="cube" label="3D Orbit" data-scene-shortcut="4" aria-keyshortcuts="4" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
               <FlightModeButton active={mode === 'flight'} auto={flightState.status === 'auto'} disabled={!!sceneError}
                 toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={toggleAutoFlight} />
-              <IconButton icon="frame" label="Ortala" data-scene-shortcut="6" aria-keyshortcuts="Control+6" onClick={() => scene.current?.frame()} />
+              <IconButton icon="frame" label="Ortala" data-scene-shortcut="6" aria-keyshortcuts="6" onClick={() => scene.current?.frame()} />
               <span className="toolbar-divider" aria-hidden="true" />
-              <IconButton icon="move" label="Taşı" data-scene-shortcut="7" aria-keyshortcuts="Control+7" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
+              <IconButton icon="move" label="Taşı" data-scene-shortcut="7" aria-keyshortcuts="7" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
-              <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="8" aria-keyshortcuts="Control+8" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
+              <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="8" aria-keyshortcuts="8" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
               <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
