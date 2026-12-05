@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Icon, IconButton, type IconName } from './IconButton';
 
-const labels: Record<string, string> = {
+export const propertyLabels: Record<string, string> = {
   x: 'X konumu (m)', y: 'Y konumu (m)', z: 'Z konumu (m)',
   w: 'Genişlik (m)', d: 'Derinlik (m)', h: 'Yükseklik (m)', a: 'Dönüş (°)',
   len: 'Kapı kanadı (m)', closed: 'Kapalı açı (°)', open: 'Açık açı (°)',
@@ -51,7 +51,7 @@ export function PropertyPanel({ title, icon, values, material, modelSettings, op
 
   const row = ([key, value]: [string, number | undefined]) => (
     <label className="property-row" key={key}>
-      <span>{labels[key]}</span>
+      <span>{propertyLabels[key]}</span>
       {toggles.has(key)
         ? <input type="checkbox" name={key} defaultChecked={value === 1} />
         : <input type="number" name={key} step="any" required defaultValue={value} />}

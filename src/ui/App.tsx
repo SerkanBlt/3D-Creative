@@ -5,6 +5,7 @@ import { createEditor, editFurniture, furnitureFields, updateEditor } from '../p
 import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
 import { isFurnitureModel } from '../project/furnitureCatalog';
+import { GroupProperties } from './GroupProperties';
 import { SceneContent } from './SceneContent';
 import { FurnitureCatalog, catalogDragType } from './FurnitureCatalog';
 import { FlightTimeline } from './FlightTimeline';
@@ -360,6 +361,8 @@ export function App() {
                   onKeyUp={commitWallHeight} onBlur={commitWallHeight} />
               </label>
             )} />}
+          {group.length > 1 && <GroupProperties key={JSON.stringify(group)} project={project} group={group} snap={snap}
+            apply={next => dispatch({ type: 'edit', project: next })} />}
           {architecture && (
             <ArchitectureProperties
               key={JSON.stringify([architecture, architectureFields(project, architecture), currentMaterial(project, architecture), project[architecture.kind][architecture.index]?.covering,

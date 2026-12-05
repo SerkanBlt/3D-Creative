@@ -2,8 +2,11 @@ import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, type Box3 } fro
 
 export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
   constructor() {
-    super(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new ShaderMaterial({
+    super(new PlaneGeometry(2, 2, 96, 96).rotateX(-Math.PI / 2), new ShaderMaterial({
       uniforms: {
+        curved: { value: 1 },
+        radius: { value: 1 },
+        flatRadius: { value: 1 },
         ink: { value: new Color('#344038') },
         xAxis: { value: new Color('#bc5757') },
         yAxis: { value: new Color('#488659') },
@@ -14,13 +17,22 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
       toneMapped: false,
       vertexShader: `
         varying vec2 ground;
+        varying float horizon;
+        uniform float curved;
+        uniform float radius;
+        uniform float flatRadius;
         void main() {
           vec4 world = modelMatrix * vec4(position, 1.0);
           ground = world.xz;
+          float distanceFromCenter = length(position.xz) * radius;
+          float bend = clamp((distanceFromCenter - flatRadius) / (radius - flatRadius), 0.0, 1.0);
+          world.y -= curved * (radius - flatRadius) * (1.0 - sqrt(max(0.0, 1.0 - bend * bend)));
+          horizon = curved * distanceFromCenter / radius;
           gl_Position = projectionMatrix * viewMatrix * world;
         }`,
       fragmentShader: `
         varying vec2 ground;
+        varying float horizon;
         uniform vec3 ink;
         uniform vec3 xAxis;
         uniform vec3 yAxis;
@@ -40,7 +52,8 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
           vec2 axis = 1.0 - smoothstep(footprint * .4, footprint * 1.5, abs(ground));
           float strength = max(axis.x, axis.y);
           vec3 axisInk = axis.y >= axis.x ? xAxis : yAxis;
-          gl_FragColor = vec4(mix(ink, axisInk, strength), max(lines, strength * .78));
+          float fade = 1.0 - smoothstep(.66, .97, horizon);
+          gl_FragColor = vec4(mix(ink, axisInk, strength), max(lines, strength * .78) * fade);
           #include <colorspace_fragment>
         }`,
     }));
@@ -51,7 +64,14 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
     const size = Math.max(24, bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     this.position.x = (bounds.max.x + bounds.min.x) / 2;
     this.position.z = (bounds.max.z + bounds.min.z) / 2;
-    this.scale.set(size * 8, 1, size * 8);
+    const radius = size * 4;
+    this.scale.set(radius, 1, radius);
+    this.material.uniforms.radius.value = radius;
+    this.material.uniforms.flatRadius.value = size * .8;
+  }
+
+  setCurved(value: boolean) {
+    this.material.uniforms.curved.value = Number(value);
   }
 
   setBackground(color: Color) {

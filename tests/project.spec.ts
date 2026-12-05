@@ -1173,3 +1173,28 @@ test('taban ızgarasını 2D Plan ve 3D Orbit görünümlerinde WebGL hatası ol
   expect((await canvas.screenshot(options)).equals(orbit)).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test('çoklu seçimde ortak alanları düzenler ve ayrı değerleri korur', async ({ page }) => {
+  await page.goto('/');
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
+  const x = page.getByLabel('X konumu (m)');
+  await x.fill('1');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
+  await showPanel(page, 'Sahne İçeriği');
+  await page.getByRole('button', { name: 'Kutu 1', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('heading', { name: 'Ortak özellikler' })).toBeVisible();
+  await expect(x).toHaveValue('');
+  await page.getByLabel('Genişlik (m)').fill('1.5');
+  await page.getByLabel('Renk', { exact: true }).fill('#123456');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+  expect(saved.objects).toMatchObject([{ x: 1, w: 1.5, color: '#123456' }, { x: 0, w: 1.5, color: '#123456' }]);
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1');
+});
