@@ -35,6 +35,11 @@ export interface Furniture extends Footprint {
   shelfRows?: number;
   shelfColumns?: number;
   bedSize?: 'single' | 'double';
+  tvStand?: boolean;
+  showerType?: 'square' | 'curved';
+  showerFace?: 'front' | 'right' | 'back' | 'left';
+  showerHinge?: 'left' | 'right';
+  showerSwing?: 'out' | 'in';
   covering?: string;
 }
 

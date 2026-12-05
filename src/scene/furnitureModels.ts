@@ -15,7 +15,7 @@ function legs(width: number, depth: number, height: number, x: number, z: number
 
 function drumMachine(shade: number): Part[] {
   return [
-    [1, 1, .86, 0, .5, -.07, 1, true],
+    [1, 1, .06, 0, .5, -.47, 1, true],
     [.67, .61, .08, 0, .44, .39, shade, 'disc'],
     [.49, .44, .06, 0, .44, .45, .38, 'disc'],
     [.12, .10, .05, .28, .86, .43, .63, 'disc'],
@@ -44,14 +44,14 @@ const models: Record<FurnitureModel, Part[]> = {
     [1, .70, .10, 0, .65, .45, 1, true], [.10, .70, .82, -.45, .65, 0, 1, true],
     [.10, .70, .82, .45, .65, 0, 1, true], [.82, .075, .81, 0, .34, 0, 1, true],
     [.045, .018, .09, .28, .39, 0, .57, 'round'], [.055, .16, .07, .39, .89, -.14, .57, 'round']],
-  fridge: [[1, 1, .85, 0, .5, -.075, .83, true],
+  fridge: [[1, 1, .06, 0, .5, -.47, .83, true],
     [.97, .61, .12, 0, .31, .416, 1, true], [.97, .36, .12, 0, .813, .416, 1.07, true],
     [.05, .22, .06, -.37, .38, .47, .55, true], [.05, .18, .06, -.37, .77, .47, .55, true]],
   washer: drumMachine(.64),
   dryer: drumMachine(.86),
-  tv: display(false),
+  tv: [],
   monitor: display(true),
-  oven: [[1, 1, .87, 0, .5, -.065, 1, true], [.91, .68, .12, 0, .41, .424, .31, true],
+  oven: [[1, 1, .06, 0, .5, -.47, 1, true], [.91, .68, .12, 0, .41, .424, .31, true],
     [.78, .08, .09, 0, .74, .455, 1.12, true],
     ...[-.3, 0, .3].map<Part>(x => [.11, .1, .05, x, .9, .45, .55, 'disc'])],
   laptop: [[1, .075, 1, 0, .038, 0, .84, true], [.88, .018, .48, 0, .087, -.07, .45, true],
@@ -61,19 +61,16 @@ const models: Record<FurnitureModel, Part[]> = {
   coffee: [[1, .095, 1, 0, .0475, 0, .7, true], [.89, .84, .46, 0, .53, -.27, 1, true],
     [.92, .21, .92, 0, .895, -.01, .9, true], [.24, .16, .12, 0, .71, .24, .38, true],
     [.29, .27, .29, 0, .23, .24, 1.75, 'round']],
-  microwave: [[1, 1, .88, 0, .5, -.06, 1, true], [.73, .78, .09, -.11, .49, .425, .37, true],
+  microwave: [[1, 1, .06, 0, .5, -.47, 1, true], [.73, .78, .09, -.11, .49, .425, .37, true],
     [.17, .81, .075, .37, .5, .43, .7, true], [.10, .14, .05, .37, .34, .474, .49, 'disc']],
-  dishwasher: [[1, 1, .87, 0, .5, -.065, .78, true], [.96, .93, .115, 0, .48, .42, 1, true],
+  dishwasher: [[1, 1, .06, 0, .5, -.47, .78, true], [.96, .93, .115, 0, .48, .42, 1, true],
     [.73, .052, .04, 0, .86, .48, .47, true]],
   toilet: [[.54, .34, .49, 0, .17, .07, .91, 'round'], [.93, .24, .67, 0, .42, .14, 1, 'round'],
     [.95, .055, .67, 0, .568, .14, 1.06, 'round'], [.92, .45, .35, 0, .775, -.325, 1, true]],
   basin: [[.4, .73, .51, 0, .365, -.04, .91, 'round'], [1, .15, 1, 0, .785, 0, 1, true],
     [.74, .025, .63, 0, .873, .025, .82, 'round'], [.08, .145, .075, 0, .9275, -.34, .55, 'round']],
   tray: shell,
-  shower: [[1, .045, 1, 0, .0225, 0, 1.12, true], [.035, .93, .94, -.4825, .51, 0, 1.06, 'glass'],
-    [.92, .93, .027, 0, .51, .47, 1.07, 'glass'],
-    ...[-.482, .482].flatMap(x => [-.48, .48].map<Part>(z => [.036, 1, .04, x, .5, z, .57])),
-    [.95, .025, .045, 0, .9875, .475, .63], [.04, .16, .043, .12, .54, .478, .61]],
+  shower: [[1, .045, 1, 0, .0225, 0, 1.12, true]],
 
   sofa: [
     ...legs(.07, .1, .12, .4, .36, .35),
@@ -151,6 +148,71 @@ export function addFurnitureModel(
   }
 
   const parts = models[model].map(build);
+  if (model === 'tv') {
+    if (item.tvStand !== false) display(false).forEach(build);
+    else {
+      build([1, 1, .23, 0, .5, 0, .72, true]);
+      build([.92, .88, .05, 0, .5, .13, .35, true]);
+    }
+  }
+  if (model === 'shower') {
+    const quarter = { front: 0, right: -1, back: 2, left: 1 }[item.showerFace ?? 'front'];
+    const face = quarter * Math.PI / 2;
+    const point = (u: number, v: number) => ({
+      x: (u * Math.cos(face) - v * Math.sin(face)) * item.w,
+      z: (u * Math.sin(face) + v * Math.cos(face)) * item.d,
+    });
+    const curved = item.showerType === 'curved';
+    const front = curved ? .29 : .48;
+    const rightHinge = item.showerHinge === 'right';
+    const pivot = point(rightHinge ? .48 : -.48, front);
+    const direction = (rightHinge ? -1 : 1) * (item.showerSwing === 'in' ? -1 : 1);
+    const animated: ((swing: number) => void)[] = [];
+    function panel(u: number, v: number, endU: number, endV: number, moves = false) {
+      const from = point(u, v);
+      const to = point(endU, endV);
+      const x = (from.x + to.x) / 2;
+      const z = (from.z + to.z) / 2;
+      const angle = Math.atan2(to.z - from.z, to.x - from.x);
+      const part = build([Math.hypot(to.x - from.x, to.z - from.z) / item.w + .003, .92, .028, 0, .51, 0, 1.13, 'glass']);
+      const place = (swing: number) => {
+        const dx = x - pivot.x;
+        const dz = z - pivot.z;
+        part.position(pivot.x + dx * Math.cos(swing) - dz * Math.sin(swing),
+          pivot.z + dx * Math.sin(swing) + dz * Math.cos(swing), angle + swing);
+      };
+      if (moves) {
+        part.mesh.userData.furnitureLeaf = 0;
+        if (!animated.length) {
+          const target = Number(furnitureLeafOpen(item, 0));
+          part.mesh.userData.opening = { key: 'shower:' + item.id, target,
+            apply: value => animated.forEach(draw => draw(direction * value * Math.PI * .43)) } satisfies OpeningMotion;
+        }
+        animated.push(place);
+      } else place(0);
+    }
+    panel(-.48, front, -.48, -.48);
+    panel(-.48, -.48, .48, -.48);
+    panel(.48, -.48, .48, front);
+    const segments = curved ? 12 : 1;
+    const arc = (u: number) => curved ? front + .2 * (Math.sqrt(1 - (u / .58) ** 2) - Math.sqrt(1 - (.48 / .58) ** 2)) / (1 - Math.sqrt(1 - (.48 / .58) ** 2)) : front;
+    for (let index = 0; index < segments; index += 1) {
+      const u = -.48 + .96 * index / segments;
+      const end = -.48 + .96 * (index + 1) / segments;
+      panel(u, arc(u), end, arc(end), true);
+    }
+    const handleU = rightHinge ? -.35 : .35;
+    const handlePoint = point(handleU, arc(handleU) + .024);
+    const handle = build([.035, .115, .04, 0, .52, 0, .58, true]);
+    handle.mesh.userData.furnitureLeaf = 0;
+    animated.push(swing => {
+      const dx = handlePoint.x - pivot.x;
+      const dz = handlePoint.z - pivot.z;
+      handle.position(pivot.x + dx * Math.cos(swing) - dz * Math.sin(swing),
+        pivot.z + dx * Math.sin(swing) + dz * Math.cos(swing), face + swing);
+    });
+    animated.forEach(draw => draw(direction * Number(furnitureLeafOpen(item, 0)) * Math.PI * .43));
+  }
   if (model === 'shelf') {
     const count = (value: number | undefined, fallback: number) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 8 ? value : fallback;
     const rows = count(item.shelfRows, 3);
@@ -175,6 +237,10 @@ export function addFurnitureModel(
     oven: [{ parts: [1, 2], pivot: .07, down: true }],
     dishwasher: [{ parts: [1, 2], pivot: .025, down: true }],
   };
+  if (appliance[model]) {
+    for (const x of [-.47, .47]) build([.06, 1, .88, x, .5, 0, .87]);
+    for (const y of [.03, .97]) build([.88, .06, .88, 0, y, 0, .92]);
+  }
   appliance[model]?.forEach(({ parts: leafParts, pivot, down }, index) => {
     const target = Number(furnitureLeafOpen(item, index));
     const apply = (value: number) => {

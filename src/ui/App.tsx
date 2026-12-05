@@ -64,6 +64,7 @@ export function App() {
   const appliedRevision = useRef(-1);
   const [mode, setMode] = useState<'plan' | 'orbit' | 'flight'>(project.view.is2D ? 'plan' : 'orbit');
   const [sceneError, setSceneError] = useState('');
+  const flightKeyHeld = useRef(false);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
@@ -174,16 +175,36 @@ export function App() {
   }, [openPanel]);
 
   useEffect(() => {
+    const isSceneTarget = (target: EventTarget | null) => target instanceof Node && stage.current?.contains(target);
+    function releaseFlightKey(event: KeyboardEvent) {
+      if (event.code === 'Digit5' || event.key === 'Control') flightKeyHeld.current = false;
+    }
+    function clearFlightKey() { flightKeyHeld.current = false; }
+
     function shortcuts(event: KeyboardEvent) {
-      if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.defaultPrevented) return;
+      if ((!event.ctrlKey && !event.metaKey) || event.defaultPrevented) return;
       const key = event.key.toLowerCase();
-      if (key === 's') {
+      if (key === 's' && !event.altKey) {
         event.preventDefault();
         if (!event.repeat) void files.save(event.shiftKey);
         return;
       }
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+      if (event.ctrlKey && isSceneTarget(target)) {
+        if (event.altKey && flightKeyHeld.current && event.key.startsWith('Arrow')) {
+          event.preventDefault();
+          if (!event.repeat) toggleAutoFlight();
+          return;
+        }
+        if (/^Digit[1-8]$/.test(event.code) && !event.altKey) {
+          event.preventDefault();
+          if (event.code === 'Digit5') flightKeyHeld.current = true;
+          if (!event.repeat) stage.current?.querySelector<HTMLButtonElement>('[data-scene-shortcut="' + event.code.at(-1) + '"]')?.click();
+          return;
+        }
+      }
+      if (event.altKey) return;
       if ((key === 'c' && group.length) || (key === 'v' && clipboard.current)) {
         event.preventDefault();
         if (!event.repeat) (key === 'c' ? copy : paste)();
@@ -194,8 +215,22 @@ export function App() {
       }
     }
     window.addEventListener('keydown', shortcuts);
-    return () => window.removeEventListener('keydown', shortcuts);
+    window.addEventListener('keyup', releaseFlightKey);
+    window.addEventListener('blur', clearFlightKey);
+    return () => {
+      window.removeEventListener('keydown', shortcuts);
+      window.removeEventListener('keyup', releaseFlightKey);
+      window.removeEventListener('blur', clearFlightKey);
+    };
   }, [files.save, group, project]);
+
+  function toggleAutoFlight() {
+    if (flightState.status === 'auto') scene.current?.flight.stopAuto();
+    else if (scene.current) {
+      scene.current.startAutoFlight();
+      setMode('flight');
+    }
+  }
 
   return (
     <main className="workspace">
@@ -209,7 +244,7 @@ export function App() {
               files.openInput(file);
             }} />
           <IconButton icon="newScene" label="Yeni sahne" onClick={startNewScene} />
-          <IconButton icon="folder" label="JSON aç" onClick={() => void files.choose()} />
+          <IconButton icon="folder" label="JSON aç" title="Dosya Aç" onClick={() => void files.choose()} />
           <IconButton icon="save" label="Kaydet" className="primary" onClick={() => void files.save(false)} />
           <IconButton icon="saveAs" label="Farklı Kaydet" onClick={() => void files.save(true)} />
           <IconButton icon="panel" label={panelVisible ? 'Sağ paneli gizle' : 'Sağ paneli göster'}
@@ -236,26 +271,20 @@ export function App() {
             label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />
           <div className="toolbar-stack">
             <div className="toolbar" role="group" aria-label="Görünüm araçları">
-              <IconButton ref={newMaterialButton} icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
+              <IconButton ref={newMaterialButton} data-scene-shortcut="1" aria-keyshortcuts="Control+1" icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
                 aria-controls="new-material-panel" onClick={() => setOpenPanel(openPanel === 'new' ? null : 'new')} />
-              <IconButton ref={sceneContentButton} icon="sceneList" label="Sahne İçeriği" aria-expanded={openPanel === 'content'}
+              <IconButton ref={sceneContentButton} data-scene-shortcut="2" aria-keyshortcuts="Control+2" icon="sceneList" label="Sahne İçeriği" aria-expanded={openPanel === 'content'}
                 aria-controls="scene-content-panel" onClick={() => setOpenPanel(openPanel === 'content' ? null : 'content')} />
               <span className="toolbar-divider" aria-hidden="true" />
-              <IconButton icon="plan" label="2D Plan" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
-              <IconButton icon="cube" label="3D Orbit" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
+              <IconButton icon="plan" label="2D Plan" data-scene-shortcut="3" aria-keyshortcuts="Control+3" aria-pressed={mode === 'plan'} onClick={() => setMode('plan')} />
+              <IconButton icon="cube" label="3D Orbit" data-scene-shortcut="4" aria-keyshortcuts="Control+4" aria-pressed={mode === 'orbit'} onClick={() => setMode('orbit')} />
               <FlightModeButton active={mode === 'flight'} auto={flightState.status === 'auto'} disabled={!!sceneError}
-                toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={() => {
-                  if (flightState.status === 'auto') scene.current?.flight.stopAuto();
-                  else {
-                    scene.current?.startAutoFlight();
-                    setMode('flight');
-                  }
-                }} />
-              <IconButton icon="frame" label="Ortala" onClick={() => scene.current?.frame()} />
+                toggle={() => setMode(mode === 'flight' ? 'orbit' : 'flight')} toggleAuto={toggleAutoFlight} />
+              <IconButton icon="frame" label="Ortala" data-scene-shortcut="6" aria-keyshortcuts="Control+6" onClick={() => scene.current?.frame()} />
               <span className="toolbar-divider" aria-hidden="true" />
-              <IconButton icon="move" label="Taşı" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
+              <IconButton icon="move" label="Taşı" data-scene-shortcut="7" aria-keyshortcuts="Control+7" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
-              <IconButton icon="transform" label="Dönüştür" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
+              <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="8" aria-keyshortcuts="Control+8" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
               <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
@@ -347,7 +376,7 @@ export function App() {
           )}
           {furniture && (
             <FurnitureProperties
-              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
+              key={[furniture.id, furniture.color, furniture.covering, furniture.bedSize, furniture.tvStand, furniture.showerType, furniture.showerFace, furniture.showerHinge, furniture.showerSwing, furniture.cabinetDoors, furniture.shelfRows, furniture.shelfColumns, ...furnitureFields.map(field => furniture[field])].join('/')}
               furniture={furniture}
               apply={(fields, color, covering, options) => {
                 const edited = editFurniture(project, furniture.id, fields, snap, color);

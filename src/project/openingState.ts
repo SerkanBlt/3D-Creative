@@ -14,7 +14,7 @@ export function cabinetLeafOpen(item: Furniture, index: number) {
 export function furnitureDoorCount(item: Furniture) {
   if (item.model === 'cabinet') return cabinetDoorCount(item);
   if (item.model === 'fridge') return 2;
-  return ['washer', 'dryer', 'oven', 'microwave', 'dishwasher'].includes(item.model ?? '') ? 1 : 0;
+  return ['washer', 'dryer', 'oven', 'microwave', 'dishwasher', 'shower'].includes(item.model ?? '') ? 1 : 0;
 }
 
 export function furnitureLeafOpen(item: Furniture, index: number) {
@@ -74,7 +74,8 @@ export function toggleOpening(project: Project, selection: Selection, leaf?: num
   return project;
 }
 
-export interface FurnitureOptions { cabinetDoors?: number; bedSize?: 'single' | 'double'; shelfRows?: number; shelfColumns?: number }
+export type FurnitureOptions = Pick<Furniture, 'cabinetDoors' | 'bedSize' | 'shelfRows' | 'shelfColumns' |
+  'tvStand' | 'showerType' | 'showerFace' | 'showerHinge' | 'showerSwing'>;
 
 export function applyFurnitureOptions(project: Project, id: number, options: FurnitureOptions) {
   const item = project.objects.find(entry => entry.id === id);
@@ -86,6 +87,19 @@ export function applyFurnitureOptions(project: Project, id: number, options: Fur
   }
   if (item.model === 'bed' && options.bedSize && (item.bedSize ?? 'double') !== options.bedSize) {
     next = { ...item, bedSize: options.bedSize, w: options.bedSize === 'single' ? .9 : 1.6 };
+  }
+  if (item.model === 'tv' && options.tvStand !== undefined && options.tvStand !== (item.tvStand ?? true)) {
+    next = { ...next, tvStand: options.tvStand };
+  }
+  if (item.model === 'shower') {
+    const showerType = options.showerType ?? item.showerType ?? 'square';
+    const showerFace = options.showerFace ?? item.showerFace ?? 'front';
+    const showerHinge = options.showerHinge ?? item.showerHinge ?? 'left';
+    const showerSwing = options.showerSwing ?? item.showerSwing ?? 'out';
+    if (showerType !== (item.showerType ?? 'square') || showerFace !== (item.showerFace ?? 'front')
+      || showerHinge !== (item.showerHinge ?? 'left') || showerSwing !== (item.showerSwing ?? 'out')) {
+      next = { ...next, showerType, showerFace, showerHinge, showerSwing };
+    }
   }
   if (item.model === 'shelf') {
     for (const key of ['shelfRows', 'shelfColumns'] as const) {

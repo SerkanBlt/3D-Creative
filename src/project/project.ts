@@ -1,6 +1,6 @@
 import defaults from './legacy-defaults.json';
 import { attachedDoor, wallOpeningArea } from './architecture';
-import type { Project } from './schema';
+import type { Furniture, Project } from './schema';
 
 type RecordValue = Record<string, unknown>;
 const isRecord = (value: unknown): value is RecordValue =>
@@ -89,13 +89,18 @@ export function migrateProject(input: unknown): Project {
       color: legacy ? '#f6f3eb' : color(row.color) ? row.color : '#f6f3eb',
       h: number(row.h, Math.min(area.w, area.d) < .09 ? .85 : 2.6, .05, 2.6) };
   }));
-  const objects = unique(list('objects').map(value => {
+  const objects = unique(list('objects').map((value): Furniture => {
     const row = record(value, 'Geçersiz mobilya.');
     if (!safeID(row.id) || typeof row.name !== 'string' || !color(row.color)) {
       throw new Error('Geçersiz mobilya kimliği, adı veya rengi.');
     }
     return { ...row, ...footprint(row, .05, 10), id: row.id, name: row.name, color: row.color,
-      h: required(row, 'h', .05, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10) };
+      h: required(row, 'h', .05, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10),
+      tvStand: typeof row.tvStand === 'boolean' ? row.tvStand : undefined,
+      showerType: row.showerType === 'square' || row.showerType === 'curved' ? row.showerType : undefined,
+      showerFace: row.showerFace === 'front' || row.showerFace === 'right' || row.showerFace === 'back' || row.showerFace === 'left' ? row.showerFace : undefined,
+      showerHinge: row.showerHinge === 'left' || row.showerHinge === 'right' ? row.showerHinge : undefined,
+      showerSwing: row.showerSwing === 'out' || row.showerSwing === 'in' ? row.showerSwing : undefined };
   }));
   const windows = openings(data, 'windows', legacy).map(value => {
     const row = record(value, 'Geçersiz pencere.');

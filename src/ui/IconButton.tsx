@@ -77,9 +77,9 @@ interface IconButtonProps extends ComponentPropsWithRef<'button'> {
   label: string;
 }
 
-export function IconButton({ icon, label, className = '', type = 'button', children, ...props }: IconButtonProps) {
+export function IconButton({ icon, label, className = '', type = 'button', title = label, children, ...props }: IconButtonProps) {
   return (
-    <button {...props} type={type} className={('icon-button ' + className).trim()} aria-label={label} title={label}>
+    <button {...props} type={type} className={('icon-button ' + className).trim()} aria-label={label} title={title}>
       <Icon name={icon} />
       {children}
     </button>

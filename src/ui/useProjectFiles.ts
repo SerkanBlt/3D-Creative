@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parseProject } from '../project/project';
 import type { Project } from '../project/schema';
 
@@ -32,7 +32,14 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
   const saving = useRef(false);
   const [name, setName] = useState('Yeni proje');
   const [error, setError] = useState('');
-  const [status, setStatus] = useState('');
+  const [notice, setNotice] = useState({ text: '', timed: false });
+  const status = notice.text;
+  function setStatus(text: string, timed = false) { setNotice({ text, timed }); }
+  useEffect(() => {
+    if (!notice.timed) return;
+    const timeout = window.setTimeout(() => setNotice(current => current === notice ? { text: '', timed: false } : current), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
   const [saveName, setSaveName] = useState<string | null>(null);
   const native = window as unknown as PickerWindow;
 
@@ -96,7 +103,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     remembered.current = file;
     setName(basename(file));
     setError('');
-    setStatus('Proje indirildi.');
+    setStatus('Proje indirildi.', true);
   }
 
   async function save(as: boolean) {
@@ -130,7 +137,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
       handle.current = target;
       setName(basename(target.name));
       setError('');
-      setStatus('Proje kaydedildi.');
+      setStatus('Proje kaydedildi.', true);
     } catch (cause) {
       if (aborted(cause) || ticket !== revision.current) return;
       if (cause instanceof DOMException && cause.name === 'SecurityError') setSaveName(suggestion());

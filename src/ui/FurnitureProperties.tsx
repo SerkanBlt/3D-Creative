@@ -11,11 +11,17 @@ interface Props {
   remove: () => void;
 }
 
+function parseFace(value: FormDataEntryValue | null) {
+  return value === 'right' || value === 'back' || value === 'left' ? value : 'front';
+}
+
 export function FurnitureProperties({ furniture, apply, remove, toggleOpening }: Props) {
   const { x, y, z, w, d, h, a } = furniture;
   const cabinet = furniture.model === 'cabinet';
   const bed = furniture.model === 'bed';
   const shelf = furniture.model === 'shelf';
+  const tv = furniture.model === 'tv';
+  const shower = furniture.model === 'shower';
   const doors = furnitureDoorCount(furniture);
   const openLeaves = Array.from({ length: doors }, (_, index) => index)
     .filter(index => furnitureLeafOpen(furniture, index)).length;
@@ -25,6 +31,11 @@ export function FurnitureProperties({ furniture, apply, remove, toggleOpening }:
       apply={(values, data) => apply({
         x: values.x, y: values.y, z: values.z, w: values.w, d: values.d, h: values.h, a: values.a,
       }, String(data.get('color')), String(data.get('covering')), {
+        tvStand: tv ? data.get('tvStand') === 'stand' : undefined,
+        showerType: shower && data.get('showerType') === 'curved' ? 'curved' : 'square',
+        showerFace: shower ? parseFace(data.get('showerFace')) : undefined,
+        showerHinge: data.get('showerHinge') === 'right' ? 'right' : 'left',
+        showerSwing: data.get('showerSwing') === 'in' ? 'in' : 'out',
         cabinetDoors: cabinet ? Number(data.get('cabinetDoors')) : undefined,
         shelfRows: shelf ? Number(data.get('shelfRows')) : undefined,
         shelfColumns: shelf ? Number(data.get('shelfColumns')) : undefined,
@@ -46,6 +57,32 @@ export function FurnitureProperties({ furniture, apply, remove, toggleOpening }:
             <input type="number" min="1" max="8" step="1" required name={key} defaultValue={furniture[key] ?? (index ? 2 : 3)} />
           </label>
         ))}
+      </> : tv ? <label className="property-row"><span>TV ayağı</span>
+        <select name="tvStand" defaultValue={furniture.tvStand === false ? 'wall' : 'stand'}>
+          <option value="stand">Ayaklı</option><option value="wall">Ayaksız</option>
+        </select>
+      </label> : shower ? <>
+        <label className="property-row"><span>Duşakabin tipi</span>
+          <select name="showerType" defaultValue={furniture.showerType ?? 'square'}>
+            <option value="square">Düz kapı yüzü</option><option value="curved">Dairesel kapı yüzü</option>
+          </select>
+        </label>
+        <label className="property-row"><span>Kapı yüzeyi</span>
+          <select name="showerFace" defaultValue={furniture.showerFace ?? 'front'}>
+            <option value="front">Ön</option><option value="right">Sağ</option>
+            <option value="back">Arka</option><option value="left">Sol</option>
+          </select>
+        </label>
+        <label className="property-row"><span>Menteşe tarafı</span>
+          <select name="showerHinge" defaultValue={furniture.showerHinge ?? 'left'}>
+            <option value="left">Sol</option><option value="right">Sağ</option>
+          </select>
+        </label>
+        <label className="property-row"><span>Kapı açılma yönü</span>
+          <select name="showerSwing" defaultValue={furniture.showerSwing ?? 'out'}>
+            <option value="out">Dışa</option><option value="in">İçe</option>
+          </select>
+        </label>
       </> : undefined}
       material={<>
         <CoveringPicker kind="objects" value={furniture.covering} />

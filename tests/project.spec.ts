@@ -439,6 +439,8 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   await expect.poll(async () => (await read()).writes.length).toBe(3);
   expect((await read()).pickCount).toBe(2);
   expect(JSON.parse((await read()).writes[2]).objects).toHaveLength(0);
+  await expect(stage.getByRole('status')).toHaveText('Proje kaydedildi.');
+  await expect(stage.getByRole('status')).toBeHidden({ timeout: 6500 });
 });
 
 test('güneş yönü gölgeyi değiştirir ve sağ panel sahneye yer açar', async ({ page }) => {
@@ -911,4 +913,90 @@ test('en yüksek duvar sınırın altındayken farklı yükseklikteki duvarları
   const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
   expect(saved.walls[0].h).toBeCloseTo(1.71);
   expect(saved.walls[1].h).toBeCloseTo(2.21);
+});
+
+test('TV ve duşakabin ayarlarını uygular ve proje kaydına taşır', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'JSON aç' })).toHaveAttribute('title', 'Dosya Aç');
+  const fixture = { version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+    objects: ['tv', 'shower'].map((model, index) => ({
+      id: 1 + index, name: index ? 'Duşakabin' : 'TV', model, x: index * 2, y: 0,
+      z: 0, w: 1, d: .9, a: 0, h: 1.8, color: '#ccddee',
+    })),
+  };
+  await page.getByLabel('Proje dosyası').setInputFiles({
+    name: 'modeller.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(fixture)),
+  });
+  await showPanel(page, 'Sahne İçeriği');
+  await page.getByRole('button', { name: 'TV', exact: true }).click();
+  await page.getByLabel('TV ayağı').selectOption('wall');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await showPanel(page, 'Sahne İçeriği');
+  await page.getByRole('button', { name: 'Duşakabin', exact: true }).click();
+  await page.getByLabel('Duşakabin tipi').selectOption('curved');
+  await page.getByLabel('Kapı yüzeyi').selectOption('right');
+  await page.getByLabel('Menteşe tarafı').selectOption('right');
+  await page.getByLabel('Kapı açılma yönü').selectOption('in');
+  await page.getByRole('button', { name: 'Uygula' }).click();
+  await page.getByRole('button', { name: 'Kapakları aç' }).click();
+  await expect(page.getByRole('button', { name: 'Kapakları kapat' })).toBeVisible();
+  const pendingDownload = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pendingDownload).path())!, 'utf8'));
+  expect(saved.objects[0]).toMatchObject({ tvStand: false });
+  expect(saved.objects[1]).toMatchObject({ showerType: 'curved', showerFace: 'right', showerHinge: 'right',
+    showerSwing: 'in', applianceLeaves: [true] });
+});
+
+test('sahne kısayolları araçları ve otomatik uçuşu açar', async ({ page }) => {
+  await page.goto('/');
+  const canvas = page.locator('canvas');
+  await canvas.focus();
+  await page.keyboard.press('Control+1');
+  await expect(page.getByRole('complementary', { name: 'Yeni Malzeme' })).toBeVisible();
+  await page.keyboard.press('Control+2');
+  await expect(page.getByRole('complementary', { name: 'Sahne İçeriği' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await canvas.focus();
+  await page.keyboard.press('Control+3');
+  await expect(page.getByRole('button', { name: '2D Plan' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Control+4');
+  await expect(page.getByRole('button', { name: '3D Orbit' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Control+7');
+  await expect(page.getByRole('button', { name: 'Taşı', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Control+8');
+  await expect(page.getByRole('button', { name: 'Dönüştür', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.down('Control');
+  await page.keyboard.down('5');
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.keyboard.up('5');
+  await page.keyboard.up('Control');
+  await expect(page.getByText('Otomatik uçuş · Esc ile durdur')).toBeVisible();
+});
+
+test('otomatik oda turunda balık gözü gölgelendiricisini derler', async ({ page }) => {
+  await page.addInitScript(() => {
+    const originalFrame = window.requestAnimationFrame.bind(window);
+    let tick = 0;
+    window.requestAnimationFrame = callback => originalFrame(time => callback(time + ++tick * 50));
+    const originalSource = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function(shader, source) {
+      if (source.includes('float radiusSquared') && source.includes('uniform float lens')) {
+        document.documentElement.dataset.roomLens = 'true';
+      }
+      originalSource.call(this, shader, source);
+    };
+  });
+  const shaderErrors: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && /shader/i.test(message.text())) shaderErrors.push(message.text());
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Uçuş', exact: true }).hover();
+  await page.getByRole('button', { name: 'Otomatik uçuş', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-room-lens', 'true', { timeout: 20000 });
+  await expect(page.locator('canvas')).toBeVisible();
+  expect(shaderErrors).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Otomatik uçuş · Esc ile durdur')).toBeHidden();
 });

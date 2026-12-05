@@ -10,6 +10,7 @@ import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/move
 import { createPlan, disposePlan } from './geometry';
 import type { AlignmentGuide } from '../project/alignment';
 import { planAutoFlight } from './autoFlight';
+import { RoomLens } from './RoomLens';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
@@ -33,6 +34,7 @@ export class SceneManager {
   private readonly camera = new PerspectiveCamera(42);
   private readonly top = new OrthographicCamera();
   private readonly controls = new OrbitControls(this.camera, this.renderer.domElement);
+  private roomLens?: RoomLens;
   private readonly observer: ResizeObserver;
   private readonly bounds = new Box3();
   private plan?: ReturnType<typeof createPlan>;
@@ -188,6 +190,9 @@ export class SceneManager {
       (event.clientX - rect.left) / rect.width * 2 - 1,
       -(event.clientY - rect.top) / rect.height * 2 + 1,
     );
+    if (this.mode === 'flight' && this.flight.roomLens > 0) {
+      this.roomLens?.pointerToScene(pointer, rect.width / rect.height, this.flight.roomLens);
+    }
     this.raycaster.setFromCamera(pointer, this.mode === 'plan' ? this.top : this.camera);
     return true;
   }
@@ -565,7 +570,10 @@ export class SceneManager {
   };
 
   private draw = () => {
-    this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
+    if (this.mode === 'flight' && this.flight.roomLens > 0) {
+      this.roomLens ??= new RoomLens();
+      this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
+    } else this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
     this.projectionListener?.();
   };
 
@@ -591,6 +599,7 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('pointermove', this.previewMove);
     this.renderer.domElement.removeEventListener('pointercancel', this.cancelPointer);
     this.renderer.domElement.removeEventListener('lostpointercapture', this.cancelPointer);
+    this.roomLens?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

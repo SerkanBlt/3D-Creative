@@ -4,6 +4,7 @@ export interface FlightPose {
   z: number;
   yaw: number;
   pitch: number;
+  roomLens?: number;
 }
 
 export interface FlightFrame extends FlightPose { time: number }
@@ -23,6 +24,7 @@ function isFrame(value: unknown): value is FlightFrame {
   if (!value || typeof value !== 'object') return false;
   const frame = value as Record<string, unknown>;
   return [...poseKeys, 'time'].every(key => typeof frame[key] === 'number' && Number.isFinite(frame[key]))
+    && (frame.roomLens === undefined || (typeof frame.roomLens === 'number' && frame.roomLens >= 0 && frame.roomLens <= 1))
     && Number.isSafeInteger(frame.time) && Math.abs(frame.pitch as number) < Math.PI / 2;
 }
 
@@ -56,5 +58,6 @@ export function sampleFlight(frames: FlightFrame[], time: number): FlightPose {
   return {
     x: lerp(a.x, b.x), y: lerp(a.y, b.y), z: lerp(a.z, b.z),
     yaw: wrap(a.yaw + wrap(b.yaw - a.yaw) * t), pitch: lerp(a.pitch, b.pitch),
+    ...(a.roomLens !== undefined || b.roomLens !== undefined ? { roomLens: lerp(a.roomLens ?? 0, b.roomLens ?? 0) } : {}),
   };
 }

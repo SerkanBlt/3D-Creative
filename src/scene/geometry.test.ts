@@ -144,3 +144,18 @@ it('buzdolabının ayrı kapaklarını ve fırının aşağı açılan kapağın
   expect(motions[2].rotation.x).toBeGreaterThan(1);
   disposePlan(plan);
 });
+
+it.each(['cabinet', 'fridge', 'washer', 'dryer', 'oven', 'microwave', 'dishwasher', 'shower'])(
+  'açılan %s modelinin iç hacmini gövdeyle doldurmaz', model => {
+    const project = migrateProject({
+      version: 4, floors: [], walls: [], windows: [], doors: [], labels: [],
+      objects: [{ id: 1, name: model, model, x: 0, y: 0, z: 0, w: 1, d: 1, a: 0, h: 1,
+        color: '#ccddee', cabinetOpen: true, applianceLeaves: [true, true] }],
+    });
+    const plan = createPlan(project);
+    const interior = new Vector3(0, .66, 0);
+    expect(plan.children.some(part => new Box3().setFromObject(part).containsPoint(interior))).toBe(false);
+    expect(plan.children.some(part => part.userData.furnitureLeaf === 0)).toBe(true);
+    disposePlan(plan);
+  },
+);

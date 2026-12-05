@@ -42,18 +42,21 @@ export function planAutoFlight(project: Project, start: FlightPose, bounds: Box3
   if (!areas.length) areas.push({ x: center.x, z: center.z, y: start.y, w: 2, d: 2 });
 
   for (const room of areas) {
-    const points = [[-.32, -.28], [.32, -.28], [-.32, .28], [.32, .28], [0, 0]];
+    const points = [[0, 0], [-.32, -.28], [.32, -.28], [-.32, .28], [.32, .28]];
     const edge = points.map(([x, z]) => ({ x: room.x + x * room.w, z: room.z + z * room.d }))
       .find(point => columnClear(point.x, room.y, point.z));
     if (!edge) continue;
-    const yaw = yawToward(edge.x, edge.z, room.x, room.z);
+    const yaw = edge.x === room.x && edge.z === room.z ? frames.at(-1)!.yaw : yawToward(edge.x, edge.z, room.x, room.z);
     const last = frames.at(-1)!;
     path({ ...last, y: ceiling, pitch: -.48 }, 1350);
     path({ x: edge.x, y: ceiling, z: edge.z, yaw, pitch: -.48 }, 1500);
     path({ x: edge.x, y: room.y, z: edge.z, yaw: yaw - Math.PI / 4, pitch: -.14 }, 1650);
-    append({ x: edge.x, y: room.y, z: edge.z, yaw: yaw - Math.PI / 4, pitch: -.14 }, 750);
-    append({ x: edge.x, y: room.y, z: edge.z, yaw: yaw + Math.PI / 4, pitch: -.14 }, 2500);
-    append({ x: edge.x, y: room.y, z: edge.z, yaw: yaw + Math.PI / 4, pitch: -.14 }, 650);
+    const scan = { x: edge.x, y: room.y, z: edge.z, yaw: yaw - Math.PI / 4, pitch: -.14 };
+    append({ ...scan, roomLens: 1 }, 900);
+    for (let quarter = 1; quarter <= 4; quarter += 1) {
+      append({ ...scan, yaw: scan.yaw + quarter * Math.PI / 2, roomLens: 1 }, 1700);
+    }
+    append({ ...scan }, 900);
   }
   return frames;
 }

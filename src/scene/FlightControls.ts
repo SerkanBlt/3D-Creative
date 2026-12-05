@@ -20,6 +20,8 @@ export class FlightControls {
   private playing = false;
   private auto: FlightFrame[] | null = null;
   private autoTime = 0;
+  roomLens = 0;
+  private normalFov = 42;
   private raf = 0;
   private lastTick = 0;
   private lastUpdate = 0;
@@ -102,6 +104,7 @@ export class FlightControls {
     this.stopRecording();
     this.pause();
     this.clearInput();
+    this.normalFov = this.camera.fov;
     this.auto = frames;
     this.autoTime = 0;
     this.canvas.focus({ preventScroll: true });
@@ -111,6 +114,8 @@ export class FlightControls {
   stopAuto() {
     if (!this.auto) return;
     this.auto = null;
+    this.setRoomLens(0);
+    this.render();
     this.notify();
   }
 
@@ -227,6 +232,13 @@ export class FlightControls {
     if (forwards || sideways || rise || turn) this.aim();
   }
 
+  private setRoomLens(amount: number) {
+    if (this.roomLens === amount) return;
+    this.roomLens = amount;
+    this.camera.fov = this.normalFov + (112 - this.normalFov) * amount;
+    this.camera.updateProjectionMatrix();
+  }
+
   private tick = (now: number) => {
     const elapsed = now - this.lastTick;
     this.lastTick = now;
@@ -234,6 +246,7 @@ export class FlightControls {
       const duration = this.auto.at(-1)!.time;
       this.autoTime = Math.min(duration, this.autoTime + Math.min(elapsed, 65));
       const pose = sampleFlight(this.auto, this.autoTime);
+      this.setRoomLens(pose.roomLens ?? 0);
       const destination = new Vector3(pose.x, pose.y, pose.z);
       const delta = destination.sub(this.camera.position);
       delta.clampLength(0, Math.min(elapsed, 65) * .0018);

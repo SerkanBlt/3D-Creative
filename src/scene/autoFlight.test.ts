@@ -4,7 +4,7 @@ import { doorPose } from '../project/doorPose';
 import { migrateProject } from '../project/project';
 import { planAutoFlight } from './autoFlight';
 
-it('mevcut konumdan yükselir ve her zeminde sabit konumlu 90° tarama oluşturur', () => {
+it('mevcut konumdan yükselir ve her zeminde sabit konumlu 360° balık gözü taraması oluşturur', () => {
   const project = migrateProject({
     version: 4, objects: [], doors: [], windows: [], walls: [], labels: [],
     floors: [{ x: 0, y: 0, w: 3, d: 3 }, { x: 4, y: 0, w: 3, d: 3 }],
@@ -14,10 +14,15 @@ it('mevcut konumdan yükselir ve her zeminde sabit konumlu 90° tarama oluşturu
   expect(frames[0]).toEqual({ ...start, time: 0 });
   expect(frames[4].y).toBeGreaterThan(2.6);
   expect(frames[4].yaw - start.yaw).toBeCloseTo(Math.PI * 2);
-  const scans = frames.filter((frame, i) => i > 0 && frame.time - frames[i - 1].time === 2500);
-  expect(scans).toHaveLength(2);
-  expect(scans[0].x).toBeLessThan(3);
-  expect(scans[1].x).toBeGreaterThan(4);
+  const scans = frames.filter(frame => frame.roomLens === 1);
+  expect(scans).toHaveLength(10);
+  for (const scan of [scans.slice(0, 5), scans.slice(5)]) {
+    expect(new Set(scan.map(({ x, y, z }) => [x, y, z].join(','))).size).toBe(1);
+    expect(scan[4].yaw - scan[0].yaw).toBeCloseTo(2 * Math.PI);
+  }
+  expect(scans[0].x).toBe(1.5);
+  expect(scans[5].x).toBe(5.5);
+  expect(frames.at(-1)?.roomLens).toBeUndefined();
 });
 
 it('sağ menteşe ve sol sürgü yönünü korur', () => {
