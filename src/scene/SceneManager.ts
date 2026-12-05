@@ -10,6 +10,7 @@ import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/move
 import { createPlan, disposePlan } from './geometry';
 import type { AlignmentGuide } from '../project/alignment';
 import { planAutoFlight } from './autoFlight';
+import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
@@ -29,6 +30,7 @@ interface Drag {
 
 export class SceneManager {
   private readonly scene = new Scene();
+  private readonly grid = new GroundGrid();
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly camera = new PerspectiveCamera(42);
@@ -44,6 +46,7 @@ export class SceneManager {
   private colliders: FlightCollider[] = [];
   private readonly openings: OpeningAnimation;
   private extent = 1;
+  private planZoom = 1;
   private readonly raycaster = new Raycaster();
   private readonly outlineMaterial = new LineBasicMaterial({ color: '#5fda84', toneMapped: false });
   private outlines: LineSegments<EdgesGeometry, LineBasicMaterial>[] = [];
@@ -77,7 +80,7 @@ export class SceneManager {
     this.sunlight.shadow.bias = -.0002;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
-    this.scene.add(new HemisphereLight('#edf3ff', '#7c6856', 1.55), this.sunlight, this.sunlight.target);
+    this.scene.add(new HemisphereLight('#edf3ff', '#7c6856', 1.55), this.sunlight, this.sunlight.target, this.grid);
     this.renderer.domElement.setAttribute('aria-label', '3D sahne');
     this.renderer.domElement.addEventListener('webglcontextrestored', this.draw);
     this.host.append(this.renderer.domElement);
@@ -88,6 +91,7 @@ export class SceneManager {
     this.renderer.domElement.addEventListener('pointercancel', this.cancelPointer);
     this.renderer.domElement.addEventListener('lostpointercapture', this.cancelPointer);
     window.addEventListener('keydown', this.cancelByKey);
+    window.addEventListener('wheel', this.zoomWheel, { passive: false });
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
     this.controls.addEventListener('start', this.stopFocus);
@@ -115,6 +119,8 @@ export class SceneManager {
     if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
     this.scene.background = new Color(this.backgroundColor ?? project.view.backgroundColor ?? (project.view.darkScene ? '#202731' : '#deded6'));
+    this.grid.fit(this.bounds);
+    this.grid.setBackground(this.scene.background);
     this.fitLight(this.bounds);
     if (resetView) this.setMode(project.view.is2D ? 'plan' : 'orbit');
     else this.draw();
@@ -165,6 +171,7 @@ export class SceneManager {
   setSceneColors(background: string, light: string) {
     this.backgroundColor = background;
     this.scene.background = new Color(background);
+    this.grid.setBackground(this.scene.background);
     this.sunlight.color.set(light);
     this.draw();
   }
@@ -344,7 +351,7 @@ export class SceneManager {
   }
 
   private flightSpawn() {
-    const floor = this.project?.floors[0];
+    const floor = this.project?.floors.find(item => !item.hidden);
     const center = this.bounds.getCenter(new Vector3());
     const x = floor ? floor.x + floor.w / 2 : center.x;
     const y = (floor?.z ?? 0) + 1.6;
@@ -381,6 +388,7 @@ export class SceneManager {
     const wasFlying = this.mode === 'flight';
     if (wasFlying) this.flight.leave();
     this.mode = mode;
+    this.grid.visible = mode !== 'flight';
     if (this.project && (wasFlying || mode === 'flight')) {
       this.setProject(this.project, false, false);
       const group = this.selectionGroup;
@@ -412,6 +420,7 @@ export class SceneManager {
     const halfFov = Math.min(halfVertical, Math.atan(Math.tan(halfVertical) * aspect));
     const distance = radius * 1.05 / Math.sin(halfFov) / zoom;
     this.extent = radius * 1.13 / zoom;
+    this.planZoom = 1;
     this.camera.near = Math.max(.002, radius / 2500);
     this.camera.far = Math.max(radius * 100, distance * 3);
     this.controls.minDistance = radius * .02;
@@ -472,6 +481,7 @@ export class SceneManager {
     const rect = this.renderer.domElement.getBoundingClientRect();
     if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
     const floors = this.project?.floors.flatMap(floor => {
+      if (floor.hidden) return [];
       const point = this.planPointAt(clientX, clientY, floor.z);
       if (!point || point.x < floor.x || point.x > floor.x + floor.w || point.y < floor.y || point.y > floor.y + floor.d) return [];
       return [{ ...point, z: floor.z }];
@@ -553,6 +563,28 @@ export class SceneManager {
     return Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
   }
 
+  private zoomWheel = (event: WheelEvent) => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault();
+    if (this.mode !== 'plan' || event.target !== this.renderer.domElement) return;
+    event.preventDefault();
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.host.clientHeight : 1;
+    this.zoomBy(Math.exp(-Math.max(-100, Math.min(100, event.deltaY * unit)) * .003));
+  };
+
+  zoomBy(factor: number) {
+    if (this.mode === 'flight') return;
+    this.stopFocus();
+    if (this.mode === 'plan') {
+      this.planZoom = Math.max(.1, Math.min(15, this.planZoom * factor));
+      this.resize();
+    } else {
+      if (factor > 1) this.controls.dollyIn(1 / factor);
+      else this.controls.dollyOut(factor);
+      this.controls.update();
+      this.draw();
+    }
+  }
+
   private resize = () => {
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
@@ -561,7 +593,7 @@ export class SceneManager {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
-    this.top.top = this.extent / Math.min(aspect, 1);
+    this.top.top = this.extent / (Math.min(aspect, 1) * this.planZoom);
     this.top.bottom = -this.top.top;
     this.top.right = this.top.top * aspect;
     this.top.left = -this.top.right;
@@ -584,6 +616,7 @@ export class SceneManager {
     this.flight.dispose();
     this.openings.dispose();
     window.removeEventListener('keydown', this.cancelByKey);
+    window.removeEventListener('wheel', this.zoomWheel);
     this.observer.disconnect();
     this.controls.removeEventListener('change', this.draw);
     this.controls.dispose();
@@ -599,6 +632,7 @@ export class SceneManager {
     this.renderer.domElement.removeEventListener('pointermove', this.previewMove);
     this.renderer.domElement.removeEventListener('pointercancel', this.cancelPointer);
     this.renderer.domElement.removeEventListener('lostpointercapture', this.cancelPointer);
+    this.grid.dispose();
     this.roomLens?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

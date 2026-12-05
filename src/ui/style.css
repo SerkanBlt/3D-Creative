@@ -373,6 +373,10 @@ aside li svg { color: var(--muted); }
   padding: .35rem;
 }
 .scene-group ul { max-height: none; margin: 0; padding: .25rem; }
+.scene-group li { display: flex; align-items: center; gap: .2rem; }
+.scene-group li button:first-child { flex: 1; }
+.scene-group li[data-hidden="true"] button:first-child { opacity: .55; }
+.scene-group li .visibility-button { display: inline-grid; width: 1.8rem; height: 1.8rem; padding: 0; }
 .scene-group li + li { margin-top: .2rem; }
 .scene-group li .scene-item-icon { display: flex; flex: 0 0 auto; }
 .scene-group li .scene-item-icon svg { width: 1.15rem; height: 1.15rem; color: inherit; }

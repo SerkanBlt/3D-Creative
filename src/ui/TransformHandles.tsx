@@ -41,6 +41,7 @@ interface Drag {
 
 export function TransformHandles({ scene, project, selection, snap, onlyRotation, apply }: Props) {
   const active = useRef<Drag | null>(null);
+  const rotationGesture = useRef(false);
   const preview = useRef<Project | null>(null);
   const [positions, setPositions] = useState<{ handle: TransformHandle; x: number; y: number; size?: number }[]>([]);
 
@@ -105,6 +106,10 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
   }, [scene, project, selection, onlyRotation]);
 
   function begin(event: PointerEvent<HTMLButtonElement>, handle: TransformHandle) {
+    if (handle === 'rotate') {
+      rotationGesture.current = event.ctrlKey;
+      if (!event.ctrlKey) return;
+    }
     const target = transformTarget(project, selection);
     if (!target || event.button !== 0 || active.current) return;
     const plane = target.z + target.h / 2;
@@ -132,7 +137,7 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         ? sign * ((point.x - origin.x) * Math.cos(angle) + (point.y - origin.y) * Math.sin(angle))
         : sign * (horizontal ? dx : dy) * drag.meters;
     }
-    const shouldSnap = snap && !event.ctrlKey;
+    const shouldSnap = drag.handle !== 'rotate' && snap && !event.ctrlKey;
     const nearby = shouldSnap ? snapResize(drag.project, drag.selection, drag.target, drag.handle, amount) : undefined;
     return transformSelection(drag.project, drag.selection, drag.handle, nearby ?? amount, shouldSnap && nearby === undefined);
   }
@@ -172,7 +177,11 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         <IconButton key={handle} icon={icons[handle]} label={labels[handle]} className={'transform-handle ' + handle}
           style={{ left: x, top: y }} onPointerDown={event => begin(event, handle)} onPointerMove={move}
           onPointerUp={endEvent => end(endEvent)} onPointerCancel={event => end(event, true)}
-          onLostPointerCapture={event => end(event, true)} onKeyDown={event => key(event, handle)}>
+          onLostPointerCapture={event => end(event, true)} onKeyDown={event => key(event, handle)}
+          onClick={handle === 'rotate' ? event => {
+            if (event.ctrlKey || (event.detail > 0 && rotationGesture.current)) return;
+            apply(transformSelection(project, selection, 'rotate', 90, false));
+          } : undefined}>
           {size !== undefined && <span className="handle-size">{size.toFixed(2)} m</span>}
         </IconButton>
       ))}

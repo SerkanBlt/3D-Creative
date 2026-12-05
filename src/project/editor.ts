@@ -47,6 +47,7 @@ type Action =
   | { type: 'add'; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
+  | { type: 'toggleVisibility'; id: Selection }
   | { type: 'toggleOpening'; id: Selection; leaf?: number }
   | { type: 'delete' }
   | { type: 'undo' }
@@ -90,7 +91,7 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       const ids = new Set(project.objects.map(item => item.id));
       let id = 1;
       while (ids.has(id)) id += 1;
-      const floor = project.floors[0];
+      const floor = project.floors.find(item => !item.hidden);
       const preset = action.model ? furnitureCatalog[action.model] : undefined;
       const shapeName = action.shape === 'cylinder' ? 'Silindir' : action.shape === 'box' ? 'Kutu' : 'Mobilya';
       const object: Furniture = {
@@ -106,6 +107,19 @@ export function updateEditor(editor: Editor, action: Action): Editor {
     case 'addArchitecture': {
       const id = { kind: action.kind, index: project[action.kind].length };
       return commit(editor, { project: addArchitecture(project, action.kind, selected), selected: id, group: [id] });
+    }
+    case 'toggleVisibility': {
+      const id = action.id;
+      if (id === null) return editor;
+      if (typeof id === 'number') {
+        if (!project.objects.some(item => item.id === id)) return editor;
+        const objects = project.objects.map(item => item.id === id ? { ...item, hidden: !item.hidden } : item);
+        return commit(editor, { project: { ...project, objects }, selected, group });
+      }
+      const items = project[id.kind];
+      if (!items[id.index]) return editor;
+      const next = items.map((item, index) => index === id.index ? { ...item, hidden: !item.hidden } : item);
+      return commit(editor, { project: { ...project, [id.kind]: next }, selected, group });
     }
     case 'toggleOpening':
       return commit(editor, { project: toggleOpening(project, action.id, action.leaf), selected: action.id, group: action.id === null ? [] : [action.id] });

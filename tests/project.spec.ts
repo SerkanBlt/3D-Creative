@@ -692,14 +692,14 @@ test('Sahne İçeriği panelinden seçilen öğeye Orbit kamerasını taşır', 
   await expect(page.getByRole('heading', { name: 'odak', exact: true })).toBeVisible();
   await showPanel(page, 'Sahne İçeriği');
   const outliner = page.getByRole('complementary', { name: 'Sahne İçeriği' });
-  await outliner.getByRole('button', { name: 'Odak 0' }).click();
+  await outliner.getByRole('button', { name: 'Odak 0', exact: true }).click();
   await page.getByRole('button', { name: 'Dönüştür' }).click();
   const handle = page.getByRole('button', { name: 'Sağ kenarı boyutlandır' });
   const first = await handle.boundingBox();
   expect(first).not.toBeNull();
   await expect.poll(async () => Math.abs((await handle.boundingBox())!.x - first!.x)).toBeGreaterThan(40);
   await showPanel(page, 'Sahne İçeriği');
-  await expect(outliner.getByRole('button', { name: 'Odak 0' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(outliner.getByRole('button', { name: 'Odak 0', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('kenarı komşuya hizalar ve Ctrl ile serbest boyutlandırır', async ({ page }) => {
@@ -815,8 +815,8 @@ test('iki panelde arama ve kategori filtresi uygular, sahne gruplarını kapatı
 
   await showPanel(page, 'Sahne İçeriği');
   const contents = page.getByRole('complementary', { name: 'Sahne İçeriği' });
-  const cylinder = contents.getByRole('button', { name: 'Silindir 1' });
-  const wall = contents.getByRole('button', { name: 'Duvar 1' });
+  const cylinder = contents.getByRole('button', { name: 'Silindir 1', exact: true });
+  const wall = contents.getByRole('button', { name: 'Duvar 1', exact: true });
   await expect(cylinder.locator('svg')).toHaveCSS('color', 'rgb(102, 137, 117)');
   await expect(wall.locator('svg')).toHaveCSS('color', 'rgb(246, 243, 235)');
   const furniture = contents.locator('summary').filter({ hasText: 'Mobilyalar' });
@@ -848,9 +848,8 @@ test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölç
   const save = page.waitForEvent('download');
   await downloadProject(page);
   const saved = JSON.parse(await readFile((await (await save).path())!, 'utf8'));
-  expect(saved.walls[0].h).toBeCloseTo(2.59);
-  expect(saved.walls[1].h).toBeCloseTo(1.69);
-  expect(saved.walls[0].h - saved.walls[1].h).toBeCloseTo(.9);
+  expect(saved.walls[0].h).toBeCloseTo(2.6);
+  expect(saved.walls[1].h).toBeCloseTo(1.70);
   expect(saved.view.wh).toBe(2.59);
 
   await page.getByRole('button', { name: 'Geri al' }).click();
@@ -895,7 +894,7 @@ test('sahne renkleri ve ışık ayarları kaydedilir ve yeniden açılır', asyn
   await expect(properties.getByRole('checkbox', { name: 'Gölgeleri göster' })).not.toBeChecked();
 });
 
-test('en yüksek duvar sınırın altındayken farklı yükseklikteki duvarları birlikte yükseltir', async ({ page }) => {
+test('en yüksek duvardan başlayan sınırı indirir ve özgün ölçüleri korur', async ({ page }) => {
   await page.goto('/');
   const fixture = { version: 4, floors: [], objects: [], windows: [], doors: [], labels: [],
     walls: [1.7, 2.2].map((h, index) => ({ id: -1 - index, x: 0, y: index, w: 4, d: .15, h })),
@@ -906,13 +905,16 @@ test('en yüksek duvar sınırın altındayken farklı yükseklikteki duvarları
   });
   const slider = page.getByRole('slider', { name: 'Duvar yüksekliği', exact: true });
   await expect(slider).toHaveValue('2.2');
-  await slider.press('ArrowRight');
-  await expect(slider).toHaveValue('2.21');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveValue('2.19');
   const pending = page.waitForEvent('download');
   await downloadProject(page);
   const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
-  expect(saved.walls[0].h).toBeCloseTo(1.71);
-  expect(saved.walls[1].h).toBeCloseTo(2.21);
+  expect(saved.view.wh).toBeCloseTo(2.19);
+  expect(saved.walls[0].h).toBeCloseTo(1.7);
+  expect(saved.walls[1].h).toBeCloseTo(2.2);
+  await slider.press('End');
+  await expect(slider).toHaveValue('2.2');
 });
 
 test('TV ve duşakabin ayarlarını uygular ve proje kaydına taşır', async ({ page }) => {
@@ -1082,4 +1084,92 @@ test('sandalye, masa ve koltuk tiplerini değiştirip proje dosyasına kaydeder'
   expect(saved.objects).toMatchObject([
     { chairType: 'office', h: 1.02 }, { tableType: 'round', w: 1.05, d: 1.05 }, { sofaType: 'single', w: .92 },
   ]);
+});
+
+test('gizli öğe listede kalır, geri alınabilir ve kayıtta korunur', async ({ page }) => {
+  await page.goto('/');
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
+  await showPanel(page, 'Sahne İçeriği');
+  const hide = page.getByRole('button', { name: 'Kutu 1 · Gizle', exact: true });
+  const show = page.getByRole('button', { name: 'Kutu 1 · Göster', exact: true });
+  await hide.click();
+  await expect(show).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kutu 1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Geri al' }).click();
+  await showPanel(page, 'Sahne İçeriği');
+  await expect(hide).toBeVisible();
+  await hide.click();
+  const pending = page.waitForEvent('download');
+  await downloadProject(page);
+  const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
+  expect(saved.objects[0].hidden).toBe(true);
+  await showPanel(page, 'Sahne İçeriği');
+  await show.click();
+  await expect(hide).toBeVisible();
+});
+
+test('araç düğmeleri normal görünür, 2D yakınlaştırma sahnede kalır ve döndürme tıkla veya Ctrl ile çalışır', async ({ page }) => {
+  await page.goto('/');
+  const save = page.getByRole('button', { name: 'Kaydet', exact: true });
+  const panelToggle = page.getByRole('button', { name: 'Sağ paneli gizle' });
+  await expect(save).not.toHaveClass(/primary/);
+  expect(await panelToggle.getAttribute('aria-pressed')).toBeNull();
+  await expect(panelToggle).toHaveAttribute('aria-expanded', 'true');
+
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle' }).click();
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  const canvas = page.locator('canvas');
+  const panel = page.getByRole('complementary', { name: 'Proje özeti' });
+  const width = (await panel.boundingBox())!.width;
+  const initial = await canvas.screenshot();
+  await canvas.hover();
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await canvas.screenshot()).equals(initial)).toBe(false);
+  await panel.hover();
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  expect((await panel.boundingBox())!.width).toBe(width);
+
+  await page.getByRole('button', { name: 'Dönüştür', exact: true }).click();
+  const rotate = page.getByRole('button', { name: 'Döndür', exact: true });
+  const angle = page.getByLabel('Dönüş (°)');
+  await rotate.click();
+  await expect(angle).toHaveValue('90');
+  await rotate.click();
+  await expect(angle).toHaveValue('180');
+  const hit = (await rotate.boundingBox())!;
+  const x = hit.x + hit.width / 2;
+  const y = hit.y + hit.height / 2;
+  await page.keyboard.down('Control');
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  await expect(angle).toHaveValue('207');
+});
+
+test('taban ızgarasını 2D Plan ve 3D Orbit görünümlerinde WebGL hatası olmadan çizer', async ({ page }) => {
+  await page.addInitScript(() => {
+    const source = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function(shader, code) {
+      if (code.includes('float gridLine(')) document.documentElement.dataset.groundGrid = 'true';
+      source.call(this, shader, code);
+    };
+  });
+  const errors: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && /shader/i.test(message.text())) errors.push(message.text());
+  });
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-ground-grid', 'true');
+  const canvas = page.locator('canvas');
+  const options = { style: '.toolbar, .fullscreen-button { visibility: hidden; }' };
+  const orbit = await canvas.screenshot(options);
+  await page.getByRole('button', { name: '2D Plan' }).click();
+  expect((await canvas.screenshot(options)).equals(orbit)).toBe(false);
+  expect(errors).toEqual([]);
 });

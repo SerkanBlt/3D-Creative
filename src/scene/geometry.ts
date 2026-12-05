@@ -32,10 +32,12 @@ export function createPlan(project: Project) {
   }
 
   for (const [index, floor] of project.floors.entries()) {
+    if (floor.hidden) continue;
     const mesh = box(floor, floor.z - .04, .04, materials.floor(floor.surface), { kind: 'floors', index });
     if (mesh) mesh.castShadow = false;
   }
   for (const [wallIndex, wall] of project.walls.entries()) {
+    if (wall.hidden) continue;
     const selection = { kind: 'walls', index: wallIndex } as const;
     const height = Math.min(project.view.wh, wall.h ?? 2.6);
     const windows = project.windows.filter(window => window.hostId === wall.id && !window.hidden);
@@ -197,6 +199,7 @@ export function createPlan(project: Project) {
     plan.add(mesh);
   }
   for (const object of project.objects) {
+    if (object.hidden) continue;
     if (isFurnitureModel(object.model)) {
       addFurnitureModel(plan, object, object.model, (color, glass) => glass ? materials.glass(color) : materials.solid(color, object.covering));
       continue;

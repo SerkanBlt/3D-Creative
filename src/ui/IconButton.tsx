@@ -61,6 +61,8 @@ const paths = {
   fullscreen: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
   exitFullscreen: 'M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5',
   cylinder: 'M4 6a8 3 0 0 0 16 0 8 3 0 0 0-16 0Zm0 0v12a8 3 0 0 0 16 0V6',
+  eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  eyeOff: 'm3 3 18 18M10 6.2A12 12 0 0 1 12 6c6.4 0 10 6 10 6a13 13 0 0 1-3 3.1M6.1 7.5A15 15 0 0 0 2 12s3.6 6 10 6a12 12 0 0 0 4.5-.9',
   sceneList: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
   chevron: 'm9 6 6 6-6 6',
 } as const;

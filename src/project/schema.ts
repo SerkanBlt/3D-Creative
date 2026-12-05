@@ -8,12 +8,14 @@ export interface Footprint {
 }
 
 export interface Floor extends Footprint {
+  hidden?: boolean;
   z: number;
   surface?: string;
   covering?: string;
 }
 
 export interface Wall extends Footprint {
+  hidden?: boolean;
   id: number;
   z: number;
   h?: number;
@@ -22,6 +24,7 @@ export interface Wall extends Footprint {
 }
 
 export interface Furniture extends Footprint {
+  hidden?: boolean;
   id: number;
   z: number;
   h: number;

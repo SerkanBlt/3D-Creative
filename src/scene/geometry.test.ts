@@ -231,3 +231,33 @@ it('yuvarlak masaya silindirik tabla, koltuk tiplerine ayrı oturma minderleri �
   }
   disposePlan(plan);
 });
+
+it('gizlenen mobilya ve mimari öğelerin sahneye ağ eklemesini engeller', () => {
+  const source = {
+    version: 4, labels: [], view: { wh: 2.6 },
+    floors: [{ x: 0, y: 0, w: 4, d: 4, hidden: true }],
+    walls: [{ id: -1, x: 0, y: 0, w: 4, d: .15, hidden: true }],
+    doors: [{ id: 'door', name: 'Kapı', x: 0, y: 0, len: 1, open: 90, closed: 0, hidden: true }],
+    windows: [{ id: 'window', name: 'Pencere', x: 2, y: 0, w: 1, d: .15, sill: .8, height: 1, hidden: true }],
+    objects: [{ id: 1, name: 'Kutu', x: 2, y: 2, w: 1, d: 1, h: 1, a: 0, color: '#ccddee', hidden: true }],
+  };
+  const plan = createPlan(migrateProject(source));
+  expect(plan.children).toHaveLength(0);
+  disposePlan(plan);
+});
+
+it('duvar yüksekliği sınırını yalnızca daha uzun duvarlara uygular', () => {
+  const project = migrateProject({
+    version: 4, floors: [], windows: [], doors: [], labels: [], objects: [],
+    walls: [1.7, 2.6].map((h, index) => ({ id: -1 - index, x: 0, y: index, w: 4, d: .15, h })),
+    view: { wh: 2.6 },
+  });
+  for (const [limit, expected] of [[2, [1.7, 2]], [1.5, [1.5, 1.5]], [2.6, [1.7, 2.6]]] as const) {
+    const plan = createPlan({ ...project, view: { ...project.view, wh: limit } });
+    expect(plan.children).toHaveLength(2);
+    plan.children.forEach((mesh, index) => {
+      expect(new Box3().setFromObject(mesh).getSize(new Vector3()).y).toBeCloseTo(expected[index]);
+    });
+    disposePlan(plan);
+  }
+});

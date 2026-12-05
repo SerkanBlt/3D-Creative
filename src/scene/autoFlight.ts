@@ -30,11 +30,12 @@ export function planAutoFlight(project: Project, start: FlightPose, bounds: Box3
       pitch: start.pitch + (-.48 - start.pitch) * t }, 1550);
   }
 
+  const floors = project.floors.filter(floor => !floor.hidden);
   const areas = project.labels.map(([x, z]) => {
-      const floor = project.floors.find(item => x >= item.x && x <= item.x + item.w && z >= item.y && z <= item.y + item.d);
+      const floor = floors.find(item => x >= item.x && x <= item.x + item.w && z >= item.y && z <= item.y + item.d);
       return { x, z, y: (floor?.z ?? 0) + 1.55, w: Math.min(floor?.w ?? 2, 3), d: Math.min(floor?.d ?? 2, 3) };
   });
-  for (const floor of project.floors) {
+  for (const floor of floors) {
     const labeled = project.labels.some(([x, z]) => x >= floor.x && x <= floor.x + floor.w && z >= floor.y && z <= floor.y + floor.d);
     if (!labeled) areas.push({ x: floor.x + floor.w / 2, z: floor.y + floor.d / 2, y: floor.z + 1.55,
       w: floor.w, d: floor.d });

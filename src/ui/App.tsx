@@ -24,23 +24,13 @@ export function App() {
   const [editor, dispatch] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
   const { project, selected, group } = editor.current;
   const [wallHeightDraft, setWallHeightDraft] = useState<number | null>(null);
-  const heights = project.walls.map(wall => wall.h ?? 2.6);
-  const tallestWall = heights.length ? Math.max(...heights) : project.view.wh;
-  const baseWallHeight = Math.min(project.view.wh, tallestWall);
-  const wallHeight = wallHeightDraft ?? baseWallHeight;
-  const minShift = Math.max(-baseWallHeight, .05 - Math.min(tallestWall, ...heights));
-  const maxShift = 2.6 - tallestWall;
-  const minWallHeight = Number((baseWallHeight + Math.ceil(minShift * 100 - 1e-8) / 100).toFixed(9));
-  const maxWallHeight = Number((baseWallHeight + Math.floor(maxShift * 100 + 1e-8) / 100).toFixed(9));
-  const displayProject = useMemo(() => {
-    if (wallHeightDraft === null || wallHeightDraft === baseWallHeight) return project;
-    const shift = wallHeightDraft - baseWallHeight;
-    return {
-      ...project,
-      walls: project.walls.map(wall => ({ ...wall, h: (wall.h ?? 2.6) + shift })),
-      view: { ...project.view, wh: Math.min(2.6, project.view.wh + shift) },
-    };
-  }, [project, wallHeightDraft, baseWallHeight]);
+  const tallestWall = Math.max(0, ...project.walls.map(wall => wall.h ?? 2.6));
+  const wallHeight = wallHeightDraft ?? Math.min(project.view.wh, tallestWall);
+  const displayProject = useMemo(() => (
+    wallHeightDraft === null || wallHeightDraft === Math.min(project.view.wh, tallestWall)
+      ? project
+      : { ...project, view: { ...project.view, wh: wallHeightDraft } }
+  ), [project, wallHeightDraft, tallestWall]);
 
   function commitWallHeight() {
     if (wallHeightDraft === null) return;
@@ -191,6 +181,14 @@ export function App() {
         return;
       }
       const target = event.target;
+      if (modified && !event.altKey && ['+', '=', '-', '0'].includes(key)) {
+        event.preventDefault();
+        if (isSceneTarget(target) && !(target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable]'))) {
+          if (key === '0') scene.current?.frame();
+          else scene.current?.zoomBy(key === '-' ? 1 / 1.15 : 1.15);
+        }
+        return;
+      }
       if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
       if (!modified && isSceneTarget(target)) {
         if (event.altKey && flightKeyHeld.current && event.key.startsWith('Arrow')) {
@@ -246,10 +244,10 @@ export function App() {
             }} />
           <IconButton icon="newScene" label="Yeni sahne" onClick={startNewScene} />
           <IconButton icon="folder" label="JSON aç" title="Dosya Aç" onClick={() => void files.choose()} />
-          <IconButton icon="save" label="Kaydet" className="primary" onClick={() => void files.save(false)} />
+          <IconButton icon="save" label="Kaydet" onClick={() => void files.save(false)} />
           <IconButton icon="saveAs" label="Farklı Kaydet" onClick={() => void files.save(true)} />
           <IconButton icon="panel" label={panelVisible ? 'Sağ paneli gizle' : 'Sağ paneli göster'}
-            aria-pressed={panelVisible} aria-controls="project-panel" onClick={() => setPanelVisible(!panelVisible)} />
+            aria-expanded={panelVisible} aria-controls="project-panel" onClick={() => setPanelVisible(!panelVisible)} />
         </div>
       </header>
       <div className="content" data-panel-visible={panelVisible}>
@@ -306,7 +304,8 @@ export function App() {
             </aside>
             <aside id="scene-content-panel" className="scene-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
               <h2>Sahne İçeriği</h2>
-              <SceneContent project={project} group={group} onSelect={selectFromMenu} />
+              <SceneContent project={project} group={group} onSelect={selectFromMenu}
+                onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })} />
             </aside>
           </div>
           <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
@@ -322,7 +321,8 @@ export function App() {
               const position = scene.current?.placementAt(event.clientX, event.clientY);
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
-          {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1 && (
+          {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
+            && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (
             <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
@@ -334,8 +334,8 @@ export function App() {
             {moveTool && mode !== 'flight' && <p className="stage-message">
               {alignment ? 'Cling · ' + alignment :
                 selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
-                  transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl serbest boyutlandırır · Esc iptal eder' :
-                    'Sürükle veya döndür · Ctrl hizalamayı kapatır · Esc iptal eder'}
+                  transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl ile serbest boyutlandır veya döndür · Esc iptal eder' :
+                    'Sürükle · Döndürmek için tıkla (90°) veya Ctrl ile sürükle · Esc iptal eder'}
             </p>}
           </div>
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
@@ -353,8 +353,7 @@ export function App() {
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
                 <span>Duvar yüksekliği <output>{wallHeight.toFixed(2)} m</output></span>
-                <input type="range" min={minWallHeight} max={maxWallHeight} step=".01" value={wallHeight}
-                  disabled={minWallHeight === maxWallHeight}
+                <input type="range" min="0" max={tallestWall} step=".01" value={wallHeight}
                   aria-label="Duvar yüksekliği" aria-valuetext={wallHeight.toFixed(2) + ' m'}
                   onChange={event => setWallHeightDraft(Number(event.target.value))}
                   onPointerUp={commitWallHeight} onPointerCancel={() => setWallHeightDraft(null)}

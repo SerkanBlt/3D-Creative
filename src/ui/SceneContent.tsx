@@ -4,7 +4,7 @@ import { doorMaterials, floorMaterials, materialColor } from '../project/materia
 import { furnitureCatalog, isFurnitureModel } from '../project/furnitureCatalog';
 import type { Project } from '../project/schema';
 import { furnitureIcon } from './FurnitureCatalog';
-import { Icon } from './IconButton';
+import { Icon, IconButton } from './IconButton';
 import { PanelSearch, emptyFilter, searchText } from './PanelSearch';
 
 function architectureColor(project: Project, { kind, index }: ArchitectureSelection) {
@@ -19,13 +19,19 @@ function architectureColor(project: Project, { kind, index }: ArchitectureSelect
   }
 }
 
+function VisibilityButton({ name, hidden, toggle }: { name: string; hidden?: boolean; toggle: () => void }) {
+  return <IconButton className="visibility-button" icon={hidden ? 'eyeOff' : 'eye'}
+    label={name + (hidden ? ' · Göster' : ' · Gizle')} onClick={toggle} />;
+}
+
 interface Props {
   project: Project;
   group: Selection[];
+  onToggleVisibility: (id: Selection) => void;
   onSelect: (id: Selection, extend: boolean) => void;
 }
 
-export function SceneContent({ project, group, onSelect }: Props) {
+export function SceneContent({ project, group, onSelect, onToggleVisibility }: Props) {
   const [filter, setFilter] = useState(emptyFilter);
   const query = searchText(filter.query);
   const matches = (...terms: string[]) => terms.some(term => searchText(term).includes(query));
@@ -48,23 +54,25 @@ export function SceneContent({ project, group, onSelect }: Props) {
       {showObjects && (!filtering || objects.length > 0) && <details className="catalog scene-group" key={'objects-' + filtering} open>
         <summary><Icon name="furniture" /><h3>Mobilyalar <span>{objects.length}</span></h3><Icon name="chevron" /></summary>
         <ul>{objects.map(object => (
-          <li key={object.id}>
+          <li key={object.id} data-hidden={!!object.hidden}>
             <button aria-pressed={group.includes(object.id)} onClick={event => onSelect(object.id, event.shiftKey)}>
               <span className="scene-item-icon" style={{ color: object.color }}><Icon name={furnitureIcon(object.model, object.shape)} /></span>
               <span className="item-title" title={object.name}>{object.name}</span>
             </button>
+            <VisibilityButton name={object.name} hidden={object.hidden} toggle={() => onToggleVisibility(object.id)} />
           </li>
         ))}</ul>
       </details>}
       {showArchitecture && (!filtering || architecture.length > 0) && <details className="catalog scene-group" key={'architecture-' + filtering} open>
         <summary><Icon name="walls" /><h3>Mimari öğeler</h3><Icon name="chevron" /></summary>
         <ul>{architecture.map(({ item, title }) => (
-          <li key={item.kind + ':' + item.index}>
+          <li key={item.kind + ':' + item.index} data-hidden={!!project[item.kind][item.index].hidden}>
             <button aria-pressed={group.some(member => sameSelection(item, member))}
               onClick={event => onSelect(item, event.shiftKey)}>
               <span className="scene-item-icon" style={{ color: architectureColor(project, item) }}><Icon name={item.kind} /></span>
               <span className="item-title" title={title}>{title}</span>
             </button>
+            <VisibilityButton name={title} hidden={project[item.kind][item.index].hidden} toggle={() => onToggleVisibility(item)} />
           </li>
         ))}</ul>
       </details>}

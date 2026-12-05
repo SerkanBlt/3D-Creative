@@ -23,9 +23,10 @@ function rotated(item: Footprint, z: number, a: number, top?: number): Edges {
 function selectionEdges(project: Project, selection: Exclude<Selection, null>): Edges | undefined {
   if (typeof selection === 'number') {
     const item = project.objects.find(object => object.id === selection);
-    return item && rotated(item, item.z, item.a, item.z + item.h);
+    return item && !item.hidden ? rotated(item, item.z, item.a, item.z + item.h) : undefined;
   }
   const { kind, index } = selection;
+  if (project[kind][index]?.hidden) return;
   if (kind === 'doors') {
     const door = project.doors[index];
     if (!door) return;
@@ -89,6 +90,7 @@ export function snapResize(project: Project, selection: Selection, target: Trans
   }
 
   for (const item of project.objects) {
+    if (item.hidden) continue;
     if (item.id !== selection) match(rotated(item, item.z, item.a, item.z + item.h));
   }
   for (const kind of ['walls', 'floors', 'doors', 'windows'] as const) {
@@ -134,6 +136,7 @@ export function clingPlacement(project: Project, selected: Exclude<Selection, nu
   }
 
   for (const item of project.objects) {
+    if (item.hidden) continue;
     if (item.id !== selected && !ignored.includes(item.id)) match(rotated(item, item.z, item.a));
   }
   for (const kind of ['walls', 'floors', 'doors', 'windows'] as const) {
