@@ -143,7 +143,8 @@ aside li svg { color: var(--muted); }
 .property-name-label { width: 100%; border: 0; background: transparent; padding: 0; text-align: start; overflow-wrap: anywhere; }
 .property-name-label:hover { background: transparent; color: var(--accent); }
 .property-name input { width: 100%; min-width: 0; background: var(--surface); border: 1px solid var(--line); padding: .18rem .25rem; border-radius: .25rem; }
-.property-heading .actions { flex-wrap: nowrap; margin-inline-start: auto; }
+.property-heading .actions { flex-wrap: nowrap; gap: .08rem; margin-inline-start: auto; }
+.property-heading :is(.scene-item-action, .delete-button) { inline-size: 1.55rem; }
 .property-heading .delete-button { border: 0; background: transparent; color: #ff7878; }
 .property-heading .delete-button:not(:disabled):hover { background: #503630; }
 .property-group { border: 1px solid var(--line); border-radius: .38rem; margin-top: .32rem; }
@@ -411,8 +412,8 @@ aside li svg { color: var(--muted); }
   max-height: min(34rem, 55dvh, max(6rem, calc(100dvh - var(--picker-top, 0px) - .7rem)));
   padding: .5rem;
 }
-.scene-item-action { border: 0; background: transparent; color: var(--accent); }
-.scene-item-action[data-muted="true"] { color: #a0a0a0; }
+.scene-item-action { border: 0; background: transparent; color: #a0a0a0; }
+.scene-item-action[data-active="true"] { color: var(--accent); }
 .scene-item-action:hover { background: var(--surface); }
 .scene-group li .scene-item-action svg { color: inherit; }
 .property-fields { display: grid; gap: .45rem; min-width: 0; padding: 0; margin: 0; border: 0; }

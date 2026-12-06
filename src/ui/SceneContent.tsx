@@ -20,12 +20,12 @@ function architectureColor(project: Project, { kind, index }: ArchitectureSelect
 }
 
 export function VisibilityButton({ name, hidden, toggle }: { name: string; hidden?: boolean; toggle: () => void }) {
-  return <IconButton className="scene-item-action" data-muted={!!hidden} icon={hidden ? 'eyeOff' : 'eye'}
+  return <IconButton className="scene-item-action" data-active={!!hidden} icon={hidden ? 'eyeOff' : 'eye'}
     label={name + (hidden ? ' · Göster' : ' · Gizle')} onClick={toggle} />;
 }
 
 export function LockButton({ name, locked, toggle }: { name: string; locked?: boolean; toggle: () => void }) {
-  return <IconButton className="scene-item-action" data-muted={!!locked} icon={locked ? 'lock' : 'unlock'}
+  return <IconButton className="scene-item-action" data-active={!!locked} icon={locked ? 'lock' : 'unlock'}
     label={name + (locked ? ' · Kilidi aç' : ' · Kilitle')} onClick={toggle} />;
 }
 
