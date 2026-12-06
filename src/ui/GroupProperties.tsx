@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { architectureFields, editArchitecture, type Selection } from '../project/architecture';
 import { applyCovering, coverings, type CoveringKind } from '../project/coverings';
-import { editFloorAppearance, floorShapes, readFloorShape } from '../project/floorAppearance';
+import { editFloorAppearance } from '../project/floorAppearance';
 import { editFurniture, furnitureFields, type FurnitureFields } from '../project/editor';
-import { doorMaterials } from '../project/materials';
+import { doorMaterials, floorVariantOptions } from '../project/materials';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from '../project/modelVariants';
 import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState';
 import { applyWindowOptions } from '../project/windowLayout';
 import type { Furniture, Project } from '../project/schema';
 import { currentMaterial } from './ArchitectureProperties';
+import { formatMeasurement } from '../project/precision';
 import { isItemLocked } from '../project/itemLock';
 import { useLiveProperties } from './liveProperties';
 import { propertyLabels } from './PropertyPanel';
@@ -70,11 +71,13 @@ export function GroupProperties({ project, group, snap, apply }: {
   const keys = Object.keys(members[0]?.fields ?? {}).filter(key => members.every(member => member.fields[key] !== undefined));
   const sharedColor = members.every(({ kind }) => kind === 'objects' || kind === 'walls' || kind === 'floors');
   const sameKind = common(members.map(({ kind }) => kind));
-  const floorShape = sameKind === 'floors' ? common(members.map(({ item }) => 'shape' in item ? item.shape ?? 'rectangle' : 'rectangle')) : undefined;
+
   const sharedMaterial = sameKind === 'doors';
   const coveringOptions = Object.entries(coverings[members[0]?.kind ?? 'objects'])
     .filter(([key]) => members.every(({ kind }) => Object.hasOwn(coverings[kind], key)));
   const material = common(members.map(({ id }) => typeof id === 'number' ? undefined : currentMaterial(project, id)));
+  const floorVariant = sameKind === 'floors' && material ? floorVariantOptions(material) : undefined;
+  const selectedFloorVariant = common(members.map(({ item }) => 'surfaceVariant' in item ? item.surfaceVariant ?? '' : ''));
   const model = sameKind === 'objects' ? common(members.map(({ item }) => (item as Furniture).model)) : undefined;
   const variant = model && Object.hasOwn(variants, model) ? variants[model as keyof typeof variants] : undefined;
   const currentVariant = variant ? common(members.map(({ item }) => (item as Furniture)[variant[0]] ?? variant[3])) : undefined;
@@ -128,8 +131,8 @@ export function GroupProperties({ project, group, snap, apply }: {
             next = editArchitecture(next, id, fields as Record<string, number>, false, finish);
           }
           if (id.kind === 'floors') {
-            const shape = readFloorShape(chosen('floorShape'));
-            next = editFloorAppearance(next, id.index, { color: sharedColor ? nextColor : undefined, shape: shape === floorShape ? undefined : shape });
+            const variant = field === 'floorVariant' ? String(data.get(field)) : undefined;
+            next = editFloorAppearance(next, id.index, { color: sharedColor ? nextColor : undefined, variant });
           }
           const motion = chosen('motion');
           if (motion && motion !== openingMotion) {
@@ -157,7 +160,7 @@ export function GroupProperties({ project, group, snap, apply }: {
             <span>{propertyLabels[key]}</span>
             {booleanFields.has(key) ? <select name={key} defaultValue={value ?? ''}>
               <option value="">Farklı değerler</option><option value="0">Kapalı</option><option value="1">Açık</option>
-            </select> : <input type="number" name={key} step="any" defaultValue={value} data-saved-value={value ?? ''} placeholder={value === undefined ? 'Farklı' : undefined} />}
+            </select> : <input type="number" name={key} step="any" defaultValue={formatMeasurement(value)} data-saved-value={formatMeasurement(value)} placeholder={value === undefined ? 'Farklı' : undefined} />}
           </label>;
         })}
         {sharedColor && <label className="property-row"><span>Renk{!initialColor ? ' · Farklı' : ''}</span>
@@ -188,10 +191,11 @@ export function GroupProperties({ project, group, snap, apply }: {
             {choices.map(([value, title]) => <option key={String(value)} value={String(value)}>{title}</option>)}
           </select>
         </label>)}
-        {sameKind === 'floors' && <label className="property-row"><span>Zemin biçimi</span>
-          <select name="floorShape" defaultValue={floorShape ?? ''}>
-            <option value="">Farklı değerler</option>
-            {Object.entries(floorShapes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        {floorVariant && <label className="property-row"><span>{floorVariant.label}</span>
+          <select name="floorVariant" value={selectedFloorVariant ?? '__mixed__'} onChange={() => {}}>
+            {selectedFloorVariant === undefined && <option value="__mixed__" disabled>Farklı değerler</option>}
+            <option value="">Varsayılan</option>
+            {Object.entries(floorVariant.options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select>
         </label>}
         {openingKind && <label className="property-row"><span>Açılma biçimi</span>

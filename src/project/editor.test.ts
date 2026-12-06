@@ -21,13 +21,13 @@ it('ekleme, hizalama, boyutlandırma ve silmeyi geçmişle birlikte işler', () 
   expect(updateEditor(undone, { type: 'add' }).future).toEqual([]);
 });
 
-it('geçersiz boyutları reddeder ve hizalama kapalıyken hassas konumu korur', () => {
+it('geçersiz boyutları reddeder ve hizalama kapalıyken konumu iki ondalığa yuvarlar', () => {
   const { current: { project } } = updateEditor(createEditor(newProject()), { type: 'add' });
   const object = project.objects[0];
   expect(() => editFurniture(project, object.id, { ...object, w: 0 }, false)).toThrow();
   expect(() => editFurniture(project, object.id, { ...object, x: Infinity }, false)).toThrow();
   expect(editFurniture(project, object.id, object, false)).toBe(project);
-  expect(editFurniture(project, object.id, { ...object, x: .123 }, false).objects[0].x).toBe(.123);
+  expect(editFurniture(project, object.id, { ...object, x: .123 }, false).objects[0].x).toBe(.12);
 });
 
 it('duvarı ve penceresini kopyalar, bağlantıyı yeni duvara taşır ve tek adımda geri alır', () => {

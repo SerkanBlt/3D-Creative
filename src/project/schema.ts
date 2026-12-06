@@ -1,3 +1,4 @@
+import type { FloorSurfaceVariant } from './materials';
 import type { FloorShape } from './floorAppearance';
 import type { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from './modelVariants';
 
@@ -16,6 +17,7 @@ export interface Floor extends Footprint {
   shape?: FloorShape;
   z: number;
   surface?: string;
+  surfaceVariant?: FloorSurfaceVariant;
   covering?: string;
 }
 
@@ -101,6 +103,8 @@ export interface Door extends Aperture {
   glass?: boolean;
   finish?: string;
 }
+
+export const defaultSceneBackground = '#2c2c2c';
 
 export interface ProjectView {
   yaw: number;

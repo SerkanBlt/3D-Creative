@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
 import { createEditor, editFurniture, updateEditor } from '../project/editor';
@@ -62,6 +62,11 @@ export function App() {
   const [openPanel, setOpenPanel] = useState<'new' | 'content' | null>(null);
   const newMaterialButton = useRef<HTMLButtonElement>(null);
   const sceneContentButton = useRef<HTMLButtonElement>(null);
+  const sceneContentPopup = useRef<HTMLElement>(null);
+  const itemActions = selectedItem && <>
+    <VisibilityButton name={selectionName} hidden={selectedItem.hidden} toggle={() => dispatch({ type: 'toggleVisibility', id: selected })} />
+    <LockButton name={selectionName} locked={locked} toggle={() => dispatch({ type: 'toggleLock', id: selected })} />
+  </>;
   const [panelVisible, setPanelVisible] = useState(true);
   const [moveTool, setMoveTool] = useState(false);
   const [transformTool, setTransformTool] = useState(false);
@@ -171,9 +176,34 @@ export function App() {
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
   useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
 
+  useLayoutEffect(() => {
+    const trigger = sceneContentButton.current;
+    const popup = sceneContentPopup.current;
+    if (openPanel !== 'content' || !trigger || !popup) return;
+
+    function positionPopup() {
+      if (!trigger || !popup) return;
+      const { left, bottom, width } = trigger.getBoundingClientRect();
+      popup.style.setProperty('--picker-top', bottom + 'px');
+      popup.style.left = left + 'px';
+      popup.style.width = width + 'px';
+    }
+
+    positionPopup();
+    const observer = new ResizeObserver(positionPopup);
+    observer.observe(trigger);
+    window.addEventListener('resize', positionPopup);
+    window.addEventListener('scroll', positionPopup, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', positionPopup);
+      window.removeEventListener('scroll', positionPopup, true);
+    };
+  }, [openPanel]);
+
   useEffect(() => {
     if (!openPanel) return;
-    document.getElementById(openPanel === 'new' ? 'new-material-panel' : 'scene-content-panel')?.focus();
+    document.getElementById(openPanel === 'new' ? 'new-material-panel' : 'scene-content-panel')?.focus({ preventScroll: true });
     function dismissOutside(event: PointerEvent) {
       const target = event.target;
       if (!(target instanceof Element) || target.closest('.scene-popup')
@@ -380,16 +410,7 @@ export function App() {
               <span className="item-title" title={selectionName}>{selectionName}</span>
               <Icon name="chevron" />
             </button>
-            <aside id="scene-content-panel" className="scene-popup scene-picker-popup" tabIndex={-1} aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
-              <SceneContent project={project} group={group} onSelect={selectFromMenu}
-                onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
-                onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
-            </aside>
           </div>
-          {selectedItem && <div className="actions" role="group" aria-label="Öğe görünürlüğü ve kilidi">
-            <VisibilityButton name={selectionName} hidden={selectedItem.hidden} toggle={() => dispatch({ type: 'toggleVisibility', id: selected })} />
-            <LockButton name={selectionName} locked={locked} toggle={() => dispatch({ type: 'toggleLock', id: selected })} />
-          </div>}
           {selected === null && <SceneProperties settings={settings} onChange={setSettings} isPlan={mode === 'plan'}
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
@@ -407,6 +428,7 @@ export function App() {
             <ArchitectureProperties
               key={architecture.kind + ':' + architecture.index + ':' + propertyRevision}
               project={project} selection={architecture} locked={locked}
+              itemActions={itemActions}
               rename={name => send({ type: 'rename', id: architecture, name })}
               apply={(fields, material, covering, motion, grid, side, panes, floor) => {
                 let edited = editArchitecture(project, architecture, fields, snap, material);
@@ -421,6 +443,7 @@ export function App() {
             <FurnitureProperties
               key={furniture.id + ':' + propertyRevision}
               furniture={furniture} locked={locked}
+              itemActions={itemActions}
               rename={name => send({ type: 'rename', id: furniture.id, name })}
               apply={(fields, color, covering, options) => {
                 const edited = editFurniture(project, furniture.id, fields, snap, color);
@@ -432,6 +455,12 @@ export function App() {
           )}
         </aside>}
       </div>
+      <aside ref={sceneContentPopup} id="scene-content-panel" className="scene-popup scene-picker-popup" tabIndex={-1}
+        aria-label="Sahne İçeriği" hidden={openPanel !== 'content'}>
+        <SceneContent project={project} group={group} onSelect={selectFromMenu}
+          onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
+          onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
+      </aside>
       {showTour && <WelcomeTour close={() => setShowTour(false)} />}
     </main>
   );

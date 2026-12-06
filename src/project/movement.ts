@@ -1,3 +1,4 @@
+import { roundMeasurement } from './precision';
 import { architectureFields, editArchitecture, sameSelection, type Selection } from './architecture';
 import type { Project } from './schema';
 import { clingPlacement } from './alignment';
@@ -26,7 +27,7 @@ export function placementDelta(project: Project, selection: Selection, raw: Plan
   const coordinate = (value: number, movement: number) => {
     if (movement === 0) return value;
     const target = value + movement;
-    const result = snap ? Math.round(target * 20) / 20 : target;
+    const result = roundMeasurement(snap ? Math.round(target * 20) / 20 : target);
     return Number.isFinite(result) ? result : value;
   };
 
@@ -53,7 +54,7 @@ export function moveSelection(project: Project, selection: Selection, raw: PlanD
   if (selection === null || (!delta.x && !delta.y)) return project;
   if (typeof selection === 'number') {
     return { ...project, objects: project.objects.map(object => object.id === selection
-      ? { ...object, x: object.x + delta.x, y: object.y + delta.y } : object) };
+      ? { ...object, x: roundMeasurement(object.x + delta.x), y: roundMeasurement(object.y + delta.y) } : object) };
   }
   const item = project[selection.kind][selection.index];
   if (!item) return project;

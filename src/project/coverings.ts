@@ -1,5 +1,5 @@
 import type { ArchitectureKind, Selection } from './architecture';
-import { floorMaterials } from './materials';
+import { floorMaterials, readFloorVariant } from './materials';
 import type { Project } from './schema';
 
 export type CoveringKind = ArchitectureKind | 'objects';
@@ -43,7 +43,7 @@ export function applyCovering(project: Project, selection: Selection, value?: st
     case 'floors': {
       const floor = project.floors[index];
       return !floor || floor.surface === value ? project
-        : { ...project, floors: project.floors.map((item, i) => i === index ? { ...item, surface: value } : item) };
+        : { ...project, floors: project.floors.map((item, i) => i === index ? { ...item, surface: value, surfaceVariant: readFloorVariant(value, item.surfaceVariant) } : item) };
     }
   }
 }

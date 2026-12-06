@@ -5,7 +5,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { isItemLocked } from '../project/itemLock';
 import { floorContains } from '../project/floorAppearance';
-import type { Project } from '../project/schema';
+import { defaultSceneBackground, type Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
 import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
@@ -120,7 +120,7 @@ export class SceneManager {
     this.openings.apply(motions, animate && !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
-    this.scene.background = new Color(this.backgroundColor ?? project.view.backgroundColor ?? (project.view.darkScene ? '#202731' : '#deded6'));
+    this.scene.background = new Color(this.backgroundColor ?? project.view.backgroundColor ?? (project.view.darkScene ? '#202731' : defaultSceneBackground));
     this.grid.fit(this.bounds);
     this.grid.setBackground(this.scene.background);
     this.fitLight(this.bounds);

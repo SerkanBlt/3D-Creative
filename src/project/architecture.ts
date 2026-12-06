@@ -1,5 +1,6 @@
+import { roundMeasurement } from './precision';
 import type { Door, Footprint, Project, Wall, WindowOpening } from './schema';
-import { doorMaterials, floorMaterials, isMaterialColor } from './materials';
+import { doorMaterials, floorMaterials, isMaterialColor, readFloorVariant } from './materials';
 
 export const architectureKinds = ['walls', 'floors', 'doors', 'windows'] as const;
 export type ArchitectureKind = typeof architectureKinds[number];
@@ -113,7 +114,8 @@ export function editArchitecture(
     if (!Number.isFinite(value) || value < min || value > max) {
       throw new Error('Ölçüler geçerli aralıkta olmalı.');
     }
-    return value;
+    const rounded = roundMeasurement(value);
+    return Math.min(max, Math.max(min, rounded));
   };
   const position = (key: string, min = -Infinity, max = Infinity) => {
     const value = measure(key, min, max);
@@ -130,7 +132,7 @@ export function editArchitecture(
         throw new Error('Geçerli bir zemin yüzeyi seçin.');
       }
       const floor = { ...current, ...footprint(.1, 50), z: position('z', -10, 10),
-        surface: material ?? current.surface };
+        surface: material ?? current.surface, surfaceVariant: readFloorVariant(material ?? current.surface, current.surfaceVariant) };
       return { ...project, floors: replace(project.floors, index, floor) };
     }
     case 'walls': {
@@ -157,7 +159,7 @@ export function editArchitecture(
         h: values.h === undefined ? current.h : measure('h', .05, 2.6),
         len, isOpen: measure('isOpen', 0, 1) === 1 };
       const door = host ? attachedDoor({ ...next, closed: 0, open: measure('open'),
-        offset: position('offset', 0, length - len) }, host)
+        offset: position('offset', 0, roundMeasurement(length - len)) }, host)
         : { ...next, x: position('x'), y: position('y'), closed: measure('closed'), open: measure('open') };
       return { ...project, doors: replace(project.doors, index, door) };
     }
@@ -171,7 +173,7 @@ export function editArchitecture(
       let window: WindowOpening;
       if (host) {
         const width = measure('width', Math.min(.1, length), length);
-        const offset = position('offset', 0, length - width);
+        const offset = position('offset', 0, roundMeasurement(length - width));
         window = attachedWindow({ ...current, width, offset, sill, height, isOpen }, host);
       } else {
         window = { ...current, ...footprint(Number.MIN_VALUE, Infinity), sill, height, isOpen };

@@ -1,3 +1,4 @@
+import { roundMeasurement } from './precision';
 import type { Furniture, Project } from './schema';
 import { pasteItems, type SceneClipboard } from './clipboard';
 import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
@@ -22,7 +23,8 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
   const object = project.objects.find(item => item.id === id);
   if (!object) return project;
   if (color !== undefined && !isMaterialColor(color)) throw new Error('Geçerli bir renk seçin.');
-  const next = { ...fields, x: position(fields.x), y: position(fields.y), z: position(fields.z),
+  const next = { x: roundMeasurement(position(fields.x)), y: roundMeasurement(position(fields.y)), z: roundMeasurement(position(fields.z)),
+    w: roundMeasurement(fields.w), d: roundMeasurement(fields.d), h: roundMeasurement(fields.h), a: roundMeasurement(fields.a),
     color: color ?? object.color };
   if (object.color === next.color && furnitureFields.every(key => object[key] === next[key])) return project;
   return { ...project, objects: project.objects.map(item => item.id === id ? { ...item, ...next } : item) };
@@ -100,9 +102,9 @@ export function updateEditor(editor: Editor, action: Action): Editor {
       const shapeName = action.shape === 'cylinder' ? 'Silindir' : action.shape === 'box' ? 'Kutu' : 'Mobilya';
       const object: Furniture = {
         id, name: (preset?.label ?? shapeName) + ' ' + id, color: preset?.color ?? '#668975',
-        x: action.position?.x ?? (floor ? floor.x + floor.w / 2 : 0),
-        y: action.position?.y ?? (floor ? floor.y + floor.d / 2 : 0),
-        z: action.position?.z ?? floor?.z ?? 0, w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
+        x: roundMeasurement(action.position?.x ?? (floor ? floor.x + floor.w / 2 : 0)),
+        y: roundMeasurement(action.position?.y ?? (floor ? floor.y + floor.d / 2 : 0)),
+        z: roundMeasurement(action.position?.z ?? floor?.z ?? 0), w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
         ...(action.model ? { model: action.model } : {}),
         ...(action.shape ? { shape: action.shape } : {}),
       };

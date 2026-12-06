@@ -2,10 +2,10 @@ import {
   DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, MeshStandardMaterial,
   RepeatWrapping, RGBAFormat, SRGBColorSpace, type BoxGeometry,
 } from 'three';
-import { floorMaterials, materialColor } from '../project/materials';
+import { floorMaterials, materialColor, readFloorVariant, type FloorSurfaceVariant } from '../project/materials';
 
 type FloorSurface = keyof typeof floorMaterials;
-type Pattern = FloorSurface | 'brick' | 'plaster' | 'leather';
+type Pattern = FloorSurface | FloorSurfaceVariant | 'brick' | 'plaster' | 'leather';
 const resolution = 128;
 const tileBytes = new Map<Pattern, Uint8Array>();
 
@@ -14,12 +14,14 @@ function noise(x: number, y: number) {
   return ((Math.imul(sample ^ (sample >>> 13), 1274126177) >>> 0) / 4294967295) - .5;
 }
 
-function surfaceTone(kind: Pattern, x: number, y: number) {
+function surfaceTone(kind: Pattern, x: number, y: number): number {
   const grain = noise(x, y);
   switch (kind) {
-    case 'wood': {
-      const board = Math.floor(y * 6 / resolution);
-      const across = y * 6 % resolution;
+    case 'wood':
+    case 'widePlank': {
+      const rows = kind === 'widePlank' ? 3 : 6;
+      const board = Math.floor(y * rows / resolution);
+      const across = y * rows % resolution;
       const along = (x + board * 53) % resolution;
       if (across < 5 || along === 0) return 137;
       const line = Math.sin(y * 2.4 + Math.sin(x * .12) * .32 + board);
@@ -31,6 +33,31 @@ function surfaceTone(kind: Pattern, x: number, y: number) {
       const tile = noise(Math.floor(x / joint), Math.floor(y / joint));
       return 239 + tile * 14 + grain * 8;
     }
+    case 'herringbone': {
+      const lane = Math.floor(x / 32);
+      const local = x % 32;
+      const diagonal = y + (lane % 2 ? local : 31 - local);
+      if (local === 0 || diagonal % 16 < 1) return 143;
+      return 224 + 17 * noise(lane, Math.floor(diagonal / 16)) + Math.sin(diagonal * 2.4) * 14 + grain * 11;
+    }
+    case 'rectangularTile': {
+      const row = Math.floor(y / 32);
+      const shifted = x + (row % 2) * 32;
+      return y % 32 < 2 || shifted % 64 < 2 ? 145 : 237 + noise(Math.floor(shifted / 64), row) * 23 + grain * 8;
+    }
+    case 'hexTile': {
+      const ax = x / 32;
+      const ay = y / 64;
+      const centered = (value: number) => Math.abs(value - Math.round(value));
+      const first = [centered(ax), centered(ay)];
+      const second = [centered(ax - .5), centered(ay - .5)];
+      const [u, v] = first[0] ** 2 + 3 * first[1] ** 2 < second[0] ** 2 + 3 * second[1] ** 2 ? first : second;
+      return Math.max(u, u / 2 + v * 1.5) > .47 ? 142 : 236 + grain * 12;
+    }
+    case 'loopPile': return 210 + grain * 25 + Math.sin(x * Math.PI / 4) * 24;
+    case 'stoneBlocks': return surfaceTone('brick', x * .5, y * .5) + grain * 15;
+    case 'brushedConcrete': return surfaceTone('concrete', x, y) + Math.sin(x * Math.PI / 4) * 16;
+    case 'strongVeins': return surfaceTone('marble', x, y) * .72 + surfaceTone('marble', y, x) * .28 - Math.abs(Math.sin((x + y) * Math.PI / 64)) ** 16 * 45;
     case 'carpet':
       return 218 + grain * 38 + ((x + y) % 2) * 10;
     case 'brick': {
@@ -111,14 +138,15 @@ export function createPlanMaterials() {
     return value;
   }
   return {
-    floor(surface = 'wood', color?: string) {
+    floor(surface = 'wood', color?: string, variant?: FloorSurfaceVariant) {
       const kind = (Object.hasOwn(floorMaterials, surface) ? surface : 'wood') as FloorSurface;
-      const key = kind + ':' + (color ?? '');
+      const pattern = readFloorVariant(kind, variant) ?? kind;
+      const key = pattern + ':' + (color ?? '');
       let material = floors.get(key);
       if (!material) {
         material = new MeshStandardMaterial({
           color: color ?? materialColor(floorMaterials, surface, 'wood'),
-          map: texture(kind),
+          map: texture(pattern),
           roughness: kind === 'tile' || kind === 'marble' ? .4 : kind === 'carpet' ? .98 : .67,
         });
         floors.set(key, material);

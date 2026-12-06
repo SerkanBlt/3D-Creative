@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import type { ProjectView } from '../project/schema';
+import { defaultSceneBackground, type ProjectView } from '../project/schema';
 
 export function sceneSettings(view: ProjectView) {
   return {
-    backgroundColor: view.backgroundColor ?? (view.darkScene ? '#202731' : '#deded6'),
+    backgroundColor: view.backgroundColor ?? (view.darkScene ? '#202731' : defaultSceneBackground),
     lightColor: view.lightColor ?? '#fff1df',
     sunAzimuth: view.sunAzimuth ?? -49,
     sunElevation: view.sunElevation ?? 54,

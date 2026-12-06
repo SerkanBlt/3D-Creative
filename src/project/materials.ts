@@ -7,6 +7,28 @@ export const floorMaterials = {
   marble: { label: 'Mermer', color: '#e2ded6' },
 };
 
+export const floorVariants = {
+  wood: { label: 'Parke tipi', options: { widePlank: 'Geniş plank', herringbone: 'Balıksırtı' } },
+  tile: { label: 'Seramik şekli', options: { rectangularTile: 'Dikdörtgen', hexTile: 'Altıgen' } },
+  carpet: { label: 'Halı dokusu', options: { loopPile: 'İlmekli' } },
+  stone: { label: 'Taş tipi', options: { stoneBlocks: 'Kesme taş' } },
+  concrete: { label: 'Beton dokusu', options: { brushedConcrete: 'Fırçalanmış' } },
+  marble: { label: 'Mermer deseni', options: { strongVeins: 'Belirgin damar' } },
+} satisfies Record<keyof typeof floorMaterials, { label: string; options: Record<string, string> }>;
+
+export type FloorSurfaceVariant = {
+  [Surface in keyof typeof floorVariants]: keyof (typeof floorVariants)[Surface]['options'];
+}[keyof typeof floorVariants];
+
+export function floorVariantOptions(surface = 'wood'): { label: string; options: Record<string, string> } | undefined {
+  return Object.hasOwn(floorVariants, surface) ? floorVariants[surface as keyof typeof floorVariants] : undefined;
+}
+
+export function readFloorVariant(surface: string | undefined, value: unknown): FloorSurfaceVariant | undefined {
+  const options = floorVariantOptions(surface)?.options;
+  return options && typeof value === 'string' && Object.hasOwn(options, value) ? value as FloorSurfaceVariant : undefined;
+}
+
 export const doorMaterials = {
   oak: { label: 'Meşe', color: '#b88b5e' },
   walnut: { label: 'Ceviz', color: '#785039' },

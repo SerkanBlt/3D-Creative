@@ -99,11 +99,11 @@ test('mobilya seçimini, düzenlemeyi, geri almayı ve silmeyi tamamlar', async 
   await page.getByLabel('Genişlik (m)').fill('1.4');
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('X konumu (m)')).toHaveValue('0.15');
-  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.4');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.40');
   await page.getByRole('button', { name: 'Geri al' }).click();
-  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.00');
   await page.getByRole('button', { name: 'Yinele' }).click();
-  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.4');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.40');
   await page.getByRole('button', { name: 'Mobilyayı sil' }).click();
   await showPanel(page, 'Sahne İçeriği');
   await expect(item).toHaveCount(0);
@@ -131,7 +131,7 @@ test('duvara pencere ekler, duvarı taşır ve işlemi geri alır', async ({ pag
   const project = JSON.parse(await readFile((await download.path())!, 'utf8'));
   expect(project.windows[0]).toMatchObject({ x: 2.75, offset: .75, hostId: project.walls[0].id });
   await page.getByRole('button', { name: 'Geri al' }).click();
-  await expect(page.getByLabel('X konumu (m)')).toHaveValue('0');
+  await expect(page.getByLabel('X konumu (m)')).toHaveValue('0.00');
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Kapı ekle' }).click();
   await page.getByLabel('Kapı açık').check();
@@ -186,12 +186,12 @@ test('2D ve Orbit sahnelerinde sürükleme tek adımda geri alınır ve Esc ile 
   const y = page.getByLabel('Y konumu (m)');
   const undo = page.getByRole('button', { name: 'Geri al' });
   await dragFromCenter(84, 22);
-  await expect(x).not.toHaveValue('0');
+  await expect(x).not.toHaveValue('0.00');
   const coordinate = Number(await x.inputValue());
   expect(coordinate * 20).toBeCloseTo(Math.round(coordinate * 20));
   await undo.click();
-  await expect(x).toHaveValue('0');
-  await expect(y).toHaveValue('0');
+  await expect(x).toHaveValue('0.00');
+  await expect(y).toHaveValue('0.00');
 
   await page.keyboard.down('Control');
   await dragFromCenter(27, 0);
@@ -200,16 +200,16 @@ test('2D ve Orbit sahnelerinde sürükleme tek adımda geri alınır ve Esc ile 
   expect(unaligned).toBeGreaterThan(0);
   expect(Math.abs(unaligned * 20 - Math.round(unaligned * 20))).toBeGreaterThan(.01);
   await undo.click();
-  await expect(x).toHaveValue('0');
+  await expect(x).toHaveValue('0.00');
 
   await page.getByRole('button', { name: '3D Orbit' }).click();
   await dragFromCenter(75, 15, true);
-  await expect(x).toHaveValue('0');
-  await expect(y).toHaveValue('0');
+  await expect(x).toHaveValue('0.00');
+  await expect(y).toHaveValue('0.00');
   await dragFromCenter(75, 15);
-  await expect(x).not.toHaveValue('0');
+  await expect(x).not.toHaveValue('0.00');
   await undo.click();
-  await expect(x).toHaveValue('0');
+  await expect(x).toHaveValue('0.00');
 });
 
 test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page }) => {
@@ -254,7 +254,7 @@ test('katalogdan seçilen modeli boyutlandırır, taşır ve JSON kaydını yeni
   await page.mouse.down();
   await page.mouse.move(x + 63, y + 22, { steps: 6 });
   await page.mouse.up();
-  await expect(page.getByLabel('X konumu (m)')).not.toHaveValue('0');
+  await expect(page.getByLabel('X konumu (m)')).not.toHaveValue('0.00');
   await page.getByRole('button', { name: '3D Orbit' }).click();
 
   const pendingDownload = page.waitForEvent('download');
@@ -267,7 +267,7 @@ test('katalogdan seçilen modeli boyutlandırır, taşır ve JSON kaydını yeni
   });
   await showPanel(page, 'Sahne İçeriği');
   await item.click();
-  await expect(width).toHaveValue('2.4');
+  await expect(width).toHaveValue('2.40');
 });
 
 test('uçuş duvarda durur ve kaydedilen rota zaman çizelgesinde oynatılır', async ({ page }) => {
@@ -348,12 +348,12 @@ test('dönüşüm tutamaçları kenarı, açıyı ve kotu düzenler; kısayollar
   const width = page.getByLabel('Genişlik (m)');
   expect(Number(await width.inputValue())).toBeGreaterThan(1);
   await page.getByRole('button', { name: 'Döndür', exact: true }).press('ArrowRight');
-  await expect(page.getByLabel('Dönüş (°)')).toHaveValue('15');
+  await expect(page.getByLabel('Dönüş (°)')).toHaveValue('15.00');
   await page.getByRole('button', { name: 'Yukarı veya aşağı taşı' }).press('ArrowUp');
   const z = page.getByLabel('Z konumu (m)');
   await expect(z).toHaveValue('0.05');
   await page.keyboard.press('Control+z');
-  await expect(z).toHaveValue('0');
+  await expect(z).toHaveValue('0.00');
   await page.keyboard.press('Control+y');
   await expect(z).toHaveValue('0.05');
   await page.getByRole('button', { name: '3D Orbit' }).click();
@@ -494,7 +494,7 @@ test('kapı ve pencereyi aynı yöntemle açar, dolap ve yatak modellerini ayarl
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Yatak ekle' }).dragTo(page.locator('canvas'));
   await page.getByLabel('Yatak türü').selectOption('single');
-  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('0.9');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('0.90');
 
   await page.getByRole('button', { name: '2D Plan' }).click();
   await page.getByRole('button', { name: 'Taşı', exact: true }).click();
@@ -510,7 +510,7 @@ test('seçilen duvara kapı yerleştirir ve parametrik pencereyi kaydeder', asyn
   await page.getByRole('button', { name: 'Duvar ekle' }).click();
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Kapı ekle' }).click();
-  await expect(page.getByLabel('Duvar boyunca mesafe (m)')).toHaveValue('0');
+  await expect(page.getByLabel('Duvar boyunca mesafe (m)')).toHaveValue('0.00');
   await showPanel(page, 'Sahne İçeriği');
   await page.getByRole('button', { name: 'Duvar 1', exact: true }).click();
   await showPanel(page, 'Yeni Malzeme');
@@ -730,7 +730,7 @@ test('kenarı komşuya hizalar ve Ctrl ile serbest boyutlandırır', async ({ pa
   await resize();
   expect(Number(await width.inputValue())).toBeCloseTo(1.63);
   await page.getByRole('button', { name: 'Geri al' }).click();
-  await expect(width).toHaveValue('1');
+  await expect(width).toHaveValue('1.00');
   await page.keyboard.down('Control');
   await resize();
   await page.keyboard.up('Control');
@@ -866,6 +866,7 @@ test('sahne renkleri ve ışık ayarları kaydedilir ve yeniden açılır', asyn
   await page.goto('/');
   const properties = page.getByRole('region', { name: 'Sahne' });
   const background = properties.getByLabel('Arka plan rengi');
+  await expect(background).toHaveValue('#2c2c2c');
   const light = properties.getByLabel('Işık rengi');
   await expect(properties.getByRole('slider', { name: 'Duvar yüksekliği' })).toHaveCount(0);
   const canvas = page.locator('canvas');
@@ -1126,9 +1127,9 @@ test('araç düğmeleri normal görünür, 2D yakınlaştırma sahnede kalır ve
   const rotate = page.getByRole('button', { name: 'Döndür', exact: true });
   const angle = page.getByLabel('Dönüş (°)');
   await rotate.click();
-  await expect(angle).toHaveValue('90');
+  await expect(angle).toHaveValue('90.00');
   await rotate.click();
-  await expect(angle).toHaveValue('180');
+  await expect(angle).toHaveValue('180.00');
   const hit = (await rotate.boundingBox())!;
   const x = hit.x + hit.width / 2;
   const y = hit.y + hit.height / 2;
@@ -1138,7 +1139,7 @@ test('araç düğmeleri normal görünür, 2D yakınlaştırma sahnede kalır ve
   await page.mouse.move(x + 20, y, { steps: 4 });
   await page.mouse.up();
   await page.keyboard.up('Control');
-  await expect(angle).toHaveValue('207');
+  await expect(angle).toHaveValue('207.00');
 });
 
 test('taban ızgarasını 2D Plan ve 3D Orbit görünümlerinde WebGL hatası olmadan çizer', async ({ page }) => {
@@ -1184,9 +1185,9 @@ test('çoklu seçimde ortak alanları düzenler ve ayrı değerleri korur', asyn
   const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
   expect(saved.objects).toMatchObject([{ x: 1, w: 1.5, color: '#123456' }, { x: 0, w: 1.5, color: '#123456' }]);
   await page.getByRole('button', { name: 'Geri al' }).click();
-  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.5');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.50');
   await page.getByRole('button', { name: 'Geri al' }).click();
-  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1');
+  await expect(page.getByLabel('Genişlik (m)')).toHaveValue('1.00');
 });
 
 test('tanıtım ilk açılışta görünür, ileri ve geri gider ve tercih hatırlanır', async ({ page }) => {
@@ -1230,23 +1231,29 @@ test('tanıtım son adımda kapanır ve sonraki açılışta yeniden gösterilme
   await expect(dialog).toHaveCount(0);
 });
 
-test('zemin yüzeyi, rengi ve biçimi ayrı ayrı değişir ve kaydedilir', async ({ page }) => {
+test('zemin kaplaması türe göre değişir ve dış ölçüler korunur', async ({ page }) => {
   await page.goto('/');
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Zemin ekle' }).click();
   const surface = page.getByLabel('Yüzey', { exact: true });
   await expect(surface.locator('option[value="wood"]')).toHaveText('Parke');
-  await surface.selectOption('marble');
+  const canvas = page.locator('canvas');
+  const before = await canvas.screenshot();
+  await page.getByLabel('Parke tipi').selectOption('herringbone');
+  expect((await canvas.screenshot()).equals(before)).toBe(false);
+  await surface.selectOption('tile');
+  await expect(page.getByLabel('Parke tipi')).toHaveCount(0);
+  await page.getByLabel('Seramik şekli').selectOption('hexTile');
   const color = page.getByLabel('Zemin rengi');
-  await expect(color).toHaveValue('#e2ded6');
+  await expect(color).toHaveValue('#aebbbd');
   await color.fill('#527c94');
-  await page.getByLabel('Zemin biçimi').selectOption('lShape');
+  await expect(page.getByLabel('Zemin biçimi')).toHaveCount(0);
   const pending = page.waitForEvent('download');
   await downloadProject(page);
   const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
-  expect(saved.floors[0]).toMatchObject({ surface: 'marble', color: '#527c94', shape: 'lShape' });
+  expect(saved.floors[0]).toMatchObject({ surface: 'tile', color: '#527c94', surfaceVariant: 'hexTile', w: 4, d: 3 });
   await page.getByRole('button', { name: 'Varsayılan yüzey rengini kullan' }).click();
-  await expect(color).toHaveValue('#e2ded6');
+  await expect(color).toHaveValue('#aebbbd');
 });
 
 test('işlem süresince yalnızca kullanılan düğmede yükleme simgesini gösterir', async ({ page }) => {
@@ -1305,10 +1312,16 @@ test('sahne öğesini kilitler, bağımsız olarak gizler ve kilidini açar', as
   await showPanel(page, 'Sahne İçeriği');
   const contents = page.getByRole('complementary', { name: 'Sahne İçeriği' });
   const row = contents.getByRole('button', { name: 'Kutu 1', exact: true });
-  await contents.getByRole('button', { name: 'Kutu 1 · Kilitle', exact: true }).click();
+  const listLock = contents.getByRole('button', { name: 'Kutu 1 · Kilitle', exact: true });
+  const listHide = contents.getByRole('button', { name: 'Kutu 1 · Gizle', exact: true });
+  await expect(listLock.locator('svg')).toHaveCSS('color', 'rgb(156, 221, 173)');
+  await expect(listHide).toHaveCSS('border-top-width', '0px');
+  await expect(listHide.locator('svg')).toHaveCSS('color', 'rgb(156, 221, 173)');
+  await listLock.click();
+  await expect(contents.getByRole('button', { name: 'Kutu 1 · Kilidi aç' }).locator('svg')).toHaveCSS('color', 'rgb(160, 160, 160)');
   await expect(row).toBeEnabled();
   await contents.getByRole('button', { name: 'Kutu 1 · Gizle', exact: true }).click();
-  await expect(contents.getByRole('button', { name: 'Kutu 1 · Göster', exact: true })).toBeVisible();
+  await expect(contents.getByRole('button', { name: 'Kutu 1 · Göster', exact: true }).locator('svg')).toHaveCSS('color', 'rgb(160, 160, 160)');
   await expect(row).toBeEnabled();
   await contents.getByRole('button', { name: 'Kutu 1 · Göster', exact: true }).click();
   const trigger = page.getByRole('button', { name: 'Sahne İçeriği', exact: true });
@@ -1316,22 +1329,31 @@ test('sahne öğesini kilitler, bağımsız olarak gizler ve kilidini açar', as
   const popup = (await contents.boundingBox())!;
   expect(popup.x).toBeCloseTo(box.x);
   expect(popup.width).toBeCloseTo(box.width);
-  expect(popup.y).toBeCloseTo(box.y + box.height);
+  expect(popup.y - (box.y + box.height)).toBeGreaterThan(0);
+  expect(popup.y - (box.y + box.height)).toBeLessThan(8);
+  await expect(page.locator('#project-panel #scene-content-panel')).toHaveCount(0);
   await row.click();
   await expect(contents).toBeHidden();
   const width = page.getByLabel('Genişlik (m)');
   await expect(width).toBeDisabled();
   const actions = page.getByRole('group', { name: 'Öğe görünürlüğü ve kilidi' });
+  const actionButtons = actions.getByRole('button');
+  await expect(actionButtons.nth(0)).toHaveAccessibleName('Kutu 1 · Gizle');
+  await expect(actionButtons.nth(1)).toHaveAccessibleName('Kutu 1 · Kilidi aç');
+  await expect(actionButtons.nth(2)).toHaveAccessibleName('Mobilyayı sil');
+  await expect(actionButtons.nth(2)).toHaveCSS('border-top-width', '0px');
+  await expect(actionButtons.nth(2).locator('svg')).toHaveCSS('color', 'rgb(255, 120, 120)');
   await actions.getByRole('button', { name: 'Kutu 1 · Kilidi aç' }).click();
   await actions.getByRole('button', { name: 'Kutu 1 · Gizle' }).click();
   await expect(actions.getByRole('button', { name: 'Kutu 1 · Göster' })).toBeVisible();
   await expect(width).toBeEnabled();
-  await width.fill('2.4');
+  await width.fill('2.436');
   await width.press('Enter');
+  await expect(width).toHaveValue('2.44');
   const pending = page.waitForEvent('download');
   await downloadProject(page);
   const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
-  expect(saved.objects[0]).toMatchObject({ w: 2.4, hidden: true, locked: false });
+  expect(saved.objects[0]).toMatchObject({ w: 2.44, hidden: true, locked: false });
   await expect(page.getByRole('button', { name: 'Sahne İçeriği', exact: true })).toHaveText('Kutu 1');
 });
 

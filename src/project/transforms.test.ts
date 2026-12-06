@@ -44,7 +44,8 @@ it('boyutlandırılan kenarı yakındaki ızgara dışı kenara hizalar', () => 
   const target = transformTarget(project, 1)!;
   const amount = snapResize(project, 1, target, 'right', .22)!;
   const resized = transformSelection(project, 1, 'right', amount, false).objects[0];
-  expect(resized.x + resized.w / 2).toBeCloseTo(.77);
-  expect(resized.x - resized.w / 2).toBeCloseTo(-.5);
+  expect(resized).toMatchObject({ x: .14, w: 1.27 });
+  expect(Math.abs(resized.x + resized.w / 2 - .77)).toBeLessThan(.006);
+  expect(Math.abs(resized.x - resized.w / 2 + .5)).toBeLessThan(.006);
   expect(snapResize(project, 1, target, 'right', -.35)).toBeUndefined();
 });

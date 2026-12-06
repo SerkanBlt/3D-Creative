@@ -1,3 +1,4 @@
+import { roundMeasurement } from './precision';
 import { doorPose } from './doorPose';
 import { architectureFields, editArchitecture, type Selection } from './architecture';
 import { editFurniture } from './editor';
@@ -63,7 +64,7 @@ export function transformSelection(
 ): Project {
   const target = transformTarget(project, selection);
   if (selection === null || !target?.handles.includes(handle) || !Number.isFinite(amount) || !amount) return project;
-  const step = (value: number) => snap ? Math.round(value * 20) / 20 : value;
+  const step = (value: number) => roundMeasurement(snap ? Math.round(value * 20) / 20 : value);
   const rotation = target.orthogonal ? Math.round(amount / 90) * 90 : snap ? Math.round(amount / 15) * 15 : amount;
   const horizontal = handle === 'left' || handle === 'right';
   const sign = handle === 'left' || handle === 'back' ? -1 : 1;

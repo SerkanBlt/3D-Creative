@@ -53,7 +53,7 @@ export function createPlan(project: Project) {
 
   for (const [index, floor] of project.floors.entries()) {
     if (floor.hidden) continue;
-    const material = materials.floor(floor.surface, floor.color);
+    const material = materials.floor(floor.surface, floor.color, floor.surfaceVariant);
     const selection = { kind: 'floors', index } as const;
     if (!floor.shape || floor.shape === 'rectangle') {
       const mesh = box(floor, floor.z - .04, .04, material, selection);

@@ -27,7 +27,7 @@ export const tourSteps: TourStep[] = [
   { title: 'Farklı Kaydet', detail: 'Projenin başka bir adla veya konuma kaydedilmiş kopyasını oluştur.', icon: 'saveAs', preview: 'workspace', target: 'button3' },
   { title: 'Sağ panel', detail: 'Sahneye daha fazla yer açmak için özellik panelini gizle. Aynı düğmeyle yeniden aç.', icon: 'panel', preview: 'workspace', target: 'button4' },
   { title: 'Yeni Malzeme', detail: 'Duvar, zemin, kapı ve pencere ekle. Kataloglarda ara, kategori seç ve mobilyaları sahneye sürükle. Şekiller bölümünde kutu ve silindir var.', icon: 'furniture', preview: 'catalog', target: 'catalog' },
-  { title: 'Sahne İçeriği', detail: 'Sağdaki «Malzeme seçiniz...» kutusu Sahne İçeriği listesini hemen altında açar. Bir öğeyi seçerek kamerayı ona yönelt. Göz ve kilit simgeleri listede ve öğenin özelliklerinde bulunur.', icon: 'sceneList', preview: 'contents', target: 'contents' },
+  { title: 'Sahne İçeriği', detail: 'Sağdaki «Malzeme seçiniz...» kutusu Sahne İçeriği listesini hemen altında ayrı bir panel olarak açar. Bir öğeyi seçerek kamerayı ona yönelt. Göz ve kilit simgeleri listede ve öğenin özelliklerinde bulunur.', icon: 'sceneList', preview: 'contents', target: 'contents' },
   { title: '2D Plan', detail: 'Yerleşimi üstten incele. Fare tekerleğiyle sahnenin içinde yakınlaş ve uzaklaş.', icon: 'plan', preview: 'workspace', target: 'button7' },
   { title: '3D Orbit', detail: 'Fareyle sahnenin etrafında dön ve yakınlaş. Taban ızgarası ölçüleri ve eksenleri takip etmene yardımcı olur.', icon: 'cube', preview: 'workspace', target: 'button8' },
   { title: 'Uçuş', detail: 'Sahneyi göz hizasından keşfet. Kapı ve açılabilir öğeleri çift tıklayarak hareket ettir.', icon: 'flight', preview: 'workspace', target: 'button9' },

@@ -1,3 +1,4 @@
+import { roundMeasurement } from './precision';
 import type { Selection } from './architecture';
 import type { Door, Floor, Furniture, Project, Wall, WindowOpening } from './schema';
 
@@ -29,7 +30,7 @@ export function copyItems(project: Project, group: Selection[]): SceneClipboard 
 
 export function pasteItems(project: Project, copied: SceneClipboard, shift: number) {
   const group: Selection[] = [];
-  const translated = <T extends { x: number; y: number }>(item: T) => ({ ...item, x: item.x + shift, y: item.y + shift });
+  const translated = <T extends { x: number; y: number }>(item: T) => ({ ...item, x: roundMeasurement(item.x + shift), y: roundMeasurement(item.y + shift) });
   const newNumber = (used: Set<number>, step: number) => {
     let id = step;
     while (used.has(id)) id += step;

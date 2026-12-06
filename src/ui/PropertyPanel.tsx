@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { formatMeasurement } from '../project/precision';
 import { useLiveProperties } from './liveProperties';
 import { Icon, IconButton, type IconName } from './IconButton';
 
@@ -25,6 +26,7 @@ interface Props {
   title: string;
   locked: boolean;
   rename: (name: string) => void;
+  itemActions: ReactNode;
   icon: IconName;
   values: Record<string, number | undefined>;
   material: ReactNode;
@@ -35,7 +37,7 @@ interface Props {
   removeLabel: string;
 }
 
-export function PropertyPanel({ title, locked, rename, icon, values, material, modelSettings, opening, apply, remove, removeLabel }: Props) {
+export function PropertyPanel({ title, locked, rename, itemActions, icon, values, material, modelSettings, opening, apply, remove, removeLabel }: Props) {
   const [error, setError] = useState('');
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
@@ -66,7 +68,7 @@ export function PropertyPanel({ title, locked, rename, icon, values, material, m
       <span>{propertyLabels[key]}</span>
       {toggles.has(key)
         ? <input type="checkbox" name={key} defaultChecked={value === 1} />
-        : <input type="number" name={key} step="any" required defaultValue={value} data-saved-value={value ?? ''} />}
+        : <input type="number" name={key} step="any" required defaultValue={formatMeasurement(value)} data-saved-value={formatMeasurement(value)} />}
     </label>
   );
 
@@ -86,8 +88,9 @@ export function PropertyPanel({ title, locked, rename, icon, values, material, m
               finishName(event.key === 'Enter' ? event.currentTarget.value : undefined, true);
             }} />
         )}</h3>
-        <div className="actions">
+        <div className="actions" role="group" aria-label="Öğe görünürlüğü ve kilidi">
           {opening && <IconButton icon={opening.isOpen ? 'close' : 'play'} label={opening.label} disabled={locked} onClick={opening.toggle} />}
+          {itemActions}
           <IconButton icon="trash" label={removeLabel} className="delete-button" disabled={locked} onClick={remove} />
         </div>
       </div>

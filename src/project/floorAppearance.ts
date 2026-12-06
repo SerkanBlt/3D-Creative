@@ -1,4 +1,4 @@
-import { isMaterialColor } from './materials';
+import { isMaterialColor, readFloorVariant } from './materials';
 import type { Floor, Project } from './schema';
 
 export const floorShapes = {
@@ -25,14 +25,14 @@ export function floorContains(floor: Floor, x: number, y: number) {
 }
 
 export function editFloorAppearance(project: Project, index: number, {
-  color, shape,
-}: { color?: string | null; shape?: FloorShape }) {
+  color, variant,
+}: { color?: string | null; variant?: string }) {
   const floor = project.floors[index];
   if (!floor) return project;
   if (typeof color === 'string' && !isMaterialColor(color)) throw new Error('Geçerli bir zemin rengi seçin.');
   const nextColor = color === undefined ? floor.color : color ?? undefined;
-  const nextShape = shape ?? floor.shape;
-  if (nextColor === floor.color && nextShape === floor.shape) return project;
-  const floors = project.floors.map((item, i) => i === index ? { ...item, color: nextColor, shape: nextShape } : item);
+  const surfaceVariant = readFloorVariant(floor.surface, variant ?? floor.surfaceVariant);
+  if (nextColor === floor.color && surfaceVariant === floor.surfaceVariant) return project;
+  const floors = project.floors.map((item, i) => i === index ? { ...item, color: nextColor, surfaceVariant } : item);
   return { ...project, floors };
 }

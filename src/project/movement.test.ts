@@ -20,8 +20,8 @@ it('bağlı pencereyi duvar boyunca sınırlar ve duvarla birlikte taşır', () 
   const project = addArchitecture(addArchitecture(newProject(), 'walls', null), 'windows', wall);
   expect(placementDelta(project, window, { x: 10, y: 2 }, false)).toEqual({ x: 3, y: 0 });
   const moved = moveSelection(project, window, { x: .673, y: 2 }, false);
-  expect(moved.windows[0]).toMatchObject({ offset: .673, x: .673, y: 0 });
+  expect(moved.windows[0]).toMatchObject({ offset: .67, x: .67, y: 0 });
   expect(isMovedTogether(moved, wall, window)).toBe(true);
   const movedWall = moveSelection(moved, wall, { x: 1, y: .5 }, false);
-  expect(movedWall.windows[0]).toMatchObject({ offset: .673, x: 1.673, y: .5 });
+  expect(movedWall.windows[0]).toMatchObject({ offset: .67, x: 1.67, y: .5 });
 });

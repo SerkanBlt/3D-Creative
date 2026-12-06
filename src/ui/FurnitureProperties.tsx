@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from '../project/modelVariants';
 import type { FurnitureFields } from '../project/editor';
 import type { Furniture } from '../project/schema';
@@ -9,6 +10,7 @@ interface Props {
   furniture: Furniture;
   locked: boolean;
   rename: (name: string) => void;
+  itemActions: ReactNode;
   apply: (fields: FurnitureFields, color: string, covering: string, options: FurnitureOptions) => void;
   toggleOpening: () => void;
   remove: () => void;
@@ -34,7 +36,7 @@ function sideSelect(name: string, title: string, selected: 'left' | 'right') {
   </label>;
 }
 
-export function FurnitureProperties({ furniture, locked, rename, apply, remove, toggleOpening }: Props) {
+export function FurnitureProperties({ furniture, locked, rename, itemActions, apply, remove, toggleOpening }: Props) {
   const { x, y, z, w, d, h, a } = furniture;
   const cabinet = furniture.model === 'cabinet';
   const bed = furniture.model === 'bed';
@@ -46,7 +48,7 @@ export function FurnitureProperties({ furniture, locked, rename, apply, remove, 
   const openLeaves = Array.from({ length: doors }, (_, index) => index)
     .filter(index => furnitureLeafOpen(furniture, index)).length;
   return (
-    <PropertyPanel locked={locked} rename={rename} title={furniture.name} icon="furniture" values={{ x, y, z, w, d, h, a }}
+    <PropertyPanel locked={locked} rename={rename} itemActions={itemActions} title={furniture.name} icon="furniture" values={{ x, y, z, w, d, h, a }}
       remove={remove} removeLabel="Mobilyayı sil"
       apply={(values, data) => apply({
         x: values.x, y: values.y, z: values.z, w: values.w, d: values.d, h: values.h, a: values.a,
