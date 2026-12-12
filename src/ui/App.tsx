@@ -1,3 +1,4 @@
+import { MotionTimeline } from './MotionTimeline';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
@@ -81,6 +82,8 @@ export function App() {
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
+  const [motionOpen,setMotionOpen] = useState(false);
+  const animating = motionOpen && mode !== 'flight';
   const scene = useRef<SceneManager | null>(null);
   const clipboard = useRef<{ items: SceneClipboard; offset: number } | null>(null);
   const [canPaste, setCanPaste] = useState(false);
@@ -171,7 +174,7 @@ export function App() {
   }, [displayProject, openRevision]);
   useEffect(() => { scene.current?.setSelection(selected, group); }, [displayProject, selected, group]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
-  useEffect(() => { scene.current?.setMoveTool(moveTool, snap, cling); }, [moveTool, snap, cling]);
+  useEffect(() => { scene.current?.setMoveTool(animating || moveTool, snap, cling); }, [animating, moveTool, snap, cling]);
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
   useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
@@ -352,6 +355,7 @@ export function App() {
                 onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
               <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="7" aria-keyshortcuts="7" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
+              <button disabled={mode==='flight'||!!sceneError} aria-pressed={animating} onClick={()=>setMotionOpen(!motionOpen)}>◆ Animasyon</button>
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
               <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
               <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
@@ -383,7 +387,9 @@ export function App() {
               const position = scene.current?.placementAt(event.clientX, event.clientY);
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
-          {moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
+          {animating && scene.current && <MotionTimeline key={openRevision} scene={scene.current} project={project} selected={selected}
+            select={id=>dispatch({type:'select',id})} save={applyProperties} close={()=>setMotionOpen(false)}/>}
+          {!animating && moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
             && !locked && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (
             <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
@@ -393,7 +399,7 @@ export function App() {
             {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
             {files.status && <p className="stage-message" role="status">{files.status}</p>}
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
-            {moveTool && mode !== 'flight' && <p className="stage-message">
+            {!animating && moveTool && mode !== 'flight' && <p className="stage-message">
               {alignment ? 'Cling · ' + alignment :
                 selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
                   transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl ile serbest boyutlandır veya döndür · Esc iptal eder' :

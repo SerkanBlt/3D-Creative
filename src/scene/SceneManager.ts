@@ -1,5 +1,5 @@
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
+  Euler, Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
   EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -17,6 +17,8 @@ import { RoomLens } from './RoomLens';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
+
+import type { Pose, Target } from '../project/motion';
 
 interface Drag {
   pointerId: number;
@@ -212,7 +214,7 @@ export class SceneManager {
   }
 
   private toggleAtPointer = (event: MouseEvent) => {
-    if (event.button !== 0 || event.shiftKey) return;
+    if (this.motionDrag || event.button !== 0 || event.shiftKey) return;
     const hit = this.hitAt(event)?.object.userData;
     const id: Selection = hit?.selection ?? null;
     if (typeof id === 'object' && id) this.onToggleOpening(id, hit?.windowPane);
@@ -230,7 +232,7 @@ export class SceneManager {
     const selected: Selection = hit?.object.userData.selection ?? null;
     if (!hit || selected === null || isItemLocked(project, selected) || Math.abs(this.raycaster.ray.direction.y) < .04) return;
 
-    const group = this.selectionGroup.some(item => sameSelection(item, selected))
+    const group = !this.motionDrag && this.selectionGroup.some(item => sameSelection(item, selected))
       ? this.selectionGroup.filter(item => !isItemLocked(project, item)) : [selected];
     const meshes = this.plan.children.flatMap(mesh =>
       mesh instanceof Mesh && group.some(item => isMovedTogether(project, item, mesh.userData.selection ?? null))
@@ -263,6 +265,10 @@ export class SceneManager {
     const point = this.raycaster.ray.intersectPlane(drag.plane, new Vector3());
     if (!point) return;
     drag.raw = { x: point.x - drag.point.x, y: point.z - drag.point.z };
+    if(this.motionDrag) {
+      this.motionDrag(drag.selected,drag.raw.x,drag.raw.y,false);
+      return;
+    }
     const { delta, guide } = groupPlacement(project, drag.group, drag.selected, drag.raw,
       this.snap && !event.ctrlKey, this.cling && !event.ctrlKey);
     this.drawAlignment(guide);
@@ -280,7 +286,10 @@ export class SceneManager {
       this.previewMove(event);
       const { selected, group, raw, leaf } = this.drag;
       this.clearDrag();
-      if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey, group);
+      if (this.motionDrag) {
+        if(raw) this.motionDrag(selected,raw.x,raw.y,true);
+        else this.motionDrag(selected,0,0,false);
+      } else if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey, group);
       else if (leaf !== undefined && group.length === 1) this.onToggleOpening(selected, leaf);
       return;
     }
@@ -291,7 +300,7 @@ export class SceneManager {
     const hit = this.hitAt(event)?.object.userData;
     const id: Selection = hit?.selection ?? null;
     this.onSelect(id, event.shiftKey);
-    if (!event.shiftKey && typeof hit?.furnitureLeaf === 'number') this.onToggleOpening(id, hit.furnitureLeaf);
+    if (!this.motionDrag && !event.shiftKey && typeof hit?.furnitureLeaf === 'number') this.onToggleOpening(id, hit.furnitureLeaf);
   };
 
   private drawAlignment(guide?: AlignmentGuide) {
@@ -325,13 +334,17 @@ export class SceneManager {
   }
 
   private cancelPointer = (event: PointerEvent) => {
-    if (event.pointerId === this.drag?.pointerId) this.clearDrag();
+    if (event.pointerId === this.drag?.pointerId) {
+      this.motionDrag?.(this.drag.selected,0,0,false);
+      this.clearDrag();
+    }
     if (event.isPrimary) this.pointerStart = undefined;
   };
 
   private cancelByKey = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.drag) {
       event.preventDefault();
+      this.motionDrag?.(this.drag.selected,0,0,false);
       this.clearDrag();
     }
   };
@@ -605,11 +618,44 @@ export class SceneManager {
     this.draw();
   };
 
+  private transforms = new Map<string, Matrix4>();
+  motionDrag?: (id: NonNullable<Selection>, x:number, y:number, done:boolean) => void;
+
+  showMotion(poses: [Target,Pose][]) {
+    this.transforms.clear();
+    const rad = Math.PI/180;
+    for (const [{id,base},p] of poses) {
+      const matrix = new Matrix4().makeRotationFromEuler(new Euler(p.rx*rad,-p.rz*rad,p.ry*rad))
+        .setPosition(p.x,p.z,p.y).multiply(new Matrix4().makeTranslation(-base.x,-base.z,-base.y));
+      this.transforms.set(this.motionId(id),matrix);
+    }
+    this.refreshShadows();
+    this.draw();
+  }
+
+  private motionId(id: Selection) {
+    return typeof id === 'number' ? String(id) : id ? id.kind+id.index : '';
+  }
+
   private draw = () => {
+    // Compose with current door/leaf poses without modifying design transforms.
+    const changed = [];
+    if(this.transforms.size) for(const mesh of this.plan?.children ?? []) {
+      const matrix=this.transforms.get(this.motionId(mesh.userData.selection));
+      if(!matrix || !mesh.matrixAutoUpdate) continue;
+      mesh.updateMatrix();
+      mesh.matrix.premultiply(matrix);
+      mesh.matrixAutoUpdate=false;
+      changed.push(mesh);
+    }
     if (this.mode === 'flight' && this.flight.roomLens > 0) {
       this.roomLens ??= new RoomLens();
       this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
     } else this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
+    for(const mesh of changed) {
+      mesh.matrixAutoUpdate=true;
+      mesh.updateMatrix();
+    }
     this.projectionListener?.();
   };
 

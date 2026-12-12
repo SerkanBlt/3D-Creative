@@ -1,0 +1,25 @@
+.motion {position:absolute; inset:auto 8px 8px; z-index:2; background:#1c231ff7; border:1px solid #47584e; border-radius:12px; padding:8px; font-size:12px; box-shadow:0 6px 22px #0005; max-height:45%; overflow:auto; }
+.motion-bar {display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin:0; padding:0; border:none; min-width:0}
+.motion-bar label {display:flex; align-items:center; gap:3px; color:#bed0c4;}
+.motion-bar :is(input,select,button) {width:auto; padding:4px 6px; border:1px solid var(--line); border-radius:5px; background:#29342d; color:#eef6ef; font-size:12px}
+.motion-bar input {width:67px; font-variant-numeric:tabular-nums}
+.motion button:hover,.motion button[aria-pressed=true],.motion .primary {background:#a5e4b7; color:#102417}
+.motion small {display:block; margin-top:6px; color:#adc0b3; font-size:11px}
+.motion-scroll {overflow:auto; max-height:145px; margin:7px 0; background:#161c19; border-radius:6px}
+.motion-row {display:grid; grid-template-columns:128px 1fr; height:30px; border-bottom:1px solid #34423a}
+.motion-row:first-child {position:sticky;top:0;z-index:1;background:#202823;}
+.motion-row > :first-child {position:sticky;left:0;z-index:1; background:#25302a; padding:5px 12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left}
+.motion-row[data-active=true] > button {color:#a5e4b7;background:#36493d}
+.motion-ruler,.motion-lane {position:relative; touch-action:none;}
+.motion-ruler {cursor:ew-resize; user-select:none}
+.motion-ruler span {position:absolute; color:#9eb4a6; padding:5px; border-left:1px solid #394840; pointer-events:none}
+.motion-lane button {position:absolute; padding:0; cursor:ew-resize;touch-action:none}
+.motion-strip {top:9px;height:12px; background:#436b53}
+.motion-key {top:4px; transform:translateX(-40%);width:20px;height:21px; font-weight:bold; background:#294634; color:#cff5d9;border:1px solid #83b995}
+.motion-key i {position:absolute;top:20px;left:7px;height:2px;background:#ffca70;pointer-events:none}
+.motion-cursor {position:absolute;top:0;bottom:0;width:2px;background:#ffca70;pointer-events:none;z-index:1}
+.motion-route {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.motion-route path {fill:none;stroke:#ffe4a2;stroke-width:2;stroke-dasharray:5 4;filter:drop-shadow(0 1px 2px black)}
+.motion-route g {pointer-events:auto;cursor:grab;touch-action:none;user-select:none;font:bold 11px system-ui}
+.motion-route circle {stroke:#1c3325;stroke-width:1.5}
+.motion-route text {pointer-events:none}

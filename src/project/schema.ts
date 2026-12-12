@@ -3,6 +3,7 @@ import type { FloorShape } from './floorAppearance';
 import type { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes } from './modelVariants';
 
 export interface Footprint {
+  motionTrack?: import('./motion').Motion;
   x: number;
   y: number;
   w: number;
@@ -68,6 +69,7 @@ export interface Furniture extends Footprint {
 }
 
 export interface Aperture {
+  motionTrack?: import('./motion').Motion;
   id: string;
   name: string;
   hidden?: boolean;

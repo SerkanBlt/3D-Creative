@@ -1,0 +1,57 @@
+import {test,expect} from '@playwright/test';
+import fixture from './fixtures/sentetik-plan.json' with {type:'json'};
+
+test('ortak çizelgede hareket düzenleme ve önizleme',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const key={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:0,wait:0,curve:false,ease:'linear'};
+  const motionTrack={keys:[key,{...key,x:1,time:2}],repeat:'once'};
+  const data={...fixture,objects:fixture.objects.map(o=>({...o,motionTrack})),walls:fixture.walls.map(o=>({...o,motionTrack}))};
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'anim.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await page.getByText('◆ Animasyon').click();
+  const panel=page.locator('.motion');
+  await panel.getByText('Deneme masası').click();
+  await panel.getByTitle('B · 2 sn').first().click();
+  await panel.getByRole('button',{name:'+ Nokta ekle'}).click();
+  const duration=panel.getByLabel('Süre (sn)');
+  await duration.fill('3.5');
+  await duration.press('Enter');
+  await expect(panel.getByLabel('Zaman (sn)')).toHaveValue('5.5');
+  await panel.getByTitle('Başa sar').click();
+  await panel.getByText('▶ Oynat').click();
+  await expect.poll(async()=>Number(await panel.getByLabel('Zaman (sn)').inputValue())).toBeGreaterThan(0);
+  await panel.getByTitle('Durdur').click();
+  const marker=panel.getByTitle('B · 2 sn').first();
+  const box=(await marker.boundingBox())!;
+  await page.mouse.move(box.x+10,box.y+9);
+  await page.mouse.down();
+  await page.mouse.move(box.x+72,box.y+9,{steps:5});
+  await page.mouse.up();
+  await expect(panel.getByLabel('Zaman (sn)')).toHaveValue('3');
+  await panel.getByLabel('Animasyonu kapat').click();
+  expect(errors).toEqual([]);
+});
+
+test('otomatik kayıt sahne sürüklemesini yakalar',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const data={version:4,floors:[{x:0,y:0,z:0,w:5,d:5}],walls:[],objects:[],doors:[],windows:[],labels:[]};
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'floor.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await page.getByRole('button',{name:'2D Plan'}).click();
+  await page.getByText('◆ Animasyon').click();
+  const panel=page.locator('.motion');
+  await panel.getByText('● Otomatik kayıt').click();
+  const time=panel.getByLabel('Zaman (sn)');
+  await time.fill('3');
+  await time.press('Enter');
+  const box=(await page.locator('canvas').first().boundingBox())!;
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x+45,y,{steps:6});
+  await page.mouse.up();
+  await expect(panel.getByTitle('B · 3 sn')).toBeVisible();
+  expect(Number(await panel.getByLabel('X m',{exact:true}).inputValue())).toBeGreaterThan(0);
+});

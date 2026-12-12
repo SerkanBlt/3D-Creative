@@ -1,3 +1,4 @@
+import { validateMotion, type Motion } from './motion';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from './modelVariants';
 import { readFloorVariant } from './materials';
 import { readFloorShape } from './floorAppearance';
@@ -142,6 +143,9 @@ export function migrateProject(input: unknown): Project {
     }
     return [label[0], label[1], label[2]];
   });
+  for (const item of [...floors,...walls,...objects,...doors,...windows]) {
+    if ('motionTrack' in item && item.motionTrack !== undefined) validateMotion(item.motionTrack as Motion);
+  }
   const view = isRecord(data.view) ? data.view : {};
   return {
     ...data, format: 'daire-project', version: 7, units: 'm', floors, walls, objects, windows, doors,
