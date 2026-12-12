@@ -355,7 +355,8 @@ export function App() {
                 onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
               <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="7" aria-keyshortcuts="7" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
                 onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
-              <button disabled={mode==='flight'||!!sceneError} aria-pressed={animating} onClick={()=>setMotionOpen(!motionOpen)}>◆ Animasyon</button>
+              <IconButton icon="animation" label="Animasyon" disabled={mode === 'flight' || !!sceneError}
+                aria-pressed={animating} onClick={() => setMotionOpen(!motionOpen)} />
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
               <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
               <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />

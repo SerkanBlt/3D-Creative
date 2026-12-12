@@ -4,6 +4,7 @@ import type { Project } from '../project/schema';
 import { axes, end, insertPose, round, sample, segment, setMotion, targets, type Key, type Motion, type Pose, type Target } from '../project/motion';
 import type { SceneManager } from '../scene/SceneManager';
 import './motion.css';
+import { IconButton } from './IconButton';
 
 interface Props {
   scene: SceneManager;
@@ -164,20 +165,20 @@ export function MotionTimeline({scene,project,selected,select,save,close}:Props)
     </svg>}
     <section className="motion" aria-label="Animasyon zaman çizelgesi">
       <div className="motion-bar">
-        <button title="Başa sar" onClick={()=>seek(0)}>⏮</button>
-        <button className="primary" disabled={!duration} onClick={()=>{
+        <IconButton icon="rewind" label="Başa sar" onClick={()=>seek(0)} />
+        <IconButton icon={playing?'pause':'play'} label={playing?'Duraklat':'Oynat'} disabled={!duration} onClick={()=>{
           if(!playing && time>=duration && !repeating)setTime(0);
           setDraft(undefined);play(!playing);
-        }}>{playing?'Ⅱ Duraklat':'▶ Oynat'}</button>
-        <button title="Durdur" onClick={()=>seek(0)}>■</button>
+        }} />
+        <IconButton icon="stop" label="Durdur" onClick={()=>seek(0)} />
         {field('Zaman (sn)',time,seek,0)}
         <select aria-label="Oynatma hızı" value={speed} onChange={e=>setSpeed(+e.target.value)}>
           {[.25,.5,1,1.5,2,4].map(s=><option key={s} value={s}>{s}×</option>)}
         </select>
-        <button aria-pressed={auto} onClick={()=>setAuto(!auto)}>● Otomatik kayıt</button>
-        {current && !m && !draft && <button onClick={()=>{commit(current,initial(current));seek(0);}} disabled={locked}>+ Animasyon ekle</button>}
-        {current && (m||draft) && <button className="primary" disabled={locked} onClick={add}>+ Nokta ekle</button>}
-        <button style={{marginLeft:'auto'}} aria-label="Animasyonu kapat" onClick={close}>✕</button>
+        <IconButton icon="record" label="Otomatik kayıt" aria-pressed={auto} onClick={()=>setAuto(!auto)} />
+        {current && !m && !draft && <IconButton icon="addTrack" label="Animasyon ekle" onClick={()=>{commit(current,initial(current));seek(0);}} disabled={locked} />}
+        {current && (m||draft) && <IconButton icon="addKey" label="Nokta ekle" disabled={locked} onClick={add} />}
+        <IconButton icon="close" style={{marginLeft:'auto'}} label="Animasyonu kapat" onClick={close} />
       </div>
       <div className="motion-scroll">
         <div style={{width:140+scale*limit,minWidth:'100%',position:'relative'}}>
@@ -228,12 +229,12 @@ export function MotionTimeline({scene,project,selected,select,save,close}:Props)
               <option value="linear">Sabit</option><option value="in">Hızlan</option><option value="out">Yavaşla</option><option value="smooth">Yumuşak</option>
             </select>
           </>}
-          {m.keys.length>1 && <button onClick={()=>{const keys=m.keys.filter(p=>p!==key);commit(current,{...m,keys});seek(keys[Math.max(0,index-1)].time);}}>Noktayı sil</button>}
+          {m.keys.length>1 && <IconButton icon="removeKey" label="Noktayı sil" onClick={()=>{const keys=m.keys.filter(p=>p!==key);commit(current,{...m,keys});seek(keys[Math.max(0,index-1)].time);}} />}
         </>}
         <select aria-label="Tekrar" value={m.repeat} onChange={e=>commit(current,{...m,repeat:e.target.value as Motion['repeat']})}>
           <option value="once">Tek sefer</option><option value="loop">Döngü</option><option value="bounce">Git-gel</option>
         </select>
-        <button onClick={()=>commit(current)}>Animasyonu sil</button>
+        <IconButton icon="trash" label="Animasyonu sil" onClick={()=>commit(current)} />
       </fieldset>}
       <small>{locked?'Öğe kilitli.':draft?'Konumu kaydetmek için Nokta ekle’yi seçin.':auto?'Cetvelden zamanı seçip öğeyi sürükleyin. Aynı saniyedeki nokta güncellenir.':'Öğeyi sürükleyip nokta ekleyin. Cetveli, harfleri veya hareket çubuğunu sürükleyerek zamanı değiştirin.'}</small>
     </section>

@@ -1,6 +1,11 @@
 import type { ComponentPropsWithRef } from 'react';
 
 const paths = {
+  animation: 'M8 3l10 6-10 6ZM3 19h6m6 0h6M12 16l3 3-3 3-3-3Z',
+  rewind: 'M5 5v14M19 5 8 12l11 7Z',
+  addTrack: 'M4 3l11 7-11 7ZM17 13v8m-4-4h8',
+  addKey: 'M10 3l7 7-7 7-7-7ZM18 14v8m-4-4h8',
+  removeKey: 'M10 3l7 7-7 7-7-7ZM14 18h8',
   folder: 'M3 19V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 19l4-9h14l-4 9H3Z',
   save: 'M5 3h12l4 4v14H3V3h2Zm2 0v6h9V3M7 21v-7h10v7',
   saveAs: 'M3 3h13l4 4v5M3 3v18h8m-4-18v6h8V3m1 16h6m-3-3v6',
