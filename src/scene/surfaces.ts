@@ -149,17 +149,19 @@ export function createPlanMaterials() {
           map: texture(pattern),
           roughness: kind === 'tile' || kind === 'marble' ? .4 : kind === 'carpet' ? .98 : .67,
         });
+        material.userData.floor = kind;
         floors.set(key, material);
       }
       return material;
     },
-    solid(color: string, covering = 'smooth') {
+    solid(color: string, covering = '') {
       const key = color + ':' + covering;
       let material = solids.get(key);
       if (!material) {
         const style = Object.hasOwn(variedSurfaces, covering) ? variedSurfaces[covering] : undefined;
         material = new MeshStandardMaterial({ color, roughness: style?.roughness ?? .7,
           metalness: style?.metalness ?? 0, map: style?.pattern ? texture(style.pattern) : null });
+        material.userData.covering = covering;
         solids.set(key, material);
       }
       return material;

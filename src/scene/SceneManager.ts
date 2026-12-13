@@ -125,7 +125,7 @@ export class SceneManager {
     if (this.plan) {
       this.levels.restore();
       this.scene.remove(this.plan);
-      this.bake?.restorePanes();
+      this.bake?.restoreSurfaces();
       disposePlan(this.plan);
     }
     this.scene.add(next);
@@ -214,7 +214,7 @@ export class SceneManager {
     shadow.radius=level==='cycles' ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
     this.refreshShadows();
     if(level==='cycles' && report){
-      this.bake=new CyclesBake(this.sunlight,this.sky,report,this.draw);
+      this.bake=new CyclesBake(this.renderer,this.sunlight,this.sky,report,this.draw);
       this.runBake();
     }
     this.draw();

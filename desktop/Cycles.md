@@ -13,3 +13,9 @@ dotnet publish desktop -c Release -r win-x64 --self-contained true -o desktop/pu
 Bir proje açın ve tam ekran düğmesinin solundaki Cycles Bake simgesine tıklayın. Hesaplama sırasında gezinebilir veya durdurma simgesini kullanabilirsiniz. Sahneyi ya da güneşi düzenlediğinizde oynat simgesiyle yeniden hesaplayın. Son sonuç oturum boyunca bellekte tutulur.
 
 Cycles, opak yüzeylerin temel renklerini, güneş yönünü ve rengini kullanır. Gökyüzü sabittir. Gökyüzü ışığı ve güneşin %32’si 12 örnekle 512 veya 1024 piksel kare bir dokuya kaydedilir. Görüntüleyici kalan güneş ışığını 2048 piksel kare gölge haritasıyla uygular. Gölgeleri göster seçeneği canlı güneş ve temas gölgelerini denetler. Dokuya kaydedilen gölgeler korunur. Camlarda gün ışığı benzetimi kullanılır. Animasyon önizlemesi canlı aydınlatmaya döner.
+
+## Dokular ve yansımalar
+
+Seçilen kaplama önceliklidir. Kaplaması belirtilmemiş katalog parçalarında modelin türüne göre fırçalanmış metal, ahşap, kumaş veya seramik gibi yüzeyler kullanılır. Bu ayarlar proje dosyasını değiştirmez.
+
+Görüntüleyici ışık haritasını aldıktan sonra en fazla dört noktadan çevreyi kaydeder. Her parlak parça en yakın noktadaki yansımayı kullanır. Yansımanın yönü bakış açısıyla değişir. Yakın nesnelerin konumu ve başka odalardan görünen yansımalar yaklaşık olabilir. Kamera hareketi Blender hesabını veya çevre kaydını tekrarlamaz.

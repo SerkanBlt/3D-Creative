@@ -208,6 +208,9 @@ export function addFurnitureModel(
   const cosine = Math.cos(angle);
   const sine = Math.sin(angle);
   const base = new Color(item.color);
+  let partNumber=0;
+  // Displays are built as a chassis followed by its inset glass panel.
+  const panel = model==='laptop' ? 3 : ['tv','monitor','tablet'].includes(model) ? 1 : -1;
   function build([w, h, d, x, y, z, shade, style]: Part) {
     const width = w * item.w;
     const height = h * item.h;
@@ -224,6 +227,10 @@ export function addFurnitureModel(
     if (style === 'round' || style === 'disc' || style === 'bowl' || style === 'quadrant') geometry.scale(width, height, depth);
     const material = materialFor('#' + base.clone().multiplyScalar(shade).getHexString(), style === 'glass');
     const mesh = new Mesh(geometry, material);
+    mesh.userData.model = model;
+    mesh.userData.displayPanel = partNumber===panel;
+    mesh.userData.displayCase = partNumber===panel-1;
+    partNumber++;
     const position = (x: number, z: number, swing = 0, elevation = y * item.h, pitch = 0) => {
       mesh.position.set(item.x + x * cosine - z * sine, item.z + elevation,
         item.y + x * sine + z * cosine);
@@ -447,6 +454,7 @@ export function addFurnitureModel(
       const front = .42 * item.d;
       const leaf = build([span - .015, .905, .062, 0, .52, 0, 1.05, true]);
       const handle = build([.032, .096, .016, 0, .53, 0, .51, true]);
+      handle.mesh.userData.handle = true;
       const apply = (open: number) => {
         const swing = side * open * Math.PI * .46;
         const place = (part: typeof leaf, x: number, z: number) => part.position(

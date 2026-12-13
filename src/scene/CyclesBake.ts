@@ -1,6 +1,8 @@
 import { Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, TextureLoader, Vector3,
   type BufferGeometry, type DirectionalLight, type Group, type HemisphereLight, type Texture } from 'three';
 import { desktopBridge } from '../ui/desktopProjectFiles';
+import { CyclesSurfaces } from './CyclesSurfaces';
+import type { WebGLRenderer } from 'three';
 
 type Result = { image:string; uv:number[] };
 // Reserve most directional light for the high-resolution shadow map.
@@ -36,23 +38,18 @@ export class CyclesBake {
   private revision=0;
   private running=false;
   private materials=new Set<MeshStandardMaterial>();
-  private panes=new Map<Mesh,{original:MeshStandardMaterial; pane:MeshStandardMaterial}>();
-
-  restorePanes(){
-    for(const [mesh,{original,pane}] of this.panes){
-      pane.dispose();
-      mesh.material=original;
-    }
-    this.panes.clear();
+  private details=new CyclesSurfaces();
+  restoreSurfaces(){
+    this.details.restore();
   }
 
-  constructor(private sun:DirectionalLight,private sky:HemisphereLight,
+  constructor(private renderer:WebGLRenderer,private sun:DirectionalLight,private sky:HemisphereLight,
     private report:(status:BakeStatus)=>void,private draw:()=>void){
     this.fullSun=sun.intensity;
   }
 
   clear(label?:string){
-    this.restorePanes();
+    this.details.dispose();
     this.revision++;
     if(this.running)void desktopBridge()?.('cycles_cancel').catch(()=>{});
     this.running=false;
@@ -71,7 +68,7 @@ export class CyclesBake {
 
   apply(plan:Group){
     if(!this.map)return;
-    this.restorePanes();
+    this.restoreSurfaces();
     const meshes=surfaces(plan);
     const count=meshes.reduce((n,{geometry:g})=>n+(g.index?.count??g.getAttribute('position').count),0);
     if(this.uv.length!==count*2){
@@ -97,24 +94,11 @@ export class CyclesBake {
       m.needsUpdate=true;
       this.materials.add(m);
     }
-    // Transmissive windows see the dark editor background through the glass.
-    // Keep transmission and simulate daylight only on window panes.
+    this.details.capture(plan,this.renderer);
+    for(const mesh of meshes)this.details.apply(mesh);
     for(const mesh of plan.children){
-      if(!(mesh instanceof Mesh) || mesh.userData.selection?.kind!=='windows'
-        || !mesh.material.transparent || !mesh.material.isMeshPhysicalMaterial)continue;
-      const original:MeshStandardMaterial=mesh.material;
-      const pane=original.clone();
-      pane.emissive.copy(pane.color).multiplyScalar(.11);
-      pane.onBeforeCompile=shader=>{
-        shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-          #include <emissivemap_fragment>
-          vec3 windowRay = inverseTransformDirection(-vViewPosition,viewMatrix);
-          float skyMix = smoothstep(-0.30,0.5,windowRay.y);
-          totalEmissiveRadiance *= mix(vec3(0.75,0.85,0.95),vec3(2.1,2.6,3.0),skyMix);
-        `);
-      };
-      this.panes.set(mesh,{original,pane});
-      mesh.material=pane;
+      if(mesh instanceof Mesh && mesh.material instanceof MeshStandardMaterial && mesh.material.transparent)
+        this.details.apply(mesh);
     }
     this.sky.visible=false;
     this.sun.intensity=this.fullSun*(1-bakedSunShare);
