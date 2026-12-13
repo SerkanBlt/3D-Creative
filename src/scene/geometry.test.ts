@@ -1,7 +1,25 @@
 import { Box3, DataTexture, Mesh, MeshPhysicalMaterial, Raycaster, Vector3, type BoxGeometry, type MeshStandardMaterial } from 'three';
 import { expect, it } from 'vitest';
-import { migrateProject } from '../project/project';
+import { migrateProject, newProject } from '../project/project';
 import { createPlan, disposePlan } from './geometry';
+import { createEditor, updateEditor } from '../project/editor';
+import type { CylinderGeometry } from 'three';
+
+it('yeni silindirin iki tabanı da daireseldir ve yan yüzeyi yumuşak gölgelenir', () => {
+  const { project } = updateEditor(createEditor(newProject()), { type: 'add', shape: 'cylinder' }).current;
+  const plan = createPlan(project);
+  const mesh = plan.children[0] as Mesh<CylinderGeometry, MeshStandardMaterial>;
+  expect(mesh.geometry.parameters.radialSegments).toBeGreaterThanOrEqual(96);
+  expect(mesh.material.flatShading).toBe(false);
+  const positions = mesh.geometry.getAttribute('position');
+  const sides = mesh.geometry.groups[0];
+  for (let i = 0; i < sides.count; i++) {
+    const vertex = mesh.geometry.index!.getX(i);
+    const point = new Vector3().fromBufferAttribute(positions, vertex).multiply(mesh.scale);
+    expect(Math.hypot(point.x, point.z)).toBeCloseTo(.5);
+  }
+  disposePlan(plan);
+});
 
 it('zemin köşesini 3D koordinata ve mobilya açısını doğru eksene taşır', () => {
   const project = migrateProject({

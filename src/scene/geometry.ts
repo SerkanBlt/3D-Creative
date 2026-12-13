@@ -235,7 +235,7 @@ export function createPlan(project: Project) {
       continue;
     }
     const cylindrical = object.shape === 'cylinder';
-    const geometry = cylindrical ? new CylinderGeometry(.5, .5, object.h, 32)
+    const geometry = cylindrical ? new CylinderGeometry(.5, .5, object.h, 128)
       : new BoxGeometry(object.w, object.h, object.d);
     const mesh = new Mesh(geometry, materials.solid(object.color, object.covering));
     mesh.castShadow = mesh.receiveShadow = true;

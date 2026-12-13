@@ -146,7 +146,9 @@ export class SceneManager {
         bounds.dispose();
         outline.position.copy(anchor.worldToLocal(new Vector3(item.x, item.z + item.h / 2, item.y)));
       } else {
-        for (const mesh of meshes) this.addOutline(mesh, new EdgesGeometry(mesh.geometry));
+        // Ignore shallow facet boundaries along the cylinder, keeping both rims.
+        const threshold = item?.shape === 'cylinder' ? 15 : 1;
+        for (const mesh of meshes) this.addOutline(mesh, new EdgesGeometry(mesh.geometry, threshold));
       }
     }
     this.draw();

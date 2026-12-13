@@ -104,7 +104,8 @@ export function updateEditor(editor: Editor, action: Action): Editor {
         id, name: (preset?.label ?? shapeName) + ' ' + id, color: preset?.color ?? '#668975',
         x: roundMeasurement(action.position?.x ?? (floor ? floor.x + floor.w / 2 : 0)),
         y: roundMeasurement(action.position?.y ?? (floor ? floor.y + floor.d / 2 : 0)),
-        z: roundMeasurement(action.position?.z ?? floor?.z ?? 0), w: preset?.w ?? 1, d: preset?.d ?? .6, h: preset?.h ?? .75, a: 0,
+        z: roundMeasurement(action.position?.z ?? floor?.z ?? 0),
+        w: preset?.w ?? 1, d: preset?.d ?? (action.shape === 'cylinder' ? 1 : .6), h: preset?.h ?? .75, a: 0,
         ...(action.model ? { model: action.model } : {}),
         ...(action.shape ? { shape: action.shape } : {}),
       };
