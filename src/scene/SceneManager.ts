@@ -20,6 +20,7 @@ import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRendere
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
+import { openingPoses } from './openingPose';
 
 import type { Pose, Target } from '../project/motion';
 import { motionMatrix } from './motionMatrix';
@@ -110,7 +111,9 @@ export class SceneManager {
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
     this.controls.addEventListener('start', this.stopFocus);
-    this.controls.addEventListener('change', this.draw);
+    this.controls.zoomToCursor=true;
+    this.controls.zoomSpeed=1.7;
+    this.controls.addEventListener('change', this.orbitChanged);
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(host);
   }
@@ -119,6 +122,17 @@ export class SceneManager {
     const sceneChanged=resetView || project!==this.project;
     if (resetView) this.stopFocus();
     this.clearDrag();
+    if(this.bake && !resetView && this.plan && this.project && project!==this.project){
+      const poses=openingPoses(this.plan,this.project,project);
+      if(poses){
+        this.project=project;
+        this.openings.apply(poses,animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if(this.mode==='flight')this.updateColliders();
+        this.refreshShadows();
+        this.draw();
+        return;
+      }
+    }
     const display = this.mode === 'flight' ? { ...project, view: { ...project.view, wh: 2.6 } } : project;
     const next = createPlan(display);
     this.clearOutlines();
@@ -366,7 +380,7 @@ export class SceneManager {
     const anchor = this.planPointAt(center.x, center.y, 0);
     if (other) {
       const ratio = Math.max(1, next.distanceTo(other)) / Math.max(1, point.distanceTo(other));
-      this.planZoom = Math.max(.1, Math.min(15, this.planZoom * ratio));
+      this.scalePlan(ratio);
       this.updatePlanProjection(this.aspect());
     }
     point.copy(next);
@@ -574,9 +588,9 @@ export class SceneManager {
     const distance = radius * 1.05 / Math.sin(halfFov) / zoom;
     this.extent = radius * 1.13 / zoom;
     this.planZoom = 1;
-    this.camera.near = Math.max(.002, radius / 2500);
+    this.camera.near = .002;
     this.camera.far = Math.max(radius * 100, distance * 3);
-    this.controls.minDistance = radius * .02;
+    this.controls.minDistance = .001;
     this.controls.maxDistance = this.camera.far * .8;
     this.controls.target.copy(center);
     this.camera.position.copy(center).add(new Vector3(
@@ -718,25 +732,48 @@ export class SceneManager {
     return Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
   }
 
+  private orbitChanged = () => {
+    // Keep a metre of dolly travel ahead even after passing the initial pivot.
+    // Moving the pivot along the viewing ray leaves the current image unchanged.
+    if(this.mode==='orbit' && this.controls.getDistance()<1){
+      this.camera.getWorldDirection(this.controls.target).add(this.camera.position);
+    }
+    this.draw();
+  };
+
+  private scalePlan(factor:number){
+    const zoom=this.planZoom*factor;
+    if(Number.isFinite(zoom) && zoom>0)this.planZoom=Math.max(.1,zoom);
+  }
+
   private zoomWheel = (event: WheelEvent) => {
     if (event.ctrlKey || event.metaKey) event.preventDefault();
     if (this.mode !== 'plan' || event.target !== this.renderer.domElement) return;
     event.preventDefault();
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.host.clientHeight : 1;
-    this.zoomBy(Math.exp(-Math.max(-100, Math.min(100, event.deltaY * unit)) * .003));
+    this.stopFocus();
+    const anchor=this.planPointAt(event.clientX,event.clientY,0);
+    this.scalePlan(Math.exp(-Math.max(-100, Math.min(100, event.deltaY * unit)) * .003));
+    this.updatePlanProjection(this.aspect());
+    const after=this.planPointAt(event.clientX,event.clientY,0);
+    if(anchor && after){
+      this.top.position.x+=anchor.x-after.x;
+      this.top.position.z+=anchor.y-after.y;
+    }
+    this.draw();
   };
 
   zoomBy(factor: number) {
     if (this.mode === 'flight') return;
     this.stopFocus();
     if (this.mode === 'plan') {
-      this.planZoom = Math.max(.1, Math.min(15, this.planZoom * factor));
-      this.resize();
+      this.scalePlan(factor);
+      this.updatePlanProjection(this.aspect());
+      this.draw();
     } else {
       if (factor > 1) this.controls.dollyIn(1 / factor);
       else this.controls.dollyOut(factor);
-      this.controls.update();
-      this.draw();
+      if(!this.controls.update())this.draw();
     }
   }
 
@@ -815,7 +852,7 @@ export class SceneManager {
     window.removeEventListener('keydown', this.cancelByKey);
     window.removeEventListener('wheel', this.zoomWheel);
     this.observer.disconnect();
-    this.controls.removeEventListener('change', this.draw);
+    this.controls.removeEventListener('change', this.orbitChanged);
     this.controls.dispose();
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.draw);
     this.clearOutlines();

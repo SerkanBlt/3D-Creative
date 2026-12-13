@@ -49,4 +49,15 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
   expect(await calls()).toContain('cycles_cancel');
   await button('Işığı yeniden hesapla').click();
   await expect(status).toContainText('Gezinmeye hazır');
+  await button('Yeni Malzeme').click();
+  await button('Kapı ekle').click();
+  await expect(status).toContainText('Sahne değişti');
+  await button('Işığı yeniden hesapla').click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  const before=await calls();
+  await button('Kapıyı aç').click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  await button('Kapıyı kapat').click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  expect(await calls()).toEqual(before);
 });
