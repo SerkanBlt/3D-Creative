@@ -448,7 +448,7 @@ export function App() {
               <Icon name="chevron" />
             </button>
           </div>
-          {selected === null && <SceneProperties settings={settings} onChange={setSettings} shadowsAvailable={mode !== 'plan' && renderLevel !== 'wireframe' && !(renderLevel==='cycles' && bake.ready)}
+          {selected === null && <SceneProperties settings={settings} onChange={setSettings} shadowsAvailable={mode !== 'plan' && renderLevel !== 'wireframe'}
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
                 <span>Duvar yüksekliği <output>{wallHeight.toFixed(2)} m</output></span>

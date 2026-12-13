@@ -204,7 +204,14 @@ export class SceneManager {
     this.levels.set(level,this.plan);
     this.renderer.toneMappingExposure=level==='photorealistic' ? this.photoSettings?.exposure??1 : 1;
     this.sky.intensity=level==='photorealistic' ? .9 : level==='realistic' ? 1.12 : 1.55;
-    this.sunlight.shadow.radius=level==='realistic'||level==='photorealistic'?3:1;
+    const shadow=this.sunlight.shadow;
+    const resolution=level==='cycles' ? 2048 : 1024;
+    if(shadow.mapSize.x!==resolution){
+      shadow.map?.dispose();
+      shadow.map=null;
+      shadow.mapSize.set(resolution,resolution);
+    }
+    shadow.radius=level==='cycles' ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
     this.refreshShadows();
     if(level==='cycles' && report){
       this.bake=new CyclesBake(this.sunlight,this.sky,report,this.draw);

@@ -36,7 +36,7 @@ export class RenderLevels {
       generator.dispose();
     }
     this.scene.environment=needsEnvironment ? this.environment!.texture : null;
-    this.scene.environmentIntensity=level==='cycles' ? .16 : .12;
+    this.scene.environmentIntensity=level==='cycles' ? .08 : .12;
     this.renderer.toneMapping=realistic || level==='photorealistic' ? NeutralToneMapping : NoToneMapping;
     if(plan)this.apply(plan);
   }
@@ -74,18 +74,19 @@ export class RenderLevels {
 
   // Multiply blurred occlusion over the already rendered perspective view.
   shade(grid:Mesh){
-    if(this.level!=='realistic')return;
+    const baked=this.level==='cycles';
+    if(this.level!=='realistic' && !baked)return;
     const {renderer,camera,scene}=this;
     renderer.getDrawingBufferSize(this.size);
     const width=Math.ceil(this.size.x*.75),height=Math.ceil(this.size.y*.75);
     const pass=this.occlusion??=new SSAOPass(scene,camera,width,height,24);
     pass.renderToScreen=true;
-    pass.kernelRadius=.32;
+    pass.kernelRadius=baked ? .17 : .32;
     // SSAO compares normalized linear depths. Keep contact distances in metres.
     const range=camera.far-camera.near;
     pass.minDistance=.008/range;
-    pass.maxDistance=.38/range;
-    pass.copyMaterial.uniforms.opacity.value=.45;
+    pass.maxDistance=(baked ? .2 : .38)/range;
+    pass.copyMaterial.uniforms.opacity.value=baked ? .34 : .45;
     pass.copyMaterial.blendDst=OneMinusSrcAlphaFactor;
     // Preserve canvas alpha while attenuating the colour of occluded pixels.
     pass.copyMaterial.blendSrcAlpha=ZeroFactor;

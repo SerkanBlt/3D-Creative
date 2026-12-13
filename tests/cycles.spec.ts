@@ -31,6 +31,10 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
   await button('Cycles Bake').click();
   const status=page.locator('.bake-status');
   await expect(status).toContainText('Gezinmeye hazır');
+  const shadows=page.getByRole('checkbox',{name:'Gölgeleri göster'});
+  await shadows.uncheck();
+  await shadows.check();
+  await expect(status).toContainText('Gezinmeye hazır');
   await page.locator('.stage canvas').first().hover();
   await page.mouse.wheel(0,-120);
   await button('2D Plan').click();

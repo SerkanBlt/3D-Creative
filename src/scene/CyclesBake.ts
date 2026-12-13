@@ -3,6 +3,9 @@ import { Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, NoCol
 import { desktopBridge } from '../ui/desktopProjectFiles';
 
 type Result = { image:string; uv:number[] };
+// Reserve most directional light for the high-resolution shadow map.
+// Cycles still captures skylight, colour bleed and a soft solar penumbra.
+const bakedSunShare=.32;
 export type BakeStatus = { label:string; busy?:boolean; ready?:boolean };
 function surfaces(plan:Group) {
   return plan.children.filter((mesh): mesh is Mesh<BufferGeometry,MeshStandardMaterial> =>
@@ -22,11 +25,12 @@ export function bakeInput(plan:Group, sun:DirectionalLight) {
     }
     return {vertices,wall:mesh.userData.selection?.kind==='walls',color:mesh.material.color.toArray()};
   });
-  return {parts,sun:sun.color.toArray(),energy:sun.intensity,
+  return {parts,sun:sun.color.toArray(),energy:sun.intensity*bakedSunShare,
     direction:sun.position.clone().sub(sun.target.position).normalize().toArray()};
 }
 
 export class CyclesBake {
+  private readonly fullSun:number;
   private map?:Texture;
   private uv:number[]=[];
   private revision=0;
@@ -43,7 +47,9 @@ export class CyclesBake {
   }
 
   constructor(private sun:DirectionalLight,private sky:HemisphereLight,
-    private report:(status:BakeStatus)=>void,private draw:()=>void){}
+    private report:(status:BakeStatus)=>void,private draw:()=>void){
+    this.fullSun=sun.intensity;
+  }
 
   clear(label?:string){
     this.restorePanes();
@@ -59,6 +65,7 @@ export class CyclesBake {
     this.map=undefined;
     this.uv=[];
     this.sun.visible=this.sky.visible=true;
+    this.sun.intensity=this.fullSun;
     if(label)this.report({label});
   }
 
@@ -86,7 +93,7 @@ export class CyclesBake {
       const m=mesh.material;
       m.lightMap=this.map;
       // Three divides diffuse irradiance by PI. Cycles already baked that factor.
-      m.lightMapIntensity=Math.PI*.84;
+      m.lightMapIntensity=Math.PI*.93;
       m.needsUpdate=true;
       this.materials.add(m);
     }
@@ -95,13 +102,22 @@ export class CyclesBake {
     for(const mesh of plan.children){
       if(!(mesh instanceof Mesh) || mesh.userData.selection?.kind!=='windows'
         || !mesh.material.transparent || !mesh.material.isMeshPhysicalMaterial)continue;
-      const original=mesh.material;
+      const original:MeshStandardMaterial=mesh.material;
       const pane=original.clone();
-      pane.emissive.copy(pane.color).multiplyScalar(.23);
+      pane.emissive.copy(pane.color).multiplyScalar(.11);
+      pane.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          vec3 windowRay = inverseTransformDirection(-vViewPosition,viewMatrix);
+          float skyMix = smoothstep(-0.30,0.5,windowRay.y);
+          totalEmissiveRadiance *= mix(vec3(0.75,0.85,0.95),vec3(2.1,2.6,3.0),skyMix);
+        `);
+      };
       this.panes.set(mesh,{original,pane});
       mesh.material=pane;
     }
-    this.sun.visible=this.sky.visible=false;
+    this.sky.visible=false;
+    this.sun.intensity=this.fullSun*(1-bakedSunShare);
     this.report({label:'Cycles Bake · Gezinmeye hazır',ready:true});
   }
 
