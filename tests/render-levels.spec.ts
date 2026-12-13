@@ -25,10 +25,16 @@ test('render modları tam ekranın solunda, sahne ve animasyon zamanı sabit kal
   const canvas=page.locator('.viewport canvas');
   const image=()=>canvas.screenshot({style:'.render-tools,.toolbar-stack,.motion { visibility:hidden }'});
   const solid=await image();
+  const shadows=page.getByRole('checkbox',{name:'Gölgeleri göster'});
+  await shadows.uncheck();
+  expect((await image()).equals(solid)).toBe(false);
+  await shadows.check();
   await button('Wireframe').click();
+  await expect(shadows).toBeDisabled();
   const wire=await image();
   expect(wire.equals(solid)).toBe(false);
   await button('Realistic').click();
+  await expect(shadows).toBeEnabled();
   const real=await image();
   expect(real.equals(wire)||real.equals(solid)).toBe(false);
   await button('Solid').click();

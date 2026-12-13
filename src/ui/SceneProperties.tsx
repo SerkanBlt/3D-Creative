@@ -38,7 +38,7 @@ export function SceneProperties({ settings, onChange, wallHeight, shadowsAvailab
       </label>
       <label className="property-row">
         <span>Gölgeleri göster</span>
-        <input type="checkbox" checked={settings.shadows} disabled={!shadowsAvailable} title={shadowsAvailable ? undefined : "3D Realistic modunda kullanılabilir"}
+        <input type="checkbox" checked={settings.shadows} disabled={!shadowsAvailable} title={shadowsAvailable ? undefined : "3D Solid ve Realistic modlarında kullanılabilir"}
           onChange={event => onChange({ ...settings, shadows: event.target.checked })} />
       </label>
       <label className="scene-range">

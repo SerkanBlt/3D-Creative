@@ -38,6 +38,7 @@ export class SceneManager {
   private readonly scene = new Scene();
   private readonly grid = new GroundGrid();
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
+  private readonly sky = new HemisphereLight('#edf3ff', '#7c6856', 1.55);
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly camera = new PerspectiveCamera(42);
   private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
@@ -88,7 +89,7 @@ export class SceneManager {
     this.sunlight.shadow.bias = -.0002;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
-    this.scene.add(new HemisphereLight('#edf3ff', '#7c6856', 1.55), this.sunlight, this.sunlight.target, this.grid);
+    this.scene.add(this.sky, this.sunlight, this.sunlight.target, this.grid);
     this.renderer.domElement.setAttribute('aria-label', '3D sahne');
     this.renderer.domElement.addEventListener('webglcontextrestored', this.draw);
     this.host.append(this.renderer.domElement);
@@ -176,6 +177,8 @@ export class SceneManager {
 
   setRenderLevel(level:RenderLevel) {
     this.levels.set(level,this.plan);
+    this.sky.intensity=level==='realistic'?1.12:1.55;
+    this.sunlight.shadow.radius=level==='realistic'?3:1;
     this.refreshShadows();
     this.draw();
   }
@@ -589,7 +592,7 @@ export class SceneManager {
   }
 
   private refreshShadows() {
-    const enabled = this.levels.level==='realistic' && this.shadows && this.mode !== 'plan';
+    const enabled = this.levels.level!=='wireframe' && this.shadows && this.mode !== 'plan';
     this.sunlight.castShadow = enabled;
     this.renderer.shadowMap.enabled = enabled;
     this.sunlight.shadow.needsUpdate = true;
@@ -714,7 +717,7 @@ export class SceneManager {
       this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
     } else {
       this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
-      if(this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
+      if(this.shadows && this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
     }
     for(const mesh of changed) {
       mesh.matrixAutoUpdate=true;
