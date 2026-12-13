@@ -17,7 +17,7 @@ import { RoomLens } from './RoomLens';
 import { CyclesBake, type BakeStatus } from './CyclesBake';
 import { RenderLevels, type RenderLevel } from './RenderLevels';
 import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
-import { FlightControls, type FlightState } from './FlightControls';
+import { FlightControls, navigationSpeed, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 import { canRebindBake, openingPoses } from './openingPose';
@@ -80,6 +80,7 @@ export class SceneManager {
   private shadows = true;
   private focusFrame = 0;
   private navigationKeys=new Set<string>();
+  private fastNavigation=false;
   private navigationFrame=0;
   private lastNavigation=0;
   private projectionListener?: () => void;
@@ -742,7 +743,8 @@ export class SceneManager {
     return Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
   }
 
-  navigationKey(code:string){
+  navigationKey({code,shiftKey}:KeyboardEvent){
+    this.fastNavigation=shiftKey;
     if(this.mode==='flight' || !['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))return false;
     this.stopFocus();
     this.navigationKeys.add(code);
@@ -754,18 +756,21 @@ export class SceneManager {
   }
 
   private releaseNavigation=(event:KeyboardEvent)=>{
+    this.fastNavigation=event.shiftKey;
     this.navigationKeys.delete(event.code);
     if(!this.navigationKeys.size)this.stopNavigation();
   };
 
   stopNavigation=()=>{
+    this.fastNavigation=false;
     this.navigationKeys.clear();
     cancelAnimationFrame(this.navigationFrame);
     this.navigationFrame=0;
   };
 
   private navigate=(now:number)=>{
-    const dt=Math.max(0,Math.min(.05,(now-this.lastNavigation)/1000));
+    const speedFactor=navigationSpeed(this.fastNavigation)/navigationSpeed(false);
+    const dt=Math.max(0,Math.min(.05,(now-this.lastNavigation)/1000))*speedFactor;
     this.lastNavigation=now;
     this.navigationFrame=requestAnimationFrame(this.navigate);
     const axis=(a:string,b:string)=>Number(this.navigationKeys.has(a))-Number(this.navigationKeys.has(b));
@@ -789,7 +794,7 @@ export class SceneManager {
     const pitch=Math.max(-limit,Math.min(limit,Math.asin(direction.y)+tilt*dt*1.3));
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     const movement=new Vector3(side*cos-forward*sin,rise,-side*sin-forward*cos).normalize();
-    this.camera.position.addScaledVector(movement,dt*Math.max(2.15,distance*.45));
+    this.camera.position.addScaledVector(movement,dt*Math.max(navigationSpeed(false),distance*.45));
     direction.set(-sin*Math.cos(pitch),Math.sin(pitch),-cos*Math.cos(pitch));
     this.controls.maxPolarAngle=Math.PI/2+Math.max(-.015,pitch);
     this.controls.target.copy(this.camera.position).addScaledVector(direction,distance);

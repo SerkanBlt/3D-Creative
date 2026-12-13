@@ -273,7 +273,7 @@ export function App() {
       }
       if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
       if (!modified && !event.altKey && (isSceneTarget(target) || target===document.body)
-        && scene.current?.navigationKey(event.code)) {
+        && scene.current?.navigationKey(event)) {
         event.preventDefault();
         return;
       }

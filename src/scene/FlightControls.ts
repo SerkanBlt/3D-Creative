@@ -7,6 +7,7 @@ export const emptyFlight: FlightState = { status: 'idle', time: 0, duration: 0 }
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const maxPitch = Math.PI / 2 - .025;
+export const navigationSpeed = (fast:boolean) => fast ? 5 : 2.15;
 
 export class FlightControls {
   private active = false;
@@ -226,7 +227,7 @@ export class FlightControls {
     if (forwards || sideways || rise) {
       const sine = Math.sin(this.yaw);
       const cosine = Math.cos(this.yaw);
-      const speed = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 5 : 2.15;
+      const speed = navigationSpeed(this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
       const delta = new Vector3(sideways * cosine - forwards * sine, rise, -sideways * sine - forwards * cosine)
         .normalize().multiplyScalar(seconds * speed);
       this.camera.position.copy(flyWithCollision(this.camera.position, delta, this.colliders));
