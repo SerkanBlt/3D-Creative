@@ -7,7 +7,16 @@ export const emptyFlight: FlightState = { status: 'idle', time: 0, duration: 0 }
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 const maxPitch = Math.PI / 2 - .025;
-export const navigationSpeed = (fast:boolean) => fast ? 5 : 2.15;
+const walkingSpeed=2.15;
+export const navigationBoost = (fast:boolean) => fast ? 5/walkingSpeed : 1;
+
+// Translation scales with visible depth. In orbit the pivot also limits
+// speed over empty space. In flight leave room to back away from walls.
+export function movementSpeed(surfaceDistance:number, orbitRadius?:number){
+  if(orbitRadius===undefined)return Math.min(walkingSpeed,.4+surfaceDistance*.8);
+  const cruise=Math.max(walkingSpeed,orbitRadius*.45);
+  return Math.max(.025,Math.min(cruise,orbitRadius*.8,surfaceDistance*.8));
+}
 
 export class FlightControls {
   private active = false;
@@ -29,7 +38,8 @@ export class FlightControls {
   private colliders: FlightCollider[] = [];
 
   constructor(private camera: PerspectiveCamera, private canvas: HTMLCanvasElement,
-    private render: () => void, private publish: (state: FlightState) => void, private exit: () => void) {
+    private render: () => void, private publish: (state: FlightState) => void, private exit: () => void,
+    private surfaceDistance: () => number) {
     canvas.tabIndex = 0;
     canvas.addEventListener('keydown', this.down);
     canvas.addEventListener('blur', this.clearInput);
@@ -227,7 +237,8 @@ export class FlightControls {
     if (forwards || sideways || rise) {
       const sine = Math.sin(this.yaw);
       const cosine = Math.cos(this.yaw);
-      const speed = navigationSpeed(this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+      const boost = navigationBoost(this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+      const speed = movementSpeed(this.surfaceDistance())*boost;
       const delta = new Vector3(sideways * cosine - forwards * sine, rise, -sideways * sine - forwards * cosine)
         .normalize().multiplyScalar(seconds * speed);
       this.camera.position.copy(flyWithCollision(this.camera.position, delta, this.colliders));

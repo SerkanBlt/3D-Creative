@@ -17,7 +17,7 @@ import { RoomLens } from './RoomLens';
 import { CyclesBake, type BakeStatus } from './CyclesBake';
 import { RenderLevels, type RenderLevel } from './RenderLevels';
 import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
-import { FlightControls, navigationSpeed, type FlightState } from './FlightControls';
+import { FlightControls, movementSpeed, navigationBoost, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 import { canRebindBake, openingPoses } from './openingPose';
@@ -64,6 +64,8 @@ export class SceneManager {
   private planZoom = 1;
   private readonly planTouches = new Map<number, Vector2>();
   private readonly raycaster = new Raycaster();
+  private readonly viewRay = new Raycaster();
+  private readonly viewCenter = new Vector2();
   private readonly outlineMaterial = new LineBasicMaterial({ color: '#5fda84', toneMapped: false });
   private outlines: LineSegments<EdgesGeometry, LineBasicMaterial>[] = [];
   private pointerStart?: Vector2;
@@ -89,7 +91,8 @@ export class SceneManager {
     private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean, cling: boolean, group: Selection[]) => void,
     onFlightState: (state: FlightState) => void, onFlightExit: () => void,
     private readonly onToggleOpening: (id: Selection, leaf?: number) => void, private readonly onAlignment: (axes: string) => void) {
-    this.flight = new FlightControls(this.camera, this.renderer.domElement, this.draw, onFlightState, onFlightExit);
+    this.flight = new FlightControls(this.camera, this.renderer.domElement, this.draw, onFlightState, onFlightExit,
+      ()=>this.surfaceDistance());
     this.openings = new OpeningAnimation(() => {
       if (this.mode === 'flight') this.updateColliders();
       this.refreshShadows();
@@ -743,6 +746,13 @@ export class SceneManager {
     return Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
   }
 
+  private surfaceDistance(){
+    if(!this.plan)return Infinity;
+    this.viewRay.setFromCamera(this.viewCenter,this.camera);
+    this.viewRay.near=this.camera.near;
+    return this.viewRay.intersectObjects(this.plan.children,false)[0]?.distance ?? Infinity;
+  }
+
   navigationKey({code,shiftKey}:KeyboardEvent){
     this.fastNavigation=shiftKey;
     if(this.mode==='flight' || !['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))return false;
@@ -769,7 +779,7 @@ export class SceneManager {
   };
 
   private navigate=(now:number)=>{
-    const speedFactor=navigationSpeed(this.fastNavigation)/navigationSpeed(false);
+    const speedFactor=navigationBoost(this.fastNavigation);
     const dt=Math.max(0,Math.min(.05,(now-this.lastNavigation)/1000))*speedFactor;
     this.lastNavigation=now;
     this.navigationFrame=requestAnimationFrame(this.navigate);
@@ -794,7 +804,9 @@ export class SceneManager {
     const pitch=Math.max(-limit,Math.min(limit,Math.asin(direction.y)+tilt*dt*1.3));
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     const movement=new Vector3(side*cos-forward*sin,rise,-side*sin-forward*cos).normalize();
-    this.camera.position.addScaledVector(movement,dt*Math.max(navigationSpeed(false),distance*.45));
+    if(forward || side || rise){
+      this.camera.position.addScaledVector(movement,dt*movementSpeed(this.surfaceDistance(),distance));
+    }
     direction.set(-sin*Math.cos(pitch),Math.sin(pitch),-cos*Math.cos(pitch));
     this.controls.maxPolarAngle=Math.PI/2+Math.max(-.015,pitch);
     this.controls.target.copy(this.camera.position).addScaledVector(direction,distance);
