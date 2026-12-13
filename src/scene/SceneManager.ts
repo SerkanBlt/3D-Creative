@@ -79,6 +79,9 @@ export class SceneManager {
   private readonly alignmentMaterial = new LineBasicMaterial({ color: '#ffbe65', depthTest: false, toneMapped: false });
   private shadows = true;
   private focusFrame = 0;
+  private navigationKeys=new Set<string>();
+  private navigationFrame=0;
+  private lastNavigation=0;
   private projectionListener?: () => void;
 
   constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection, extend?: boolean, preserve?: boolean) => void,
@@ -107,6 +110,8 @@ export class SceneManager {
     this.renderer.domElement.addEventListener('pointercancel', this.cancelPointer);
     this.renderer.domElement.addEventListener('lostpointercapture', this.cancelPointer);
     window.addEventListener('keydown', this.cancelByKey);
+    window.addEventListener('keyup', this.releaseNavigation);
+    window.addEventListener('focusin', this.stopNavigation);
     window.addEventListener('wheel', this.zoomWheel, { passive: false });
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
@@ -548,6 +553,7 @@ export class SceneManager {
   }
 
   setMode(mode: 'plan' | 'orbit' | 'flight') {
+    this.stopNavigation();
     this.planTouches.clear();
     this.stopFocus();
     if (mode === 'flight' && mode === this.mode) return;
@@ -574,6 +580,8 @@ export class SceneManager {
   }
 
   frame() {
+    this.stopNavigation();
+    this.controls.maxPolarAngle=Math.PI/2-.015;
     this.stopFocus();
     if (this.mode === 'flight') {
       this.flight.reset(this.flightSpawn());
@@ -734,6 +742,55 @@ export class SceneManager {
     return Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
   }
 
+  navigationKey(code:string){
+    if(this.mode==='flight' || !['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))return false;
+    this.stopFocus();
+    this.navigationKeys.add(code);
+    if(!this.navigationFrame){
+      this.lastNavigation=performance.now()-1000/60;
+      this.navigate(this.lastNavigation+1000/60);
+    }
+    return true;
+  }
+
+  private releaseNavigation=(event:KeyboardEvent)=>{
+    this.navigationKeys.delete(event.code);
+    if(!this.navigationKeys.size)this.stopNavigation();
+  };
+
+  stopNavigation=()=>{
+    this.navigationKeys.clear();
+    cancelAnimationFrame(this.navigationFrame);
+    this.navigationFrame=0;
+  };
+
+  private navigate=(now:number)=>{
+    const dt=Math.max(0,Math.min(.05,(now-this.lastNavigation)/1000));
+    this.lastNavigation=now;
+    this.navigationFrame=requestAnimationFrame(this.navigate);
+    const axis=(a:string,b:string)=>Number(this.navigationKeys.has(a))-Number(this.navigationKeys.has(b));
+    const forward=axis('ArrowUp','ArrowDown'), turn=axis('ArrowLeft','ArrowRight');
+    const tilt=axis('KeyW','KeyS'), side=axis('KeyD','KeyA');
+    if(this.mode==='plan'){
+      const delta=new Vector3(side-turn,0,-forward-tilt).normalize();
+      this.top.position.addScaledVector(delta,dt*this.top.top);
+      this.draw();
+      return;
+    }
+    const distance=this.controls.getDistance();
+    const direction=this.camera.getWorldDirection(new Vector3());
+    const yaw=Math.atan2(-direction.x,-direction.z)+turn*dt*1.6;
+    const limit=Math.PI/2-.025;
+    const pitch=Math.max(-limit,Math.min(limit,Math.asin(direction.y)+tilt*dt*1.3));
+    const sin=Math.sin(yaw),cos=Math.cos(yaw);
+    const movement=new Vector3(side*cos-forward*sin,0,-side*sin-forward*cos).normalize();
+    this.camera.position.addScaledVector(movement,dt*Math.max(2.15,distance*.45));
+    direction.set(-sin*Math.cos(pitch),Math.sin(pitch),-cos*Math.cos(pitch));
+    this.controls.maxPolarAngle=Math.PI/2+Math.max(-.015,pitch);
+    this.controls.target.copy(this.camera.position).addScaledVector(direction,distance);
+    this.controls.update();
+  };
+
   private orbitChanged = () => {
     // Keep a metre of dolly travel ahead even after passing the initial pivot.
     // Moving the pivot along the viewing ray leaves the current image unchanged.
@@ -853,6 +910,9 @@ export class SceneManager {
     this.flight.dispose();
     this.openings.dispose();
     window.removeEventListener('keydown', this.cancelByKey);
+    this.stopNavigation();
+    window.removeEventListener('keyup', this.releaseNavigation);
+    window.removeEventListener('focusin', this.stopNavigation);
     window.removeEventListener('wheel', this.zoomWheel);
     this.observer.disconnect();
     this.controls.removeEventListener('change', this.orbitChanged);

@@ -192,6 +192,11 @@ export function App() {
     scene.current?.setRenderLevel(renderLevel,setBake);
     if(renderLevel!=='cycles')localStorage.setItem('scene-render-level',renderLevel);
   }, [renderLevel]);
+  useEffect(()=>{
+    if(renderLevel!=='cycles' || !bake.ready || !bake.label)return;
+    const timer=window.setTimeout(()=>setBake(current=>current===bake?{...current,label:''}:current),3000);
+    return ()=>window.clearTimeout(timer);
+  },[renderLevel,bake]);
   useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
 
   useLayoutEffect(() => {
@@ -246,7 +251,7 @@ export function App() {
     function releaseFlightKey(event: KeyboardEvent) {
       if (event.code === 'Digit4' || event.code === 'Numpad4') flightKeyHeld.current = false;
     }
-    function clearFlightKey() { flightKeyHeld.current = false; }
+    function clearFlightKey() { flightKeyHeld.current = false; scene.current?.stopNavigation(); }
 
     function shortcuts(event: KeyboardEvent) {
       if (showTour || event.defaultPrevented) return;
@@ -267,6 +272,11 @@ export function App() {
         return;
       }
       if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'))) return;
+      if (!modified && !event.altKey && (isSceneTarget(target) || target===document.body)
+        && scene.current?.navigationKey(event.code)) {
+        event.preventDefault();
+        return;
+      }
       if (!modified && isSceneTarget(target)) {
         if (event.altKey && flightKeyHeld.current && event.key.startsWith('Arrow')) {
           event.preventDefault();
@@ -354,7 +364,7 @@ export function App() {
             </dialog>
           )}
           {renderLevel==='photorealistic' && <PhotoPanel scene={scene} />}
-          {renderLevel==='cycles' && <div className="photo-panel bake-status">
+          {renderLevel==='cycles' && bake.label && <div className="photo-panel bake-status">
             {!bake.ready && <IconButton icon="play" loading={bake.busy}
               label={bake.busy?'Hesaplamayı iptal et':'Işığı yeniden hesapla'}
               onClick={()=>scene.current?.runBake(bake.busy)}/>}

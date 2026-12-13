@@ -56,7 +56,7 @@ export function FlightTimeline({ controls, state }: { controls: FlightControls; 
       <input aria-label="Uçuş zaman çizelgesi" type="range" min={0} max={Math.max(1, state.duration)} step={1}
         value={Math.min(state.time, state.duration)} disabled={auto || recording || !state.duration}
         onChange={event => controls.seek(event.target.valueAsNumber)} />
-      <p className="flight-keys">{auto ? 'Otomatik uçuş · Esc ile durdur' : 'W A S D · Q / E kot · Sürükle bak · Çift tık aç/kapat · Esc çık'}</p>
+      <p className="flight-keys">{auto ? 'Otomatik uçuş · Esc ile durdur' : '↑ ↓ ileri/geri · ← → dön · W/S bak · A/D yana · Q/E kot · Çift tık aç/kapat · Esc çık'}</p>
       {error && <p className="message" role="alert">{error}</p>}
     </section>
   );

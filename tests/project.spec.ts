@@ -285,9 +285,9 @@ test('uçuş duvarda durur ve kaydedilen rota zaman çizelgesinde oynatılır', 
   await page.getByRole('button', { name: 'Uçuş', exact: true }).click();
   const timeline = page.getByRole('slider', { name: 'Uçuş zaman çizelgesi' });
   await page.getByRole('button', { name: 'Kaydı başlat' }).click();
-  await page.keyboard.down('w');
+  await page.keyboard.down('ArrowUp');
   await expect.poll(async () => Number(await timeline.inputValue())).toBeGreaterThan(720);
-  await page.keyboard.up('w');
+  await page.keyboard.up('ArrowUp');
   await page.getByRole('button', { name: 'Kaydı durdur' }).click();
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Uçuş kaydını indir' }).click();

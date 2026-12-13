@@ -216,7 +216,9 @@ export class FlightControls {
 
   private move(seconds: number) {
     const axis = (positive: string, negative: string) => Number(this.keys.has(positive)) - Number(this.keys.has(negative));
-    const forwards = axis('KeyW', 'KeyS') || axis('ArrowUp', 'ArrowDown');
+    const forwards = axis('ArrowUp', 'ArrowDown');
+    const tilt = axis('KeyW', 'KeyS');
+    if (tilt) this.pitch = Math.max(-maxPitch, Math.min(maxPitch, this.pitch + tilt * seconds * 1.3));
     const sideways = axis('KeyD', 'KeyA');
     const rise = axis('KeyE', 'KeyQ');
     const turn = axis('ArrowLeft', 'ArrowRight');
@@ -229,7 +231,7 @@ export class FlightControls {
         .normalize().multiplyScalar(seconds * speed);
       this.camera.position.copy(flyWithCollision(this.camera.position, delta, this.colliders));
     }
-    if (forwards || sideways || rise || turn) this.aim();
+    if (forwards || sideways || rise || turn || tilt) this.aim();
   }
 
   private setRoomLens(amount: number) {

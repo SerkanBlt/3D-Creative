@@ -345,11 +345,11 @@ aside li svg { color: var(--muted); }
 .save-dialog .actions { justify-content: flex-end; }
 
 .content[data-panel-visible="false"] { grid-template-columns: minmax(0, 1fr); }
-.toolbar {
+.toolbar, .render-tools {
   opacity: .55;
   transition: opacity 150ms ease;
 }
-.toolbar:hover, .toolbar:focus-within { opacity: 1; }
+.toolbar:hover, .toolbar:focus-within, .render-tools:hover, .render-tools:focus-within { opacity: 1; }
 .scene-properties {
   display: grid;
   gap: .35rem;
@@ -362,7 +362,7 @@ aside li svg { color: var(--muted); }
 .scene-range output { color: var(--accent); font-variant-numeric: tabular-nums; }
 .scene-range input { width: 100%; margin: 0; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
-  .toolbar { transition: none; }
+  .toolbar, .render-tools { transition: none; }
 }
 
 .catalog-models button { width: 100%; min-width: 0; cursor: grab; }
