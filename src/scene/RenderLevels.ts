@@ -1,0 +1,121 @@
+import {
+  ACESFilmicToneMapping, CylinderGeometry, EdgesGeometry, LineBasicMaterial, LineSegments,
+  Mesh, MeshLambertMaterial, NoToneMapping, PMREMGenerator, Vector2,
+  type Group, type Material, type PerspectiveCamera, type Scene, type WebGLRenderer, type WebGLRenderTarget,
+} from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+
+export const renderLevels = ['wireframe','solid','realistic'] as const;
+export type RenderLevel = typeof renderLevels[number];
+
+// Keep the original meshes in the picking and animation paths in every mode.
+export class RenderLevels {
+  level: RenderLevel = 'solid';
+  private readonly originals = new Map<Mesh,Material>();
+  private readonly solids = new Map<Material,MeshLambertMaterial>();
+  private readonly lines: LineSegments[] = [];
+  private readonly ink = new LineBasicMaterial({color:'#b5dccc',toneMapped:false});
+  private readonly hidden = new MeshLambertMaterial({visible:false});
+  private environment?: WebGLRenderTarget;
+  private occlusion?: SSAOPass;
+  private readonly size = new Vector2();
+
+  constructor(private renderer:WebGLRenderer, private scene:Scene, private camera:PerspectiveCamera) {}
+
+  set(level:RenderLevel,plan?:Group) {
+    if(this.level===level)return;
+    this.restore();
+    this.level=level;
+    const realistic=level==='realistic';
+    if(realistic && !this.environment){
+      const generator=new PMREMGenerator(this.renderer);
+      const room=new RoomEnvironment();
+      this.environment=generator.fromScene(room,.04);
+      room.dispose();
+      generator.dispose();
+    }
+    this.scene.environment=realistic ? this.environment!.texture : null;
+    this.scene.environmentIntensity=.45;
+    this.renderer.toneMapping=realistic ? ACESFilmicToneMapping : NoToneMapping;
+    if(plan)this.apply(plan);
+  }
+
+  apply(plan:Group) {
+    if(this.level==='realistic')return;
+    for(const mesh of plan.children){
+      if(!(mesh instanceof Mesh))continue;
+      const original=mesh.material;
+      this.originals.set(mesh,original);
+      if(this.level==='solid'){
+        let solid=this.solids.get(original);
+        if(!solid){
+          solid=new MeshLambertMaterial({color:original.color,side:original.side});
+          this.solids.set(original,solid);
+        }
+        mesh.material=solid;
+      }else{
+        mesh.material=this.hidden;
+        // Reduced radial subdivisions keep tall curved surfaces legible.
+        const geometry=mesh.geometry;
+        let proxy:CylinderGeometry|undefined;
+        if(geometry instanceof CylinderGeometry && geometry.parameters.radialSegments===128){
+          const {radiusTop,radiusBottom,height}=geometry.parameters;
+          proxy=new CylinderGeometry(radiusTop,radiusBottom,height,24);
+        }
+        const edges=new LineSegments(new EdgesGeometry(proxy??geometry,1),this.ink);
+        proxy?.dispose();
+        mesh.add(edges);
+        this.lines.push(edges);
+      }
+    }
+  }
+
+  restore(){
+    for(const [mesh,original] of this.originals)mesh.material=original;
+    this.originals.clear();
+    for(const line of this.lines){
+      line.removeFromParent();
+      line.geometry.dispose();
+    }
+    this.lines.length=0;
+    for(const solid of this.solids.values())solid.dispose();
+    this.solids.clear();
+  }
+
+  // Multiply blurred occlusion over the already rendered perspective view.
+  shade(grid:Mesh){
+    if(this.level!=='realistic')return;
+    const {renderer,camera,scene}=this;
+    renderer.getDrawingBufferSize(this.size);
+    const width=Math.ceil(this.size.x*.75),height=Math.ceil(this.size.y*.75);
+    const pass=this.occlusion??=new SSAOPass(scene,camera,width,height,12);
+    pass.renderToScreen=true;
+    pass.kernelRadius=.25;
+    pass.minDistance=.005;
+    pass.maxDistance=.15;
+    if(pass.width!==width || pass.height!==height)pass.setSize(width,height);
+    const uniforms=pass.ssaoMaterial.uniforms;
+    uniforms.cameraNear.value=camera.near;
+    uniforms.cameraFar.value=camera.far;
+    uniforms.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
+    uniforms.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
+    const visible=grid.visible;
+    grid.visible=false;
+    try{
+      pass.render(renderer,pass.blurRenderTarget,pass.ssaoRenderTarget,0,false);
+    }finally{
+      grid.visible=visible;
+    }
+  }
+
+  dispose(){
+    this.restore();
+    this.ink.dispose();
+    this.hidden.dispose();
+    this.environment?.dispose();
+    this.occlusion?.noiseTexture.dispose();
+    this.occlusion?.ssaoMaterial.dispose();
+    this.occlusion?.dispose();
+  }
+}

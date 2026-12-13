@@ -76,6 +76,7 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
   padding: .55rem;
 }
 .stage {
+  container-type: inline-size;
   position: relative;
   min-height: 30rem;
   border: 1px solid var(--line);
@@ -89,7 +90,7 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
   position: absolute;
   top: .65rem;
   left: .65rem;
-  right: 3.75rem;
+  right: 11.7rem;
   z-index: 4;
   pointer-events: none;
 }
@@ -195,11 +196,26 @@ aside li svg { color: var(--muted); }
 
 .viewport[data-move-tool="true"] canvas { cursor: grab; }
 .viewport canvas[data-dragging="true"] { cursor: grabbing; }
-.fullscreen-button {
+.render-tools {
   position: absolute;
   top: .65rem;
   right: .65rem;
   z-index: 4;
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+}
+.render-tools [role="group"] {
+  display:flex;
+  gap:.25rem;
+  padding:.23rem;
+  border:1px solid #435047;
+  background:#1d2520;
+  border-radius:.5rem;
+}
+.render-tools [aria-pressed="true"] { color:var(--accent); border-color:#68ae80; }
+@container (max-width: 48rem) {
+  .toolbar-stack { top:4rem;right:.65rem; }
 }
 .stage:fullscreen { width: 100%; height: 100%; border: 0; border-radius: 0; }
 .stage-messages {

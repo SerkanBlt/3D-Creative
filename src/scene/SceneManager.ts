@@ -14,6 +14,7 @@ import type { AlignmentGuide } from '../project/alignment';
 import { planAutoFlight } from './autoFlight';
 import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
+import { RenderLevels, type RenderLevel } from './RenderLevels';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
@@ -39,6 +40,7 @@ export class SceneManager {
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly camera = new PerspectiveCamera(42);
+  private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
   private readonly top = new OrthographicCamera();
   private readonly controls = new OrbitControls(this.camera, this.renderer.domElement);
   private roomLens?: RoomLens;
@@ -113,6 +115,7 @@ export class SceneManager {
     const next = createPlan(display);
     this.clearOutlines();
     if (this.plan) {
+      this.levels.restore();
       this.scene.remove(this.plan);
       disposePlan(this.plan);
     }
@@ -121,6 +124,7 @@ export class SceneManager {
     this.project = project;
     const motions = next.children.flatMap(mesh => mesh.userData.opening ? [mesh.userData.opening as OpeningMotion] : []);
     this.bounds.setFromObject(next);
+    this.levels.apply(next);
     this.openings.apply(motions, animate && !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
@@ -168,6 +172,12 @@ export class SceneManager {
       outline.geometry.dispose();
     }
     this.outlines = [];
+  }
+
+  setRenderLevel(level:RenderLevel) {
+    this.levels.set(level,this.plan);
+    this.refreshShadows();
+    this.draw();
   }
 
   setShadows(enabled: boolean) {
@@ -579,7 +589,7 @@ export class SceneManager {
   }
 
   private refreshShadows() {
-    const enabled = this.shadows && this.mode !== 'plan';
+    const enabled = this.levels.level==='realistic' && this.shadows && this.mode !== 'plan';
     this.sunlight.castShadow = enabled;
     this.renderer.shadowMap.enabled = enabled;
     this.sunlight.shadow.needsUpdate = true;
@@ -702,7 +712,10 @@ export class SceneManager {
     if (this.mode === 'flight' && this.flight.roomLens > 0) {
       this.roomLens ??= new RoomLens();
       this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
-    } else this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
+    } else {
+      this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
+      if(this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
+    }
     for(const mesh of changed) {
       mesh.matrixAutoUpdate=true;
       mesh.updateMatrix();
@@ -726,6 +739,7 @@ export class SceneManager {
     this.outlineMaterial.dispose();
     this.alignmentMaterial.dispose();
     this.sunlight.shadow.dispose();
+    this.levels.dispose();
     if (this.plan) disposePlan(this.plan);
     this.renderer.domElement.removeEventListener('dblclick', this.toggleAtPointer);
     this.renderer.domElement.removeEventListener('pointerdown', this.beginPick, true);

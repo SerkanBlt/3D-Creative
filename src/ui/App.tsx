@@ -3,6 +3,7 @@ import { MotionPanelContext, type MotionSlots } from './PropertyPanel';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
+import { renderLevels, type RenderLevel } from '../scene/RenderLevels';
 import { createEditor, editFurniture, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
@@ -81,6 +82,10 @@ export function App() {
   const flightKeyHeld = useRef(false);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [renderLevel,setRenderLevel] = useState<RenderLevel>(() => {
+    const saved = localStorage.getItem('scene-render-level');
+    return renderLevels.find(level=>level===saved) ?? 'solid';
+  });
   const [fullscreenError, setFullscreenError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const [motionOpen,setMotionOpen] = useState(false);
@@ -179,6 +184,10 @@ export function App() {
   useEffect(() => { scene.current?.setMoveTool(animating || moveTool, snap, cling); }, [animating, moveTool, snap, cling]);
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
+  useEffect(() => {
+    scene.current?.setRenderLevel(renderLevel);
+    localStorage.setItem('scene-render-level',renderLevel);
+  }, [renderLevel]);
   useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
 
   useLayoutEffect(() => {
@@ -340,8 +349,14 @@ export function App() {
               </form>
             </dialog>
           )}
-          <IconButton className="fullscreen-button" icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
-            label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />
+          <div className="render-tools">
+            <div role="group" aria-label="Render modu">
+              {renderLevels.map(level=><IconButton key={level} icon={level} label={level[0].toUpperCase()+level.slice(1)}
+                aria-pressed={renderLevel===level} onClick={()=>setRenderLevel(level)} />)}
+            </div>
+            <IconButton className="fullscreen-button" icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
+              label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />
+          </div>
           <div className="toolbar-stack">
             <div className="toolbar" role="group" aria-label="Görünüm araçları">
               <IconButton ref={newMaterialButton} data-scene-shortcut="1" aria-keyshortcuts="1" icon="furniture" label="Yeni Malzeme" aria-expanded={openPanel === 'new'}
@@ -420,7 +435,7 @@ export function App() {
               <Icon name="chevron" />
             </button>
           </div>
-          {selected === null && <SceneProperties settings={settings} onChange={setSettings} isPlan={mode === 'plan'}
+          {selected === null && <SceneProperties settings={settings} onChange={setSettings} shadowsAvailable={mode !== 'plan' && renderLevel === 'realistic'}
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
                 <span>Duvar yüksekliği <output>{wallHeight.toFixed(2)} m</output></span>

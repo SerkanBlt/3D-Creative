@@ -1,6 +1,9 @@
 import type { ComponentPropsWithRef } from 'react';
 
 const paths = {
+  wireframe: 'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10M3 17l9-5 9 5M12 2v10',
+  solid: 'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10',
+  realistic: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM7 10a5.5 5.5 0 0 1 4-3.5M8 19a11 11 0 0 0 11-11M13 20l7-7',
   animation: 'M8 3l10 6-10 6ZM3 19h6m6 0h6M12 16l3 3-3 3-3-3Z',
   rewind: 'M5 5v14M19 5 8 12l11 7Z',
   addTrack: 'M4 3l11 7-11 7ZM17 13v8m-4-4h8',
@@ -79,7 +82,9 @@ export type IconName = keyof typeof paths;
 
 export function Icon({ name }: { name: IconName }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+    strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    {name==='solid' && <path fill="currentColor" stroke="none" d="M12 12 21 7v10l-9 5Z"/>}
+    <path d={paths[name]} /></svg>;
 }
 
 interface IconButtonProps extends ComponentPropsWithRef<'button'> {

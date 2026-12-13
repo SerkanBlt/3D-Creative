@@ -19,10 +19,10 @@ interface Props {
   settings: Settings;
   onChange: (settings: Settings) => void;
   wallHeight?: ReactNode;
-  isPlan: boolean;
+  shadowsAvailable: boolean;
 }
 
-export function SceneProperties({ settings, onChange, wallHeight, isPlan }: Props) {
+export function SceneProperties({ settings, onChange, wallHeight, shadowsAvailable }: Props) {
   return (
     <section className="scene-properties" aria-labelledby="scene-properties-title">
       <h3 id="scene-properties-title">Sahne</h3>
@@ -38,7 +38,7 @@ export function SceneProperties({ settings, onChange, wallHeight, isPlan }: Prop
       </label>
       <label className="property-row">
         <span>Gölgeleri göster</span>
-        <input type="checkbox" checked={settings.shadows} disabled={isPlan}
+        <input type="checkbox" checked={settings.shadows} disabled={!shadowsAvailable} title={shadowsAvailable ? undefined : "3D Realistic modunda kullanılabilir"}
           onChange={event => onChange({ ...settings, shadows: event.target.checked })} />
       </label>
       <label className="scene-range">

@@ -214,6 +214,7 @@ test('2D ve Orbit sahnelerinde sürükleme tek adımda geri alınır ve Esc ile 
 
 test('3D gölge anahtarı zemindeki aydınlatmayı değiştirir', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Realistic' }).click();
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Zemin ekle' }).click();
   await showShapes(page);
@@ -444,6 +445,7 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
 
 test('güneş yönü gölgeyi değiştirir ve sağ panel sahneye yer açar', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Realistic' }).click();
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Zemin ekle' }).click();
   await showShapes(page);
@@ -864,6 +866,7 @@ test('duvarların yüksekliğini birlikte değiştirir ve dönüştürmede ölç
 
 test('sahne renkleri ve ışık ayarları kaydedilir ve yeniden açılır', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Realistic' }).click();
   const properties = page.getByRole('region', { name: 'Sahne' });
   const background = properties.getByLabel('Arka plan rengi');
   await expect(background).toHaveValue('#2c2c2c');
@@ -1233,6 +1236,7 @@ test('tanıtım son adımda kapanır ve sonraki açılışta yeniden gösterilme
 
 test('zemin kaplaması türe göre değişir ve dış ölçüler korunur', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Realistic' }).click();
   await showPanel(page, 'Yeni Malzeme');
   await page.getByRole('button', { name: 'Zemin ekle' }).click();
   const surface = page.getByLabel('Yüzey', { exact: true });
