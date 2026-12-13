@@ -20,7 +20,7 @@ export function bakeInput(plan:Group, sun:DirectionalLight) {
       point.fromBufferAttribute(position,g.index?.getX(i)??i).applyMatrix4(mesh.matrixWorld);
       vertices.push(point.x,point.y,point.z);
     }
-    return {vertices,color:mesh.material.color.toArray()};
+    return {vertices,wall:mesh.userData.selection?.kind==='walls',color:mesh.material.color.toArray()};
   });
   return {parts,sun:sun.color.toArray(),energy:sun.intensity,
     direction:sun.position.clone().sub(sun.target.position).normalize().toArray()};

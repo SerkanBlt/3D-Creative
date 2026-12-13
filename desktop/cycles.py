@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 import bpy
+import numpy as np
 from mathutils import Vector
 
 job = Path(sys.argv[-1])
@@ -31,7 +32,7 @@ scene.collection.objects.link(light)
 light.rotation_euler = Vector(xyz(data['direction'])).to_track_quat('Z', 'Y').to_euler()
 
 # Weld within each part for continuous UV islands. Keep triangle and corner order.
-points, faces, colors = [], [], []
+points, faces, colors, boxes = [], [], [], []
 for part in data['parts']:
     lookup = {}
     corners = []
@@ -43,6 +44,8 @@ for part in data['parts']:
             points.append(point)
         corners.append(lookup[point])
     for i in range(0, len(corners), 3):
+        if len(corners) == 36:
+            boxes.append((len(faces), part.get('wall', False)))
         faces.append(corners[i:i+3])
         colors.append(tuple(part['color']))
 
@@ -56,10 +59,10 @@ obj.select_set(True)
 mesh.uv_layers.new(name='Lightmap')
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=min(0.008, 0.2 / len(faces)**0.5), margin_method='FRACTION')
+size = 512 if len(faces) < 1000 else 1024
+bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=3 / size, margin_method='FRACTION')
 bpy.ops.object.mode_set(mode='OBJECT')
 
-size = 512 if len(faces) < 1000 else 1024
 image = bpy.data.images.new('Lighting', size, size, alpha=False, float_buffer=True)
 image.colorspace_settings.name = 'sRGB'
 slots = {}
@@ -80,6 +83,58 @@ for face, color in zip(mesh.polygons, colors, strict=True):
     face.material_index = slots[color]
 
 bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=2, margin_type='EXTEND')
+# Denoise linear irradiance only. Never filter the original surface textures.
+pixels = np.empty(size * size * 4, dtype=np.float32)
+image.pixels.foreach_get(pixels)
+rgb = pixels.reshape(size, size, 4)[:, :, :3]
+uv_data = mesh.uv_layers.active.data
+
+# Intersecting wall and furniture boxes can occlude their own coplanar end caps.
+# Replace unlit texels from the same face, leaving real penumbrae intact.
+sun_vector = Vector(xyz(data['direction']))
+sun_rgb = np.array(data['sun']) * sun.energy / np.pi
+for index, wall in boxes:
+    a, b, c = [np.array(uv_data[i].uv) * size for i in mesh.polygons[index].loop_indices]
+    x0, y0 = np.maximum(np.floor(np.minimum.reduce([a,b,c])).astype(int), 0)
+    x1, y1 = np.minimum(np.ceil(np.maximum.reduce([a,b,c])).astype(int), size)
+    u, v = b-a, c-a
+    det = u[0]*v[1] - u[1]*v[0]
+    if abs(det) < 1e-6:
+        continue
+    y, x = np.ogrid[y0:y1, x0:x1]
+    dx, dy = x+.5-a[0], y+.5-a[1]
+    s, t = (dx*v[1]-dy*v[0])/det, (dy*u[0]-dx*u[1])/det
+    inside = (s >= 0) & (t >= 0) & (s+t <= 1)
+    region = rgb[y0:y1,x0:x1]
+    dark = region.max(axis=2) < (.06 if wall else .025)
+    if (dark & inside).any():
+        valid = region[inside & ~dark]
+        normal = mesh.polygons[index].normal
+        fallback = (np.array([.32,.38,.45]) + max(0,normal.dot(sun_vector))*sun_rgb
+                    if wall else .14 + .17 * max(0, normal.z))
+        region[dark & inside] = np.median(valid,axis=0) if valid.size else fallback
+
+# Two separable edge-aware passes. Reject the empty atlas background
+# and large light changes, including sharp sunlight boundaries.
+for axis in (0,1,0,1):
+    level = rgb.mean(axis=2)
+    total = rgb.copy()
+    weight = np.ones_like(level)
+    for step in (-2,-1,1,2):
+        other = np.roll(level, step, axis)
+        w = np.exp(-((other-level)/.18)**2) * (.8 if abs(step)==1 else .45)
+        w[other < .005] = 0
+        if step > 0:
+            w.swapaxes(0,axis)[:step] = 0
+        else:
+            w.swapaxes(0,axis)[step:] = 0
+        total += np.roll(rgb,step,axis)*w[:,:,None]
+        weight += w
+    rgb[:] = total/weight[:,:,None]
+
+# Limit black fringes where subpixel details sample unused atlas texels.
+np.maximum(rgb, .065, out=rgb)
+image.pixels.foreach_set(pixels)
 image.filepath_raw = str(job / 'light.png')
 image.file_format = 'PNG'
 image.save()
