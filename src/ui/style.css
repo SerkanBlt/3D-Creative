@@ -241,6 +241,12 @@ aside li svg { color: var(--muted); }
 }
 
 .stage-message-error { background: #502d27; color: #ffe0d3; }
+.stage-notice { animation: stage-notice 5s ease forwards; }
+@keyframes stage-notice {
+  0%, 30% { opacity: 1; }
+  40%, 90% { opacity: .55; }
+  100% { opacity: 0; }
+}
 
 .catalog {
   margin: .25rem 0;

@@ -194,7 +194,7 @@ export function App() {
   }, [renderLevel]);
   useEffect(()=>{
     if(renderLevel!=='cycles' || !bake.ready || !bake.label)return;
-    const timer=window.setTimeout(()=>setBake(current=>current===bake?{...current,label:''}:current),3000);
+    const timer=window.setTimeout(()=>setBake(current=>current===bake?{...current,label:''}:current),5000);
     return ()=>window.clearTimeout(timer);
   },[renderLevel,bake]);
   useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
@@ -364,10 +364,10 @@ export function App() {
             </dialog>
           )}
           {renderLevel==='photorealistic' && <PhotoPanel scene={scene} />}
-          {renderLevel==='cycles' && bake.label && <div className="photo-panel bake-status">
-            {!bake.ready && <IconButton icon="play" loading={bake.busy}
+          {renderLevel==='cycles' && bake.label && !bake.ready && <div className="photo-panel bake-status">
+            <IconButton icon="play" loading={bake.busy}
               label={bake.busy?'Hesaplamayı iptal et':'Işığı yeniden hesapla'}
-              onClick={()=>scene.current?.runBake(bake.busy)}/>}
+              onClick={()=>scene.current?.runBake(bake.busy)}/>
             <span role="status">{bake.label}</span>
           </div>}
           <div className="render-tools">
@@ -438,7 +438,9 @@ export function App() {
           <div className="stage-messages">
             {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}
             {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
-            {files.status && <p className="stage-message" role="status">{files.status}</p>}
+            {renderLevel==='cycles' && bake.ready && bake.label
+              ? <p key="cycles" className="stage-message stage-notice" role="status">{bake.label}</p>
+              : files.status && <p key={files.noticeId} className="stage-message stage-notice" role="status">{files.status}</p>}
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
             {!animating && moveTool && mode !== 'flight' && <p className="stage-message">
               {alignment ? 'Cling · ' + alignment :

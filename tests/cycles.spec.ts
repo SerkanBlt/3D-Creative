@@ -35,7 +35,12 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
     buffer:Buffer.from(JSON.stringify(data))});
   await button('3D Orbit').click();
   await button('Cycles Bake').click();
-  const status=page.locator('.bake-status');
+  const notice=page.locator('.stage-messages .stage-notice').filter({hasText:'Gezinmeye hazır'});
+  const status=page.locator('.bake-status').or(notice);
+  await expect(notice).toContainText('Gezinmeye hazır');
+  await expect(page.locator('.bake-status')).toHaveCount(0);
+  await expect(notice).toHaveCSS('opacity','1');
+  await expect(notice).toHaveCSS('opacity','0.55');
   await expect(status).toContainText('Gezinmeye hazır');
   await expect(status).toBeHidden({timeout:6500});
   const shadows=page.getByRole('checkbox',{name:'Gölgeleri göster'});

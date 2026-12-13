@@ -34,12 +34,14 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
   const [pendingSave, setPendingSave] = useState<'save' | 'saveAs' | null>(null);
   const [name, setName] = useState('Yeni proje');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState({ text: '', timed: false });
-  const status = notice.text;
-  function setStatus(text: string, timed = false) { setNotice({ text, timed }); }
+  const [notice, setNotice] = useState({ text: '', id: 0 });
+  function setStatus(text: string) {
+    setNotice(current => ({ text, id: current.id + 1 }));
+  }
   useEffect(() => {
-    if (!notice.timed) return;
-    const timeout = window.setTimeout(() => setNotice(current => current === notice ? { text: '', timed: false } : current), 5000);
+    if (!notice.text) return;
+    const timeout = window.setTimeout(() => setNotice(current =>
+      current === notice ? { ...current, text: '' } : current), 5000);
     return () => window.clearTimeout(timeout);
   }, [notice]);
   const [saveName, setSaveName] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     remembered.current = file;
     setName(basename(file));
     setError('');
-    setStatus('Proje indirildi.', true);
+    setStatus('Proje indirildi.');
   }
 
   async function save(as: boolean) {
@@ -151,7 +153,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
       handle.current = target;
       setName(basename(target.name));
       setError('');
-      setStatus('Proje kaydedildi.', true);
+      setStatus('Proje kaydedildi.');
     } catch (cause) {
       if (aborted(cause) || ticket !== revision.current) return;
       if (cause instanceof DOMException && cause.name === 'SecurityError') askForName();
@@ -176,5 +178,5 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     }
   }
 
-  return { input, name, error, status, pendingSave, saveName, setSaveName, cancelName, confirmName, openInput, choose, save, startNew };
+  return { input, name, error, status: notice.text, noticeId: notice.id, pendingSave, saveName, setSaveName, cancelName, confirmName, openInput, choose, save, startNew };
 }
