@@ -117,6 +117,7 @@ export class SceneManager {
     window.addEventListener('keyup', this.releaseNavigation);
     window.addEventListener('focusin', this.stopNavigation);
     window.addEventListener('wheel', this.zoomWheel, { passive: false });
+    this.renderer.domElement.addEventListener('wheel',this.focusWheelDepth,{capture:true,passive:true});
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
     this.controls.addEventListener('start', this.stopFocus);
@@ -827,6 +828,25 @@ export class SceneManager {
     if(Number.isFinite(zoom) && zoom>0)this.planZoom=Math.max(.1,zoom);
   }
 
+  private focusWheelDepth = (event:WheelEvent) => {
+    if(this.mode!=='orbit' || !this.controls.enabled || !this.controls.enableZoom ||
+      !event.deltaY || !this.plan || !this.setPointerRay(event))return;
+    // Match OrbitControls' idle check while dragging (state is absent from its typings).
+    if('state' in this.controls && this.controls.state!==-1)return;
+    // OrbitControls uses the pivot distance for each wheel step. Shorten
+    // the arm along the viewing axis before it dollies along the cursor ray.
+    const radius=this.controls.getDistance();
+    const ray=this.viewRay;
+    ray.ray.copy(this.raycaster.ray);
+    ray.near=this.camera.near;
+    ray.far=radius;
+    const hit=ray.intersectObjects(this.plan.children,false)[0];
+    ray.far=Infinity;
+    if(!hit)return;
+    const direction=this.camera.getWorldDirection(new Vector3());
+    this.controls.target.copy(this.camera.position).addScaledVector(direction,hit.distance);
+  };
+
   private zoomWheel = (event: WheelEvent) => {
     if (event.ctrlKey || event.metaKey) event.preventDefault();
     if (this.mode !== 'plan' || event.target !== this.renderer.domElement) return;
@@ -936,6 +956,7 @@ export class SceneManager {
     window.removeEventListener('keyup', this.releaseNavigation);
     window.removeEventListener('focusin', this.stopNavigation);
     window.removeEventListener('wheel', this.zoomWheel);
+    this.renderer.domElement.removeEventListener('wheel',this.focusWheelDepth,true);
     this.observer.disconnect();
     this.controls.removeEventListener('change', this.orbitChanged);
     this.controls.dispose();
