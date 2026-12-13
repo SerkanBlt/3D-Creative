@@ -1,10 +1,10 @@
 import {
-  Color, DataTexture, EquirectangularReflectionMapping, LinearFilter, Mesh, MeshBasicMaterial,
-  NeutralToneMapping, Scene, Vector2, type Camera, type DirectionalLight, type Group, type WebGLRenderer,
+  Box3, Color, DataTexture, DataUtils, EquirectangularReflectionMapping, HalfFloatType,
+  HemisphereLight, LinearFilter, Mesh, MeshBasicMaterial, NeutralToneMapping, PMREMGenerator,
+  Scene, Vector3, WebGLRenderer, type Camera, type DirectionalLight, type Group, type WebGLRenderTarget,
 } from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import { DenoiseMaterial, GradientEquirectTexture, WebGLPathTracer } from 'three-gpu-pathtracer';
+import type { PhotoExport } from './PhotoExport';
 
 export interface PhotoSettings {
   samples:number;
@@ -22,33 +22,23 @@ export interface PhotoProgress {
   error?:boolean;
 }
 
+// The probe depends on the scene, never on the viewer's camera.
 export class PhotoRenderer {
-  private tracer?:WebGLPathTracer;
-  private readonly clean=new DenoiseMaterial({sigma:2,kSigma:1.5,threshold:.32});
-  private readonly raw=new MeshBasicMaterial({depthTest:false,depthWrite:false});
-  private readonly quad=new FullScreenQuad(this.raw);
+  private probe?:WebGLRenderTarget;
   private environment?:DataTexture;
   private sky?:PhotoSettings['sky'];
   private file?:File;
   private timer=0;
-  private frame=0;
   private revision=0;
-  private last='';
-  private shaderError=false;
+  private output?:PhotoExport;
+  private exportId=0;
+  private prepared=false;
 
-  constructor(private renderer:WebGLRenderer,private report:(p:PhotoProgress)=>void){}
+  constructor(private renderer:WebGLRenderer,private scene:Scene,private redraw:()=>void,
+    private report:(p:PhotoProgress)=>void){}
 
-  private status(label:string,samples=0,exporting=false,error=false){
-    const key=[label,samples,exporting,error].join();
-    if(key===this.last)return;
-    this.last=key;
-    this.report({label,samples,exporting,error});
-  }
-
-  stop(){
-    clearTimeout(this.timer);
-    cancelAnimationFrame(this.frame);
-    this.revision++;
+  private status(label:string,error=false){
+    this.report({label,samples:0,exporting:false,error});
   }
 
   private async lighting(settings:PhotoSettings,id:number){
@@ -70,12 +60,17 @@ export class PhotoRenderer {
       texture.minFilter=texture.magFilter=LinearFilter;
       texture.needsUpdate=true;
     }else{
-      const gradient=new GradientEquirectTexture(256);
-      gradient.topColor.set(sky==='warm'?'#ffd9af':sky==='studio'?'#ffffff':'#deedff');
-      gradient.bottomColor.set(sky==='warm'?'#80624a':sky==='studio'?'#ababab':'#989389');
-      gradient.exponent=1;
-      gradient.update();
-      texture=gradient;
+      const top=new Color(sky==='warm'?'#ffd9af':sky==='studio'?'#ffffff':'#deedff');
+      const bottom=new Color(sky==='warm'?'#80624a':sky==='studio'?'#ababab':'#989389');
+      const data=new Uint16Array(128*64*4);
+      for(let y=0;y<64;y++){
+        const color=bottom.clone().lerp(top,(1-Math.cos(Math.PI*y/63))/2);
+        const pixel=[color.r,color.g,color.b,1].map(v=>DataUtils.toHalfFloat(v));
+        for(let x=0;x<128;x++)data.set(pixel,(128*y+x)*4);
+      }
+      texture=new DataTexture(data,128,64,undefined,HalfFloatType);
+      texture.minFilter=texture.magFilter=LinearFilter;
+      texture.needsUpdate=true;
     }
     texture.mapping=EquirectangularReflectionMapping;
     this.environment?.dispose();
@@ -84,126 +79,108 @@ export class PhotoRenderer {
     this.file=hdr;
   }
 
-  schedule(plan:Group|undefined,camera:Camera,sun:DirectionalLight,background:Scene['background'],
-    settings:PhotoSettings,edge=0,lens=false){
-    this.stop();
-    const id=this.revision;
-    if(lens){this.status('Oda merceğinde hızlı önizleme');return;}
-    if(!plan?.children.length){this.status('Sahneye bir öğe ekleyin');return;}
-    const renderer=this.renderer;
-    if(!renderer.extensions.has('EXT_color_buffer_float')){
-      this.status('GPU desteklemiyor · hızlı önizleme',0,false,true);
+  prepare(plan:Group|undefined,sun:DirectionalLight,settings:PhotoSettings){
+    clearTimeout(this.timer);
+    const id=++this.revision;
+    this.stopExport();
+    this.prepared=false;
+    if(!plan?.children.length){
+      this.scene.environment=null;
+      this.probe?.dispose();
+      this.probe=undefined;
+      this.status('Sahneye bir öğe ekleyin');
       return;
     }
-    this.status(edge?'PNG hazırlanıyor':'Hızlı önizleme',0,!!edge);
-    const failed=(cause:unknown)=>{
-      if(id!==this.revision)return;
-      console.error('Photorealistic',cause);
-      const message=cause instanceof Error && /HDR|GPU/.test(cause.message)?cause.message:'Render tamamlanamadı. Kaliteyi düşürün.';
-      this.status(message,0,false,true);
-    };
-    const start=async()=>{
-      await this.lighting(settings,id);
-      if(id!==this.revision)return;
-      const scene=new Scene();
-      scene.environment=this.environment!;
-      scene.environmentIntensity=settings.sky==='file'?1:.65;
-      scene.background=background instanceof Color?background.clone():new Color('#2c2c2c');
-      const light=sun.clone();
-      light.target.position.copy(sun.target.position);
-      scene.add(light,light.target);
-      // World transforms include the last rendered animation pose. Omit helper lines and grid.
-      for(const child of plan!.children){
-        if(!(child instanceof Mesh) || !child.visible)continue;
-        const mesh=new Mesh(child.geometry,child.material);
-        mesh.matrixAutoUpdate=false;
-        mesh.matrix.copy(child.matrixWorld);
-        scene.add(mesh);
-      }
-      if(!scene.children.some(object=>object instanceof Mesh)){this.status('Görünür bir öğe seçin');return;}
-      const tracer=this.tracer??=new WebGLPathTracer(renderer);
-      tracer.renderToCanvas=false;
-      tracer.renderDelay=0;
-      tracer.textureSize.setScalar(edge?1024:512);
-      tracer.bounces=settings.bounces;
-      tracer.transmissiveBounces=6;
-      tracer.filterGlossyFactor=.5;
-      const size=renderer.getDrawingBufferSize(new Vector2());
-      const longest=Math.max(size.x,size.y);
-      tracer.renderScale=edge?(edge+.001)/longest:Math.min(settings.scale,1920/longest);
-      const tiles=Math.max(1,Math.ceil(longest*tracer.renderScale/640));
-      tracer.tiles.setScalar(tiles);
-      tracer.setScene(scene,camera);
-      this.status('GPU hazırlanıyor',0,!!edge);
-      const started=performance.now();
-      let shown=0;
-      const tick=()=>{
+    if(!this.renderer.extensions.has('EXT_color_buffer_float')){
+      this.status('GPU desteklemiyor · hızlı önizleme',true);
+      return;
+    }
+    this.status('Sahne ışığı hazırlanıyor');
+    // Coalesce consecutive project/lighting edits. Orbit, zoom and animation
+    // frames do not touch this timer or rebuild the reflection probe.
+    this.timer=window.setTimeout(async()=>{
+      try{
+        await this.lighting(settings,id);
         if(id!==this.revision)return;
-        const previous=renderer.debug.onShaderError;
+        const capture=new Scene();
+        capture.background=this.environment!;
+        const light=sun.clone();
+        light.castShadow=false;
+        light.target.position.copy(sun.target.position);
+        capture.add(light,light.target,new HemisphereLight('#edf3ff','#7c6856',1.25));
+        const bounds=new Box3();
+        for(const child of plan.children){
+          if(!(child instanceof Mesh) || !child.visible || child.material.transparent)continue;
+          const mesh=new Mesh(child.geometry,child.material);
+          mesh.matrixAutoUpdate=false;
+          mesh.matrix.copy(child.matrixWorld);
+          capture.add(mesh);
+          bounds.expandByObject(mesh);
+        }
+        const position=bounds.getCenter(new Vector3());
+        if(!bounds.isEmpty())position.y=bounds.min.y+1.45;
+        const generator=new PMREMGenerator(this.renderer);
+        const size=settings.scale===1?256:settings.scale===.75?128:64;
+        const far=Math.max(100,bounds.getSize(new Vector3()).length()*2);
+        const old=this.probe;
         try{
-          renderer.debug.onShaderError=()=>{this.shaderError=true;};
-          tracer.renderSample();
-          if(this.shaderError || renderer.getContext().isContextLost())throw Error('GPU işlemi başarısız. Hızlı önizleme kullanılıyor.');
-          const n=Math.floor(tracer.samples+1e-6);
-          if(!n && performance.now()-started>5000)this.status('İlk örnek hazırlanıyor',0,!!edge);
-          if(n>shown){
-            shown=n;
-            const done=n>=settings.samples;
-            this.present(tracer,settings,done && !!edge,id);
-            if(!done || !edge)this.status(done?'Hazır':edge?'PNG işleniyor':'Örnekleniyor',n,!!edge);
-            if(done)return;
-          }
-          this.frame=requestAnimationFrame(tick);
-        }catch(e){failed(e);}
-        finally{renderer.debug.onShaderError=previous;}
-      };
-      this.frame=requestAnimationFrame(tick);
-    };
-    this.timer=window.setTimeout(()=>start().catch(failed),edge?0:350);
+          this.probe=generator.fromScene(capture,0,.05,far,{size,position});
+        }finally{generator.dispose();}
+        this.scene.environment=this.probe.texture;
+        this.scene.environmentIntensity=.32;
+        old?.dispose();
+        this.prepared=true;
+        this.redraw();
+        this.status('Gezinmeye hazır');
+      }catch(e){
+        if(id===this.revision)this.status(e instanceof Error && e.message.includes('HDR')?e.message:'Sahne ışığı hazırlanamadı',true);
+      }
+    },100);
   }
 
-  private present(tracer:WebGLPathTracer,settings:PhotoSettings,save:boolean,id:number){
-    const r=this.renderer;
-    const old=r.toneMapping,exposure=r.toneMappingExposure;
-    const size=r.getSize(new Vector2()),ratio=r.getPixelRatio();
-    const target=tracer.target;
-    // Narrow the filter as the noise floor falls, preserving fine material detail.
-    this.clean.threshold=Math.max(.08,Math.min(.42,2.6/Math.sqrt(tracer.samples)));
-    const material=settings.denoise?this.clean:this.raw;
-    if(!material.map)material.needsUpdate=true;
-    material.map=target.texture;
-    this.quad.material=material;
+  stopExport(){
+    this.exportId++;
+    this.output?.stop();
+    if(this.prepared)this.status('Gezinmeye hazır');
+  }
+
+  async exportImage(plan:Group,camera:Camera,sun:DirectionalLight,settings:PhotoSettings,edge:number){
+    if(!this.prepared || !this.environment)return;
+    const id=++this.exportId;
+    const snapshot=new Scene();
+    snapshot.environment=this.environment;
+    snapshot.environmentIntensity=settings.sky==='file'?1:.65;
+    snapshot.background=this.scene.background instanceof Color?this.scene.background.clone():new Color('#2c2c2c');
+    const light=sun.clone();
+    light.target.position.copy(sun.target.position);
+    snapshot.add(light,light.target);
+    for(const child of plan.children){
+      if(!(child instanceof Mesh) || !child.visible)continue;
+      const mesh=new Mesh(child.geometry,child.material);
+      mesh.matrixAutoUpdate=false;
+      mesh.matrix.copy(child.matrixWorld);
+      snapshot.add(mesh);
+    }
+    const view=camera.clone();
+    const aspect=this.renderer.domElement.width/this.renderer.domElement.height;
+    this.report({label:'PNG hazırlanıyor',samples:0,exporting:true});
     try{
-      r.toneMapping=NeutralToneMapping;
-      r.toneMappingExposure=settings.exposure;
-      r.setRenderTarget(null);
-      if(save){
-        r.setDrawingBufferSize(target.width,target.height,1);
-        this.quad.render(r);
-        r.domElement.toBlob(blob=>{
-          if(id!==this.revision)return;
-          if(!blob){this.status('PNG oluşturulamadı',0,false,true);return;}
-          const a=document.createElement('a');
-          a.download='3D-Creative-'+target.width+'x'+target.height+'.png';
-          a.href=URL.createObjectURL(blob);
-          a.click();
-          window.setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-          this.status('PNG hazır',settings.samples);
-        },'image/png');
-      }
-    }finally{
-      if(save)r.setDrawingBufferSize(size.x,size.y,ratio);
-      try{this.quad.render(r);}
-      finally{r.toneMapping=old;r.toneMappingExposure=exposure;}
+      const {PhotoExport}=await import('./PhotoExport');
+      if(id!==this.exportId)return;
+      this.output??=new PhotoExport(this.report);
+      this.output.start(snapshot,view,aspect,settings,edge);
+    }catch{
+      if(id===this.exportId)this.status('PNG motoru yüklenemedi',true);
     }
   }
 
   dispose(){
-    this.stop();
-    this.tracer?.dispose();
+    clearTimeout(this.timer);
+    this.revision++;
+    this.exportId++;
+    this.output?.dispose();
+    this.scene.environment=null;
+    this.probe?.dispose();
     this.environment?.dispose();
-    this.quad.dispose();
-    this.clean.dispose();
-    this.raw.dispose();
   }
 }

@@ -26,16 +26,10 @@ export function PhotoPanel({scene}:{scene:RefObject<SceneManager|null>}){
       <Icon name="chevron"/>
     </summary>
     <div className="photo-body">
-      <progress max={settings.samples} value={samples} aria-label="Render ilerlemesi"/>
+      {exporting && <progress max={settings.samples} value={samples} aria-label="Render ilerlemesi"/>}
       <fieldset disabled={busy}>
-        <label>Önizleme kalitesi<select value={settings.scale} onChange={e=>change({scale:+e.target.value})}>
-          <option value="0.5">Hızlı · %50</option><option value="0.75">Dengeli · %75</option><option value="1">Yüksek · %100</option>
-        </select></label>
-        <label>Örnek sayısı<select value={settings.samples} onChange={e=>change({samples:+e.target.value})}>
-          {[1,4,8,16,32,64,128,256,512,1024].map(n=><option key={n}>{n}</option>)}
-        </select></label>
-        <label>Işık sekmesi<select value={settings.bounces} onChange={e=>change({bounces:+e.target.value})}>
-          {[1,2,3,4,6,8,12].map(n=><option key={n}>{n}</option>)}
+        <label>Yansıma kalitesi<select value={settings.scale} onChange={e=>change({scale:+e.target.value})}>
+          <option value="0.5">Hızlı</option><option value="0.75">Dengeli</option><option value="1">Yüksek</option>
         </select></label>
         <label>Ortam<select value={settings.sky} onChange={e=>change({sky:e.target.value as PhotoSettings['sky']})}>
           <option value="day">Gün ışığı</option><option value="studio">Stüdyo</option><option value="warm">Sıcak</option>
@@ -50,15 +44,22 @@ export function PhotoPanel({scene}:{scene:RefObject<SceneManager|null>}){
           <IconButton icon="folder" label="HDRI aç" onClick={()=>file.current?.click()}/>
         </div>
         <label>Pozlama · {settings.exposure.toFixed(2)}<input type="range" min=".1" max="3" step=".05" value={settings.exposure} onChange={e=>change({exposure:+e.target.value})}/></label>
+        <strong>PNG · Işın izleme</strong>
+        <label>Örnek sayısı<select value={settings.samples} onChange={e=>change({samples:+e.target.value})}>
+          {[1,4,8,16,32,64,128,256,512,1024].map(n=><option key={n}>{n}</option>)}
+        </select></label>
+        <label>Işık sekmesi<select value={settings.bounces} onChange={e=>change({bounces:+e.target.value})}>
+          {[1,2,3,4,6,8,12].map(n=><option key={n}>{n}</option>)}
+        </select></label>
         <label>Gürültü azaltma<input type="checkbox" checked={settings.denoise} onChange={e=>change({denoise:e.target.checked})}/></label>
         <label>PNG · uzun kenar<select value={edge} onChange={e=>resolution(+e.target.value)}>
           <option value="2048">2K · 2048 px</option><option value="3840">4K · 3840 px</option>
         </select></label>
       </fieldset>
       <div className="photo-file">
-        <small>{exporting?'Sahneyi değiştirirseniz çıktı iptal edilir.':'Görüntü oranı korunur.'}</small>
+        <small>{exporting?'Çıktı ilk kadrajı korur. Gezinmeye devam edebilirsiniz.':'Işın izleme yalnızca PNG oluştururken çalışır.'}</small>
         {exporting?<IconButton icon="stop" label="Çıktıyı iptal et" onClick={()=>scene.current?.renderPhoto()}/>:
-          <IconButton icon="download" label="PNG oluştur" disabled={busy||error||!samples} onClick={()=>scene.current?.renderPhoto(edge)}/>}
+          <IconButton icon="download" label="PNG oluştur" disabled={busy||error||!(label==='Gezinmeye hazır'||label==='PNG hazır')} onClick={()=>scene.current?.renderPhoto(edge)}/>}
       </div>
     </div>
   </details>;

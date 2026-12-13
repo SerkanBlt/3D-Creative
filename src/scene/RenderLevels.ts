@@ -36,7 +36,7 @@ export class RenderLevels {
     }
     this.scene.environment=realistic ? this.environment!.texture : null;
     this.scene.environmentIntensity=.12;
-    this.renderer.toneMapping=realistic ? NeutralToneMapping : NoToneMapping;
+    this.renderer.toneMapping=realistic || level==='photorealistic' ? NeutralToneMapping : NoToneMapping;
     if(plan)this.apply(plan);
   }
 

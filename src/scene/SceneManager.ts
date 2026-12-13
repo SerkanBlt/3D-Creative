@@ -114,6 +114,7 @@ export class SceneManager {
   }
 
   setProject(project: Project, resetView: boolean, animate = true) {
+    const sceneChanged=resetView || project!==this.project;
     if (resetView) this.stopFocus();
     this.clearDrag();
     const display = this.mode === 'flight' ? { ...project, view: { ...project.view, wh: 2.6 } } : project;
@@ -139,6 +140,7 @@ export class SceneManager {
     this.fitLight(this.bounds);
     if (resetView) this.setMode(project.view.is2D ? 'plan' : 'orbit');
     else this.draw();
+    if(sceneChanged)this.preparePhoto();
   }
 
   setSelection(id: Selection, group: Selection[] = id === null ? [] : [id]) {
@@ -186,28 +188,41 @@ export class SceneManager {
       this.photo=undefined;
     }
     this.levels.set(level,this.plan);
-    this.sky.intensity=level==='realistic'?1.12:1.55;
-    this.sunlight.shadow.radius=level==='realistic'?3:1;
+    this.renderer.toneMappingExposure=level==='photorealistic' ? this.photoSettings?.exposure??1 : 1;
+    this.sky.intensity=level==='photorealistic'?.9:level==='realistic'?1.12:1.55;
+    this.sunlight.shadow.radius=level==='realistic'||level==='photorealistic'?3:1;
     this.refreshShadows();
     this.draw();
   }
 
   async configurePhoto(settings:PhotoSettings,report:(p:PhotoProgress)=>void) {
     const id=++this.photoRevision;
+    const previous=this.photoSettings;
     this.photoSettings=settings;
+    if(this.levels.level!=='photorealistic')return;
+    this.renderer.toneMappingExposure=settings.exposure;
+    if(this.photo && previous && previous.sky===settings.sky && previous.hdr===settings.hdr && previous.scale===settings.scale){
+      if(previous.exposure!==settings.exposure)this.draw();
+      return;
+    }
     try {
       const {PhotoRenderer}=await import('./PhotoRenderer');
       if(id!==this.photoRevision || this.levels.level!=='photorealistic')return;
-      this.photo??=new PhotoRenderer(this.renderer,report);
-      this.draw();
+      this.photo??=new PhotoRenderer(this.renderer,this.scene,this.draw,report);
+      this.preparePhoto();
     } catch {
       if(id===this.photoRevision)report({label:'Render motoru yüklenemedi',error:true,samples:0,exporting:false});
     }
   }
 
+  private preparePhoto(){
+    if(this.photoSettings)this.photo?.prepare(this.plan,this.sunlight,this.photoSettings);
+  }
+
   renderPhoto(edge=0){
-    if(this.photo && this.photoSettings)this.photo.schedule(this.plan,this.mode==='plan'?this.top:this.camera,
-      this.sunlight,this.scene.background,this.photoSettings,edge,this.mode==='flight' && this.flight.roomLens>0);
+    if(!edge){this.photo?.stopExport();return;}
+    if(this.plan && this.photoSettings)void this.photo?.exportImage(this.plan,this.mode==='plan'?this.top:this.camera,
+      this.sunlight,this.photoSettings,edge);
   }
 
   setShadows(enabled: boolean) {
@@ -217,11 +232,13 @@ export class SceneManager {
   }
 
   setSceneColors(background: string, light: string) {
+    const changed=!this.sunlight.color.equals(new Color(light));
     this.backgroundColor = background;
     this.scene.background = new Color(background);
     this.grid.setBackground(this.scene.background);
     this.sunlight.color.set(light);
     this.draw();
+    if(changed)this.preparePhoto();
   }
 
   setSunAngles(azimuth: number, elevation: number) {
@@ -229,6 +246,7 @@ export class SceneManager {
     this.sunElevation = elevation;
     this.fitLight(this.bounds);
     this.draw();
+    this.preparePhoto();
   }
 
   setMoveTool(enabled: boolean, snap: boolean, cling: boolean) {
@@ -746,7 +764,6 @@ export class SceneManager {
       this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
       if(this.shadows && this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
     }
-    this.renderPhoto();
     for(const mesh of changed) {
       mesh.matrixAutoUpdate=true;
       mesh.updateMatrix();
