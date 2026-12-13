@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, type PointerEvent } from 'react';
 import { sameSelection, type Selection } from '../project/architecture';
 import type { Project } from '../project/schema';
 import { MotionHandles, resizePose } from './MotionHandles';
@@ -52,9 +52,8 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   const [time,setTime]=useState(0);
   const [playing,play]=useState(false);
   const [speed,setSpeed]=useState(1);
-  const [auto,setAuto]=useState(false);
+  const [showPoints,setShowPoints]=useState(()=>localStorage.getItem('motion-show-points')!=='false');
   const [draft,setDraft]=useState<{target:Target,pose:Pose}>();
-  const dragOrigin=useRef<{target:Target,pose:Pose}|null>(null);
   const [preview,setPreview]=useState<{target:Target,motion:Motion}>();
   const [,redraw]=useState(0);
   const current=all.find(t=>sameSelection(t.id,selected));
@@ -101,7 +100,7 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
     const root=initial(current), a=lane(root,channel);
     const at=index<0 && time>0?time:round(end(a)+2);
     const pose=displayed!;
-    if(draft?.target===current || !channel) record(current,pose,at,true);
+    if(!channel) record(current,pose,at,true);
     else editLane(insertPose(a,at,pose));
     seek(at);
   }
@@ -121,17 +120,11 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   function applyHandle(pose:Pose,done:boolean){
     if(!current)return;
     play(false);
-    const original=sample(initial(current),time);
-    const moving=pose.x!==original.x || pose.y!==original.y;
-    const existing=full && (full.keys.some(k=>k.time===time) ||
-      Object.values(full.lanes??{}).some(keys=>keys.some(k=>k.time===time)));
-    if(done && (auto || (existing && !moving)))record(current,pose,time);
+    if(done) record(current,pose,time);
     else setDraft({target:current,pose});
   }
   function editPose(pose:Pose){
-    if(!current)return;
-    if(draft?.target===current && !auto) setDraft({target:current,pose});
-    else record(current,pose,time);
+    if(current) record(current,pose,time);
   }
   useEffect(()=>{
     if(!playing) return;
@@ -155,32 +148,17 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
       return a?[[t,sample(a,time)]]:[];
     }));
   },[all,time,draft,preview,scene,selected]);
-  // A selection change ends a manual edit, but a project change (undo, open,
-  // delete) invalidates the previous target and must never replay its draft.
-  useLayoutEffect(()=>{
-    dragOrigin.current=null;
-    if(!draft || draft.target===current)return;
-    const {target,pose}=draft;
-    if(!all.includes(target)){setDraft(undefined);return;}
-    const root=initial(target);
-    const at=root.keys.some(k=>k.time===time)?round(end(root)+2):time;
-    record(target,pose,at,true);
-    seek(at);
-  },[current,all]);
   useLayoutEffect(()=>{
     scene.motionDrag=(id,x,y,done)=>{
       const t=all.find(t=>sameSelection(t.id,id));
       if(!t || t.item.locked) return;
+      if(!x && !y){setDraft(undefined);return;}
       play(false);
-      if(!dragOrigin.current || dragOrigin.current.target!==t) {
-        dragOrigin.current={target:t,pose:draft?.target===t?draft.pose:sample(initial(t),time)};
-      }
-      const p=dragOrigin.current.pose;
+      // Pointer deltas are relative to the start of the drag, never the preview.
+      const p=sample(initial(t),time);
       const pose={...p,x:round(p.x+x),y:round(p.y+y)};
-      if(done || (!x && !y))dragOrigin.current=null;
-      if(done && auto) record(t,pose,time);
-      else if(x||y)setDraft({target:t,pose});
-      else if(draft?.target===t)setDraft({target:t,pose:p});
+      if(done) record(t,pose,time);
+      else setDraft({target:t,pose});
     };
   });
   function timelineDrag(e:PointerEvent,t:Target,i:number,whole=false,c?:Channel){
@@ -202,11 +180,20 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
     },()=>setPreview(undefined));
   }
   function projectPoint(p:Pose){return scene.projectPlanPoint(p.x,p.y,p.z);}
+  // Keep the actual anchor free for dragging the item, even in top view.
+  const occupied=new Map<string,number>();
+  function marker(x:number,y:number){
+    const cell=Math.round(x/24)+','+Math.round(y/24);
+    const n=occupied.get(cell)??0;
+    occupied.set(cell,n+1);
+    const direction=x>scene.viewportWidth/2?-1:1;
+    return {x:x+direction*(25+25*(n%5)),y:y+(y<100?1:-1)*(25+25*Math.floor(n/5))};
+  }
   const interval=Math.max(1,Math.ceil(50/scale));
   return <>
     {sidebar && current && <>
       {createPortal(<>{time.toFixed(3)} sn</>,sidebar.clock)}
-      {full && displayed && createPortal(
+      {displayed && createPortal(
         <fieldset className="motion-fields" disabled={playing || locked}>
           {axes.map(axis=>{
             const baseAngle=axis==='rz' && 'a' in current.item ? current.item.a : 0;
@@ -214,15 +201,15 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
               v=>editPose({...displayed,[axis]:v-baseAngle}));
           })}
         </fieldset>,sidebar.transform)}
-      {full && displayed && createPortal(
+      {displayed && createPortal(
         <fieldset className="motion-fields" disabled={playing || locked}>
           {sizes.map(axis=>field(propertyLabels[axis],displayed[axis]!,
-            v=>editPose(resizePose(displayed,axis,v,!!full.proportional)),.001,10000))}
+            v=>editPose(resizePose(displayed,axis,v,!!full?.proportional)),.001,10000))}
         </fieldset>,sidebar.dimensions)}
       {createPortal(<fieldset className="motion-fields" disabled={playing || locked}>
         <div className="actions">
-          {!m && !draft && <IconButton icon="addTrack" label="Animasyon ekle" onClick={()=>{commit(current,initial(current));seek(0);}} />}
-          {(m||draft) && <IconButton icon="addKey" label="Nokta ekle" onClick={add} />}
+          {!m && <IconButton icon="addTrack" label="Animasyon ekle" onClick={()=>record(current,current.base,time,true)} />}
+          {m && <IconButton icon="addKey" label="Nokta ekle" onClick={add} />}
           {full && m && <>
             <IconButton icon={full.proportional?'lock':'unlock'} label="Orantılı ölçekle" aria-pressed={!!full.proportional}
               onClick={()=>commit(current,{...full,proportional:!full.proportional})} />
@@ -234,7 +221,7 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
             <IconButton icon="trash" label="Animasyonu sil" onClick={()=>commit(current)} />
           </>}
         </div>
-        {locked ? <small>Öğe kilitli.</small> : draft && <small>Nokta ekleyin veya sahnede seçimi değiştirerek kaydedin.</small>}
+        {locked && <small>Öğe kilitli.</small>}
       {full && m && <>
         {channel && <strong>{channelNames[channel]}</strong>}
         <label className="property-row"><span>Sabit nokta</span><select value={full.pivot??'origin'} onChange={e=>commit(current,{...full,pivot:e.target.value as Motion['pivot']})}>
@@ -269,14 +256,16 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
       </>}
       </fieldset>,sidebar.animation)}
     </>}
-    {current && route && full && !playing && !transform && <svg className="motion-route">
+    {current && route && full && showPoints && !current.item.hidden && <svg className="motion-route">
       {route.keys.slice(1).map((k,i)=>{
         const points=Array.from({length:25},(_,j)=>projectPoint(segment(route.keys,i+1,j/24)));
         return <path key={i} d={points.map((p,j)=>p?((points[j-1]?'L':'M')+p.x+' '+p.y):'').join(' ')}/>;
       })}
       {route.keys.map((k,i)=>{
         const p=projectPoint(k);
-        return p && <g key={i} transform={`translate(${p.x} ${p.y})`} onPointerDown={e=>{
+        if(!p)return null;
+        const label=marker(p.x,p.y);
+        return <g key={i} transform={`translate(${label.x} ${label.y})`} onPointerDown={e=>{
           setActive(full.lanes?.position?{id:current.id,c:"position"}:undefined);
           seek(k.time);
           if(locked)return;
@@ -292,7 +281,12 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
             else if(point.x!==k.x||point.y!==k.y)commit(current,motion);
             else setPreview(undefined);
           },()=>setPreview(undefined));
-        }}><circle r="10" fill={time===k.time?'#ffca70':'#a7e5ba'}/><text y="4" textAnchor="middle">{letter(i)}</text></g>;
+        }}>
+          <title>{letter(i)} · {k.time} sn</title>
+          <line x2={p.x-label.x} y2={p.y-label.y} stroke="#ffe4a2" pointerEvents="none"/>
+          <circle r="10" fill={time===k.time?'#ffca70':'#a7e5ba'}/>
+          <text y="4" textAnchor="middle">{letter(i)}</text>
+        </g>;
       })}
     </svg>}
     {transform && current && displayed && !locked && !playing && !current.item.hidden &&
@@ -309,7 +303,11 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
         <select aria-label="Oynatma hızı" value={speed} onChange={e=>setSpeed(+e.target.value)}>
           {[.25,.5,1,1.5,2,4].map(s=><option key={s} value={s}>{s}×</option>)}
         </select>
-        <IconButton icon="record" label="Otomatik kayıt" aria-pressed={auto} onClick={()=>setAuto(!auto)} />
+        <IconButton icon={showPoints?'eye':'eyeOff'} label={showPoints?'Noktaları gizle':'Noktaları göster'}
+          aria-pressed={showPoints} onClick={()=>{
+            setShowPoints(!showPoints);
+            localStorage.setItem('motion-show-points',String(!showPoints));
+          }} />
         <IconButton icon="close" style={{marginLeft:'auto'}} label="Animasyonu kapat" onClick={close} />
       </div>
       <div className="motion-scroll">

@@ -26,6 +26,7 @@ test('ortak çizelgede hareket düzenleme ve önizleme',async({page})=>{
   await panel.getByTitle('Başa sar').click();
   await panel.getByRole('button',{name:'Oynat',exact:true}).click();
   await expect.poll(async()=>Number(await panel.getByLabel('Zaman (sn)').inputValue())).toBeGreaterThan(0);
+  await expect(page.locator('.motion-route g')).toHaveCount(3);
   await panel.getByTitle('Durdur').click();
   const marker=panel.getByTitle('B · 2 sn').first();
   const box=(await marker.boundingBox())!;
@@ -46,7 +47,6 @@ test('otomatik kayıt sahne sürüklemesini yakalar',async({page})=>{
   await page.getByRole('button',{name:'2D Plan'}).click();
   await page.getByRole('button',{name:'Animasyon',exact:true}).click();
   const panel=page.locator('.motion');
-  await panel.getByRole('button',{name:'Otomatik kayıt'}).click();
   const time=panel.getByLabel('Zaman (sn)');
   await time.fill('3');
   await time.press('Enter');
@@ -58,6 +58,14 @@ test('otomatik kayıt sahne sürüklemesini yakalar',async({page})=>{
   await page.mouse.up();
   await expect(panel.getByTitle('B · 3 sn')).toBeVisible();
   expect(Number(await page.locator('#project-panel').getByLabel('X konumu (m)',{exact:true}).inputValue())).toBeGreaterThan(0);
+  await page.locator('canvas').click({position:{x:25,y:150}});
+  await expect(page.locator('.motion-route')).toHaveCount(0);
+  await page.mouse.click(x+45,y);
+  await expect(page.locator('.motion-route g')).toHaveCount(2);
+  await panel.getByLabel('Noktaları gizle').click();
+  await page.reload();
+  await page.getByRole('button',{name:'Animasyon',exact:true}).click();
+  await expect(panel.getByLabel('Noktaları göster')).toHaveAttribute('aria-pressed','false');
 });
 
 test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzenler',async({page})=>{
@@ -100,14 +108,12 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await expect(panel.getByTitle('Konum B · 2 sn')).toBeAttached();
   await expect(panel.getByTitle('Yükseklik B · 1 sn')).toBeAttached();
   await button('Silindir 1 özellikleri').click();
-  await button('Otomatik kayıt').click();
   await button('Dönüştür').click();
   await set('Zaman (sn)','3');
   await button('Yüksekliği boyutlandır').press('ArrowUp');
   await expect(field('Yükseklik (m)')).toHaveValue('0.95');
   await button('Döndür').click();
   await expect(field('RZ (°)')).toHaveValue('90');
-  await button('Otomatik kayıt').click();
   await set('Zaman (sn)','4');
   await button('Genişliği boyutlandır').press('ArrowUp');
   const box=(await page.locator('.viewport canvas').boundingBox())!;
@@ -116,7 +122,12 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await page.mouse.down();
   await page.mouse.move(x+40,y,{steps:4});
   await page.mouse.up();
-  await button('Nokta ekle').click();
+  await expect(panel.getByTitle('D · 4 sn')).toHaveCount(1);
+  await expect(page.locator('.motion-route g')).toHaveCount(4);
+  await button('Noktaları gizle').click();
+  await expect(page.locator('.motion-route')).toHaveCount(0);
+  await button('Noktaları göster').click();
+  await expect(page.locator('.motion-route g')).toHaveCount(4);
   await expect(field('Genişlik (m)')).toHaveValue('1.25');
   expect(Number(await field('X konumu (m)').inputValue())).not.toBe(0);
   const canvas=page.locator('.viewport canvas');
@@ -139,8 +150,11 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await page.mouse.up();
   await button('Genişliği boyutlandır').press('ArrowUp');
   await canvas.click({position:{x:25,y:150}});
-  await expect(field('Zaman (sn)')).toHaveValue('6');
-  await panel.getByTitle('E · 6 sn').click();
+  await expect(field('Zaman (sn)')).toHaveValue('0');
+  await expect(page.locator('.motion-route')).toHaveCount(0);
+  await expect(panel.locator('.motion-key')).toHaveCount(4);
+  await panel.getByTitle('A · 0 sn').click();
+  await expect(page.locator('.motion-route g')).toHaveCount(4);
   await expect(width).toHaveValue('1.05');
   expect(Number(await field('X konumu (m)').inputValue())).not.toBe(0);
   await button('Animasyonu kapat').click();

@@ -593,6 +593,8 @@ export class SceneManager {
     };
   }
 
+  get viewportWidth() { return this.host.clientWidth; }
+
   projectPlanPoint(x: number, y: number, elevation: number) {
     const camera = this.mode === 'plan' ? this.top : this.camera;
     const point = new Vector3(x, elevation, y).project(camera);

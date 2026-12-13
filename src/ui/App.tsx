@@ -433,7 +433,7 @@ export function App() {
             )} />}
           {group.length > 1 && <GroupProperties key={JSON.stringify(group) + ':' + propertyRevision} project={project} group={group} snap={snap}
             apply={applyProperties} />}
-          <MotionPanelContext.Provider value={animating && scene.current ? {register:setMotionSidebar,animated:!!selectedItem?.motionTrack} : null}>
+          <MotionPanelContext.Provider value={animating && scene.current ? setMotionSidebar : null}>
           {architecture && (
             <ArchitectureProperties
               key={architecture.kind + ':' + architecture.index + ':' + propertyRevision}

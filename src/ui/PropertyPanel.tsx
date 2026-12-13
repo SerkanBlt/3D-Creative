@@ -18,10 +18,7 @@ export interface MotionSlots {
   animation: HTMLDivElement;
   clock: HTMLSpanElement;
 }
-export const MotionPanelContext = createContext<{
-  register: (slots: MotionSlots|null)=>void;
-  animated: boolean;
-}|null>(null);
+export const MotionPanelContext = createContext<((slots: MotionSlots|null)=>void)|null>(null);
 
 function PropertyGroup({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
   return (
@@ -52,12 +49,11 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
   const fields = Object.entries(values);
-  const motion = useContext(MotionPanelContext);
+  const register = useContext(MotionPanelContext);
   const transform = useRef<HTMLDivElement>(null);
   const dimensions = useRef<HTMLDivElement>(null);
   const animation = useRef<HTMLDivElement>(null);
   const clock = useRef<HTMLSpanElement>(null);
-  const register = motion?.register;
   useLayoutEffect(()=>{
     if (!register) return;
     register({transform:transform.current!, dimensions:dimensions.current!, animation:animation.current!, clock:clock.current!});
@@ -85,7 +81,7 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
 
   const form = useLiveProperties(save, locked);
   const row = ([key, value]: [string, number | undefined]) => (
-    motion?.animated && ['x','y','z','w','d','h','a','len','width','height','sill'].includes(key)
+    register && ['x','y','z','w','d','h','a','len','width','height','sill'].includes(key)
       ? <input key={key} type="hidden" name={key} value={value ?? ''} /> :
     <label className="property-row" key={key}>
       <span>{propertyLabels[key]}</span>
@@ -126,7 +122,7 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
           <div ref={dimensions} />
           {fields.filter(([key]) => !transformFields.has(key)).map(row)}
         </PropertyGroup>
-        {motion && <details open className="property-group motion-sidebar">
+        {register && <details open className="property-group motion-sidebar">
           <summary><Icon name="chevron" /><Icon name="animation" />Animasyon <span ref={clock} /></summary>
           <div className="property-rows" ref={animation} />
         </details>}
