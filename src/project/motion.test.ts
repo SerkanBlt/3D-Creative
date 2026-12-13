@@ -1,5 +1,7 @@
 import {expect,test} from 'vitest';
-import {insertPose,sample,targets,setMotion,validateMotion,type Motion} from './motion';
+import {insertPose,sample,targets,setMotion,validateMotion,translateTime,end,type Motion} from './motion';
+import {Vector3} from 'three';
+import {motionMatrix} from '../scene/motionMatrix';
 import {newProject,serializeProject,parseProject} from './project';
 
 const first={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:1,wait:1,ease:'linear',curve:false} as const;
@@ -27,4 +29,36 @@ test('animation survives V7 and preserves the original design',()=>{
   const restored=parseProject(serializeProject(animated));
   expect(restored.floors[0]).toMatchObject({x:2,y:3,motionTrack:track});
   expect(project.floors[0].motionTrack).toBeUndefined();
+  expect(sample(targets(restored)[0].motion!,3)).toMatchObject({w:2,d:2,h:.04});
+});
+
+test('independent size and rotation intervals share time and survive a project round trip',()=>{
+  const a={...first,time:0,wait:0,w:1,d:1,h:1};
+  const motion:Motion={keys:[a,{...a,time:10,x:10}],repeat:'once',pivot:'bottom',lanes:{
+    h:[a,{...a,time:3,h:4}], rotation:[{...a,time:5},{...a,time:10,rx:90}],
+    w:[a,{...a,time:12,w:4}],
+  }};
+  const p=newProject();
+  p.walls.push({id:-1,x:0,y:0,z:0,w:1,d:1,h:1});
+  const restored=parseProject(serializeProject(setMotion(p,targets(p)[0],motion)));
+  const m=targets(restored)[0].motion!;
+  expect(sample(m,2)).toMatchObject({x:2,h:3,rx:0,w:1.5});
+  expect(sample(m,7.5)).toMatchObject({x:7.5,h:4,rx:45});
+  expect(sample(translateTime(m,2),4)).toMatchObject({x:2,h:3,rx:0,w:1.5});
+  expect(end(m)).toBe(12);
+  expect(()=>validateMotion({...m,lanes:{h:[{...a,h:0}]}})).toThrow();
+});
+
+test('scaling respects a rotated item’s local width and keeps the selected pivot fixed',()=>{
+  const p=newProject();
+  p.objects.push({id:1,x:2,y:3,z:1,a:90,w:1,d:1,h:2,color:'#123456',name:'Silindir',shape:'cylinder'});
+  const t=targets(p)[0];
+  for(const [pivot,z] of [['bottom',1],['center',2],['top',3]] as const){
+    const target={...t,motion:{...track,pivot}};
+    const anchor=new Vector3(2,z,3);
+    const matrix=motionMatrix(target,{...t.base,w:2,h:4,rx:90});
+    expect(anchor.clone().applyMatrix4(matrix).distanceTo(anchor)).toBeLessThan(1e-6);
+    expect(new Vector3(2,z,3.5).applyMatrix4(matrix).distanceTo(anchor)).toBeCloseTo(1);
+    expect(new Vector3(2.5,z,3).applyMatrix4(matrix).distanceTo(anchor)).toBeCloseTo(.5);
+  }
 });

@@ -1,7 +1,18 @@
 import { architectureKinds, architectureTitle, type Selection } from './architecture';
 import type { Project } from './schema';
+import { transformTarget } from './transforms';
 
-export type Pose = Record<'x'|'y'|'z'|'rx'|'ry'|'rz', number>;
+export const sizes = ['w','d','h'] as const;
+export type Size = typeof sizes[number];
+export const channels = {
+  position: ['x','y','z'], rotation: ['rx','ry','rz'], w:['w'], d:['d'], h:['h'],
+} as const;
+export type Channel = keyof typeof channels;
+export const channelNames: Record<Channel,string> = {
+  position:'Konum', rotation:'Dönüş', w:'Genişlik', d:'Derinlik', h:'Yükseklik',
+};
+export const channelIds = Object.keys(channels) as Channel[];
+export type Pose = Record<'x'|'y'|'z'|'rx'|'ry'|'rz', number> & Partial<Record<Size, number>>;
 export interface Key extends Pose {
   time: number;
   wait: number;
@@ -11,15 +22,27 @@ export interface Key extends Pose {
 export interface Motion {
   keys: Key[];
   repeat: 'once'|'loop'|'bounce';
+  pivot?: 'origin'|'bottom'|'center'|'top';
+  proportional?: boolean;
+  lanes?: Partial<Record<Channel,Key[]>>;
 }
 export const round = (n: number) => Math.round(n * 1000) / 1000;
 export const axes = ['x','y','z','rx','ry','rz'] as const;
 export function validateMotion(m: Motion) {
-  if (!m || !['once','loop','bounce'].includes(m.repeat) || !Array.isArray(m.keys) || !m.keys.length ||
-    !m.keys.every((k,i) => k && [...axes,'time','wait'].every(a => Number.isFinite(k[a as keyof Key]) && Math.abs(Number(k[a as keyof Key])) <= 1e8)
+  if (!m || !['once','loop','bounce'].includes(m.repeat)
+    || (m.pivot !== undefined && !['origin','bottom','center','top'].includes(m.pivot))
+    || (m.proportional !== undefined && typeof m.proportional !== 'boolean')
+    || (m.lanes !== undefined && (!m.lanes || typeof m.lanes !== 'object' || Array.isArray(m.lanes)
+      || Object.keys(m.lanes).some(id=>!channelIds.includes(id as Channel)))))
+    throw new Error('Geçersiz hareket ayarları.');
+  for (const keys of [m.keys,...Object.values(m.lanes ?? {})]) {
+    if (!Array.isArray(keys) || !keys.length ||
+    !keys.every((k,i) => k && [...axes,'time','wait'].every(a => Number.isFinite(k[a as keyof Key]) && Math.abs(Number(k[a as keyof Key])) <= 1e8)
+      && sizes.every(s=>k[s]===undefined || (Number.isFinite(k[s]) && k[s]>0 && k[s]<=1e8))
       && typeof k.curve === 'boolean' && ['linear','in','out','smooth'].includes(k.ease)
-      && k.wait >= 0 && k.time >= (i ? round(m.keys[i-1].time + m.keys[i-1].wait + .001) : 0)))
+      && k.wait >= 0 && k.time >= (i ? round(keys[i-1].time + keys[i-1].wait + .001) : 0)))
     throw new Error('Geçersiz hareket noktaları.');
+  }
 }
 
 export function targets(p: Project) {
@@ -28,9 +51,19 @@ export function targets(p: Project) {
       item, id:{kind,index}, name:architectureTitle(p,{kind,index})
     })))].map(t => {
       const {item} = t;
+      const frame = transformTarget(p,t.id)!;
+      if (typeof t.id !== 'number' && t.id.kind==='floors') {
+        frame.h=.04;
+        frame.z-=frame.h;
+      }
+      frame.h=Math.max(.001,frame.h);
       const base: Key = {x:item.x,y:item.y,z:'sill' in item ? item.sill : item.z ?? 0,
+        w:frame.w,d:frame.d,h:frame.h,
         rx:0,ry:0,rz:0,time:0,wait:0,ease:'linear',curve:false};
-      return {...t,base,motion:item.motionTrack};
+      const motion=item.motionTrack;
+      const fill=(keys:Key[])=>keys.map(k=>({...base,...k}));
+      return {...t,base,frame,motion:motion && {...motion,keys:fill(motion.keys),
+        lanes:Object.fromEntries(Object.entries(motion.lanes??{}).map(([id,keys])=>[id,fill(keys)]))} as Motion|undefined};
     });
 }
 export type Target = ReturnType<typeof targets>[number];
@@ -40,12 +73,28 @@ export function setMotion(p:Project, t:Target, motion?:Motion):Project {
   return {...p,[kind]:p[kind].map(item => item === t.item ? {...item,motionTrack:motion} : item)};
 }
 export function end(m:Motion) {
-  const last = m.keys.at(-1)!;
-  return round(last.time + last.wait);
+  return Math.max(...[m.keys,...Object.values(m.lanes??{})].map(keys=>{
+    const last=keys.at(-1)!;
+    return round(last.time+last.wait);
+  }));
+}
+export function startTime(m:Motion) {
+  return Math.min(m.keys[0].time,...Object.values(m.lanes??{}).map(keys=>keys[0].time));
+}
+export function lane(m:Motion,c?:Channel):Motion {
+  return c ? {keys:m.lanes?.[c]??m.keys,repeat:'once'} : m;
+}
+export function withLane(m:Motion,c:Channel|undefined,edited:Motion):Motion {
+  return c ? {...m,lanes:{...m.lanes,[c]:edited.keys}} : edited;
+}
+export function translateTime(m:Motion,delta:number):Motion {
+  const shift=(keys:Key[])=>keys.map(k=>({...k,time:round(k.time+delta)}));
+  return {...m,keys:shift(m.keys),lanes:Object.fromEntries(Object.entries(m.lanes??{}).map(([id,keys])=>[id,shift(keys)]))};
 }
 export function segment(keys:Key[], i:number, u:number):Pose {
   const a=keys[i-1], b=keys[i], prev=keys[i-2] ?? a, next=keys[i+1] ?? b;
   const pose:Pose = {...a};
+  for(const s of sizes) if(a[s]!==undefined && b[s]!==undefined) pose[s]=a[s]+(b[s]-a[s])*u;
   for (const axis of axes) {
     const x=a[axis], y=b[axis];
     pose[axis]=b.curve && axis.length===1
@@ -56,12 +105,21 @@ export function segment(keys:Key[], i:number, u:number):Pose {
 }
 export function sample(m:Motion,time:number):Pose {
   const {keys,repeat}=m;
-  const start=keys[0].time, span=end(m)-start;
-  if(time<=start) return keys[0];
+  const start=startTime(m), span=end(m)-start;
   if(span>0 && time>end(m) && repeat!=='once'){
     const local=(time-start)%(span*(repeat==='bounce'?2:1));
     time=start+(local>span?2*span-local:local);
   }
+  const pose={...sampleKeys(keys,time)};
+  for(const c of channelIds){
+    const override=m.lanes?.[c];
+    if(!override)continue;
+    const value=sampleKeys(override,time);
+    for(const axis of channels[c]) if(value[axis]!==undefined) pose[axis]=value[axis];
+  }
+  return pose;
+}
+function sampleKeys(keys:Key[],time:number):Pose {
   for(let i=1;i<keys.length;i++){
     const a=keys[i-1], b=keys[i], from=round(a.time+a.wait);
     if(time<=from) return a;

@@ -1,5 +1,5 @@
 import {
-  Euler, Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
+  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
   EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -19,6 +19,7 @@ import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 
 import type { Pose, Target } from '../project/motion';
+import { motionMatrix } from './motionMatrix';
 
 interface Drag {
   pointerId: number;
@@ -674,11 +675,8 @@ export class SceneManager {
 
   showMotion(poses: [Target,Pose][]) {
     this.transforms.clear();
-    const rad = Math.PI/180;
-    for (const [{id,base},p] of poses) {
-      const matrix = new Matrix4().makeRotationFromEuler(new Euler(p.rx*rad,-p.rz*rad,p.ry*rad))
-        .setPosition(p.x,p.z,p.y).multiply(new Matrix4().makeTranslation(-base.x,-base.z,-base.y));
-      this.transforms.set(this.motionId(id),matrix);
+    for (const [target,p] of poses) {
+      this.transforms.set(this.motionId(target.id),motionMatrix(target,p));
     }
     this.refreshShadows();
     this.draw();

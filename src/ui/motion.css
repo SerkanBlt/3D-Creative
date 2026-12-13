@@ -23,3 +23,10 @@
 .motion-route g {pointer-events:auto;cursor:grab;touch-action:none;user-select:none;font:bold 11px system-ui}
 .motion-route circle {stroke:#1c3325;stroke-width:1.5}
 .motion-route text {pointer-events:none}
+.motion-row > .motion-track-name {display:flex;align-items:center;gap:2px;padding:0 4px}
+.motion-track-name button {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px}
+.motion-track-name .icon-button {flex:none;width:22px;height:24px}
+.motion-track-name [aria-expanded=true] svg {transform:rotate(90deg)}
+.motion-row > .motion-channel {padding-left:28px;color:#adc5b7}
+.motion-row[data-active=true] > .motion-track-name,.motion-row[data-active=true] > .motion-channel {color:#a5e4b7;background:#36493d}
+.motion fieldset strong {color:var(--accent)}
