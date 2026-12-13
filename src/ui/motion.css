@@ -29,8 +29,10 @@
 .motion-track-name [aria-expanded=true] svg {transform:rotate(90deg)}
 .motion-row > .motion-channel {padding-left:28px;color:#adc5b7}
 .motion-row[data-active=true] > .motion-track-name,.motion-row[data-active=true] > .motion-channel {color:#a5e4b7;background:#36493d}
-.motion fieldset strong {color:var(--accent)}
-.motion-sidebar legend {color:var(--accent);padding:.5rem 0;font-weight:600}
-.motion-sidebar label {display:grid;grid-template-columns:1fr 42%;align-items:center;color:var(--muted);font-size:.9rem}
-.motion-sidebar input {min-width:0;width:100%;padding:.25rem .4rem;border:1px solid var(--line);border-radius:.3rem;background:var(--surface);color:inherit}
-.motion-sidebar:not(:empty) + .properties .property-fields > .property-group:nth-child(-n+2) {display:none}
+.motion-fields {border:0;min-width:0;margin:0;padding:0}
+.motion-sidebar summary span {margin-left:auto;font-variant-numeric:tabular-nums;color:var(--accent)}
+.motion-sidebar .actions {margin-bottom:.25rem}
+.motion-sidebar strong {font-size:.8rem;color:var(--accent)}
+.motion-sidebar select {min-width:0}
+.motion-bar .property-row {display:flex;gap:5px}
+.motion-bar .property-row input {width:80px}

@@ -1,4 +1,5 @@
 import { MotionTimeline } from './MotionTimeline';
+import { MotionPanelContext, type MotionSlots } from './PropertyPanel';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
@@ -83,7 +84,7 @@ export function App() {
   const [fullscreenError, setFullscreenError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const [motionOpen,setMotionOpen] = useState(false);
-  const [motionSidebar,setMotionSidebar] = useState<HTMLDivElement|null>(null);
+  const [motionSidebar,setMotionSidebar] = useState<MotionSlots|null>(null);
   const animating = motionOpen && mode !== 'flight';
   const scene = useRef<SceneManager | null>(null);
   const clipboard = useRef<{ items: SceneClipboard; offset: number } | null>(null);
@@ -432,7 +433,7 @@ export function App() {
             )} />}
           {group.length > 1 && <GroupProperties key={JSON.stringify(group) + ':' + propertyRevision} project={project} group={group} snap={snap}
             apply={applyProperties} />}
-          {animating && selectedItem?.motionTrack && <div className="motion-sidebar" ref={setMotionSidebar} />}
+          <MotionPanelContext.Provider value={animating && scene.current ? {register:setMotionSidebar,animated:!!selectedItem?.motionTrack} : null}>
           {architecture && (
             <ArchitectureProperties
               key={architecture.kind + ':' + architecture.index + ':' + propertyRevision}
@@ -462,6 +463,7 @@ export function App() {
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
+          </MotionPanelContext.Provider>
         </aside>}
       </div>
       <aside ref={sceneContentPopup} id="scene-content-panel" className="scene-popup scene-picker-popup" tabIndex={-1}

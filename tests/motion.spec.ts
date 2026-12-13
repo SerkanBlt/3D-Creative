@@ -16,9 +16,10 @@ test('ortak çizelgede hareket düzenleme ve önizleme',async({page})=>{
   await toggle.click();
   const panel=page.locator('.motion');
   await panel.getByText('Deneme masası').click();
+  await expect(page.locator('#project-panel').getByLabel('RZ (°)')).toHaveValue('30');
   await panel.getByTitle('B · 2 sn').first().click();
-  await panel.getByRole('button',{name:'Nokta ekle'}).click();
-  const duration=panel.getByLabel('Süre (sn)');
+  await page.locator('.motion-sidebar').getByRole('button',{name:'Nokta ekle'}).click();
+  const duration=page.locator('.motion-sidebar').getByLabel('Süre (sn)');
   await duration.fill('3.5');
   await duration.press('Enter');
   await expect(panel.getByLabel('Zaman (sn)')).toHaveValue('5.5');
@@ -56,7 +57,7 @@ test('otomatik kayıt sahne sürüklemesini yakalar',async({page})=>{
   await page.mouse.move(x+45,y,{steps:6});
   await page.mouse.up();
   await expect(panel.getByTitle('B · 3 sn')).toBeVisible();
-  expect(Number(await panel.getByLabel('X m',{exact:true}).inputValue())).toBeGreaterThan(0);
+  expect(Number(await page.locator('#project-panel').getByLabel('X konumu (m)',{exact:true}).inputValue())).toBeGreaterThan(0);
 });
 
 test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzenler',async({page})=>{
@@ -71,16 +72,27 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await button('Animasyon ekle').click();
   await button('Nokta ekle').click();
   const panel=page.locator('.motion');
-  const field=(name:string)=>panel.getByLabel(name,{exact:true});
+  const sidebar=page.locator('#project-panel');
+  const field=(name:string)=>(name==='Zaman (sn)'?panel:sidebar).getByLabel(name,{exact:true});
   async function set(name:string,value:string){
     await field(name).fill(value);
     await field(name).press('Enter');
   }
-  await panel.getByRole('combobox',{name:'Sabit nokta'}).selectOption('bottom');
+  await sidebar.getByRole('combobox',{name:'Sabit nokta'}).selectOption('bottom');
   await button('Orantılı ölçekle').click();
   await set('Genişlik (m)','1.2');
   await expect(field('Derinlik (m)')).toHaveValue('1.2');
   await expect(field('Yükseklik (m)')).toHaveValue('0.9');
+  const summary=sidebar.locator('.motion-sidebar summary');
+  await expect(summary).toContainText('2.000 sn');
+  await summary.click();
+  await set('Zaman (sn)','1');
+  await expect(summary).toContainText('1.000 sn');
+  await expect(sidebar.getByLabel('Genişlik (m)',{exact:true})).toHaveValue('1.1');
+  await expect(panel.getByLabel('Genişlik (m)')).toHaveCount(0);
+  await expect(sidebar.getByLabel('Tekrar')).toBeHidden();
+  await set('Zaman (sn)','2');
+  await summary.click();
   await button('Orantılı ölçekle').click();
   await button('Silindir 1 özellikleri').click();
   await panel.getByTitle('Yükseklik B · 2 sn').click();
@@ -94,7 +106,7 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await button('Yüksekliği boyutlandır').press('ArrowUp');
   await expect(field('Yükseklik (m)')).toHaveValue('0.95');
   await button('Döndür').click();
-  await expect(field('RZ°')).toHaveValue('90');
+  await expect(field('RZ (°)')).toHaveValue('90');
   await button('Otomatik kayıt').click();
   await set('Zaman (sn)','4');
   await button('Genişliği boyutlandır').press('ArrowUp');
@@ -106,14 +118,14 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await page.mouse.up();
   await button('Nokta ekle').click();
   await expect(field('Genişlik (m)')).toHaveValue('1.25');
-  expect(Number(await field('X m').inputValue())).not.toBe(0);
+  expect(Number(await field('X konumu (m)').inputValue())).not.toBe(0);
   const canvas=page.locator('.viewport canvas');
   await button('Yüksekliği boyutlandır').press('ArrowUp');
   const updated=await field('Yükseklik (m)').inputValue();
   await canvas.click({position:{x:25,y:150}});
   await panel.getByTitle('D · 4 sn').click();
   await expect(field('Yükseklik (m)')).toHaveValue(updated);
-  const width=page.locator('.motion-sidebar').getByLabel('Genişlik (m)');
+  const width=sidebar.locator('.property-group').filter({hasText:'Boyutlar'}).getByLabel('Genişlik (m)');
   await width.fill('1.45');
   await canvas.click({position:{x:25,y:150}});
   await panel.getByTitle('D · 4 sn').click();
@@ -130,7 +142,7 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await expect(field('Zaman (sn)')).toHaveValue('6');
   await panel.getByTitle('E · 6 sn').click();
   await expect(width).toHaveValue('1.05');
-  expect(Number(await field('X m').inputValue())).not.toBe(0);
+  expect(Number(await field('X konumu (m)').inputValue())).not.toBe(0);
   await button('Animasyonu kapat').click();
   await expect(page.getByLabel('Genişlik (m)',{exact:true})).toHaveValue('1.00');
 });

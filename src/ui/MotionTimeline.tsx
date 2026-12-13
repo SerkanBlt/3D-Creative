@@ -7,10 +7,10 @@ import type { SceneManager } from '../scene/SceneManager';
 import './motion.css';
 import { IconButton } from './IconButton';
 import { createPortal } from 'react-dom';
-import { propertyLabels } from './PropertyPanel';
+import { propertyLabels, type MotionSlots } from './PropertyPanel';
 
 interface Props {
-  sidebar:HTMLDivElement|null;
+  sidebar:MotionSlots|null;
   transform:boolean;
   scene: SceneManager;
   project:Project;
@@ -20,7 +20,7 @@ interface Props {
   close:()=>void;
 }
 function field(label:string,value:number,change:(v:number)=>void,min=-1e8,max=1e8) {
-  return <label key={label}>{label} <input type="number" key={value} defaultValue={round(value)} step=".001" min={min} max={max}
+  return <label className="property-row" key={label}><span>{label}</span><input type="number" key={value} defaultValue={round(value)} step=".001" min={min} max={max}
     aria-label={label}
     onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
     onBlur={e=>{
@@ -204,17 +204,71 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   function projectPoint(p:Pose){return scene.projectPlanPoint(p.x,p.y,p.z);}
   const interval=Math.max(1,Math.ceil(50/scale));
   return <>
-    {sidebar && current && full && displayed && createPortal(
-      <fieldset className="property-fields" disabled={locked || playing}>
-        <legend>Animasyon · {time.toFixed(3)} sn</legend>
-        {([...axes,...sizes] as const).map(axis=>{
-          const dimension=axis==='w'||axis==='d'||axis==='h';
-          const label=propertyLabels[axis]??axis.toUpperCase()+' (°)';
-          return field(label,displayed[axis]!,v=>editPose(dimension
-            ?resizePose(displayed,axis,v,!!full.proportional)
-            :{...displayed,[axis]:v}),dimension ? .001 : -1e8,dimension ? 10000 : 1e8);
-        })}
-      </fieldset>,sidebar)}
+    {sidebar && current && <>
+      {createPortal(<>{time.toFixed(3)} sn</>,sidebar.clock)}
+      {full && displayed && createPortal(
+        <fieldset className="motion-fields" disabled={playing || locked}>
+          {axes.map(axis=>{
+            const baseAngle=axis==='rz' && 'a' in current.item ? current.item.a : 0;
+            return field(propertyLabels[axis]??axis.toUpperCase()+' (°)',displayed[axis]+baseAngle,
+              v=>editPose({...displayed,[axis]:v-baseAngle}));
+          })}
+        </fieldset>,sidebar.transform)}
+      {full && displayed && createPortal(
+        <fieldset className="motion-fields" disabled={playing || locked}>
+          {sizes.map(axis=>field(propertyLabels[axis],displayed[axis]!,
+            v=>editPose(resizePose(displayed,axis,v,!!full.proportional)),.001,10000))}
+        </fieldset>,sidebar.dimensions)}
+      {createPortal(<fieldset className="motion-fields" disabled={playing || locked}>
+        <div className="actions">
+          {!m && !draft && <IconButton icon="addTrack" label="Animasyon ekle" onClick={()=>{commit(current,initial(current));seek(0);}} />}
+          {(m||draft) && <IconButton icon="addKey" label="Nokta ekle" onClick={add} />}
+          {full && m && <>
+            <IconButton icon={full.proportional?'lock':'unlock'} label="Orantılı ölçekle" aria-pressed={!!full.proportional}
+              onClick={()=>commit(current,{...full,proportional:!full.proportional})} />
+            {key && m.keys.length>1 && <IconButton icon="removeKey" label="Noktayı sil" onClick={()=>{
+              const keys=m.keys.filter(p=>p!==key);
+              editLane({...m,keys});
+              seek(keys[Math.max(0,index-1)].time);
+            }} />}
+            <IconButton icon="trash" label="Animasyonu sil" onClick={()=>commit(current)} />
+          </>}
+        </div>
+        {locked ? <small>Öğe kilitli.</small> : draft && <small>Nokta ekleyin veya sahnede seçimi değiştirerek kaydedin.</small>}
+      {full && m && <>
+        {channel && <strong>{channelNames[channel]}</strong>}
+        <label className="property-row"><span>Sabit nokta</span><select value={full.pivot??'origin'} onChange={e=>commit(current,{...full,pivot:e.target.value as Motion['pivot']})}>
+          <option value="origin">Öğe başlangıcı</option><option value="bottom">Alt merkez</option>
+          <option value="center">Merkez</option><option value="top">Üst merkez</option>
+        </select></label>
+        <label className="property-row"><span>Hareket noktası</span><select aria-label="Hareket noktası" value={index} onChange={e=>seek(m.keys[+e.target.value].time)}>
+          <option value="-1" disabled>Nokta seç</option>
+          {m.keys.map((k,i)=><option key={i} value={i}>{letter(i)} · {k.time} sn</option>)}
+        </select></label>
+        {key && <>
+          {field(previous?'Süre (sn)':'Başlangıç',previous?key.time-previous.time-previous.wait:key.time,
+            v=>shift(m,index,v-key.time+(previous?previous.time+previous.wait:0)),previous ? .001 : 0)}
+          {field('Bekle (sn)',key.wait,v=>{
+            const keys=m.keys.map((p,j)=>j===index?{...p,wait:v}:j>index?{...p,time:round(p.time+v-key.wait)}:p);
+            editLane({...m,keys});
+          },0)}
+        </>}
+        {key && <>
+          {previous && <>
+            {(!channel||channel==='position') && <label className="property-row"><span>Rota</span><select aria-label="Rota" value={+key.curve} onChange={e=>update({curve:!!+e.target.value})}>
+              <option value="0">Doğrusal</option><option value="1">Eğrisel</option>
+            </select></label>}
+            <label className="property-row"><span>Hız geçişi</span><select aria-label="Hız geçişi" value={key.ease} onChange={e=>update({ease:e.target.value as Key['ease']})}>
+              <option value="linear">Sabit</option><option value="in">Hızlan</option><option value="out">Yavaşla</option><option value="smooth">Yumuşak</option>
+            </select></label>
+          </>}
+        </>}
+        <label className="property-row"><span>Tekrar</span><select aria-label="Tekrar" value={full.repeat} onChange={e=>commit(current,{...full,repeat:e.target.value as Motion['repeat']})}>
+          <option value="once">Tek sefer</option><option value="loop">Döngü</option><option value="bounce">Git-gel</option>
+        </select></label>
+      </>}
+      </fieldset>,sidebar.animation)}
+    </>}
     {current && route && full && !playing && !transform && <svg className="motion-route">
       {route.keys.slice(1).map((k,i)=>{
         const points=Array.from({length:25},(_,j)=>projectPoint(segment(route.keys,i+1,j/24)));
@@ -256,8 +310,6 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
           {[.25,.5,1,1.5,2,4].map(s=><option key={s} value={s}>{s}×</option>)}
         </select>
         <IconButton icon="record" label="Otomatik kayıt" aria-pressed={auto} onClick={()=>setAuto(!auto)} />
-        {current && !m && !draft && <IconButton icon="addTrack" label="Animasyon ekle" onClick={()=>{commit(current,initial(current));seek(0);}} disabled={locked} />}
-        {current && (m||draft) && <IconButton icon="addKey" label="Nokta ekle" disabled={locked} onClick={add} />}
         <IconButton icon="close" style={{marginLeft:'auto'}} label="Animasyonu kapat" onClick={close} />
       </div>
       <div className="motion-scroll">
@@ -301,50 +353,6 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
           <div className="motion-cursor" style={{left:128+time*scale}}/>
         </div>
       </div>
-      {current && full && m && <fieldset disabled={locked} className="motion-bar">
-        {channel && <strong>{channelNames[channel]}</strong>}
-        <label>Sabit nokta <select value={full.pivot??'origin'} onChange={e=>commit(current,{...full,pivot:e.target.value as Motion['pivot']})}>
-          <option value="origin">Öğe başlangıcı</option><option value="bottom">Alt merkez</option>
-          <option value="center">Merkez</option><option value="top">Üst merkez</option>
-        </select></label>
-        <IconButton icon={full.proportional?'lock':'unlock'} label="Orantılı ölçekle" aria-pressed={!!full.proportional}
-          onClick={()=>commit(current,{...full,proportional:!full.proportional})} />
-        <select aria-label="Hareket noktası" value={index} onChange={e=>seek(m.keys[+e.target.value].time)}>
-          <option value="-1" disabled>Nokta seç</option>
-          {m.keys.map((k,i)=><option key={i} value={i}>{letter(i)} · {k.time} sn</option>)}
-        </select>
-        {key && <>
-          {field(previous?'Süre (sn)':'Başlangıç',previous?key.time-previous.time-previous.wait:key.time,
-            v=>shift(m,index,v-key.time+(previous?previous.time+previous.wait:0)),previous ? .001 : 0)}
-          {field('Bekle (sn)',key.wait,v=>{
-            const keys=m.keys.map((p,j)=>j===index?{...p,wait:v}:j>index?{...p,time:round(p.time+v-key.wait)}:p);
-            editLane({...m,keys});
-          },0)}
-        </>}
-        {displayed && !playing && <>
-          {axes.filter(axis=>!channel || channel===(axis.length===1?'position':'rotation')).map(axis=>
-            field(axis.length===1?axis.toUpperCase()+' m':axis.toUpperCase()+'°',displayed![axis],v=>
-              editPose({...displayed,[axis]:v})))}
-          {sizes.filter(s=>!channel||channel===s).map(s=>
-            field(channelNames[s]+' (m)',displayed![s]!,v=>editPose(resizePose(displayed,s,v,!!full.proportional)),.001,10000))}
-        </>}
-        {key && <>
-          {previous && <>
-            {(!channel||channel==='position') && <select aria-label="Rota" value={+key.curve} onChange={e=>update({curve:!!+e.target.value})}>
-              <option value="0">Doğrusal</option><option value="1">Eğrisel</option>
-            </select>}
-            <select aria-label="Hız geçişi" value={key.ease} onChange={e=>update({ease:e.target.value as Key['ease']})}>
-              <option value="linear">Sabit</option><option value="in">Hızlan</option><option value="out">Yavaşla</option><option value="smooth">Yumuşak</option>
-            </select>
-          </>}
-          {m.keys.length>1 && <IconButton icon="removeKey" label="Noktayı sil" onClick={()=>{const keys=m.keys.filter(p=>p!==key);editLane({...m,keys});seek(keys[Math.max(0,index-1)].time);}} />}
-        </>}
-        <select aria-label="Tekrar" value={full.repeat} onChange={e=>commit(current,{...full,repeat:e.target.value as Motion['repeat']})}>
-          <option value="once">Tek sefer</option><option value="loop">Döngü</option><option value="bounce">Git-gel</option>
-        </select>
-        <IconButton icon="trash" label="Animasyonu sil" onClick={()=>commit(current)} />
-      </fieldset>}
-      <small>{locked?'Öğe kilitli.':draft?'Nokta ekleyin veya sahnede seçimi değiştirerek kaydedin.':auto?'Cetvelden zamanı seçip öğeyi sürükleyin. Aynı saniyedeki nokta güncellenir.':'Mevcut noktadaki ölçü değişiklikleri kaydedilir. Yeni konum için öğeyi sürükleyip nokta ekleyin.'}</small>
     </section>
   </>;
 }

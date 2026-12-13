@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { formatMeasurement } from '../project/precision';
 import { useLiveProperties } from './liveProperties';
 import { Icon, IconButton, type IconName } from './IconButton';
@@ -12,6 +12,16 @@ export const propertyLabels: Record<string, string> = {
 };
 const transformFields = new Set(['x', 'y', 'z', 'a', 'closed', 'open', 'offset', 'isOpen', 'windowOpen']);
 const toggles = new Set(['isOpen', 'windowOpen']);
+export interface MotionSlots {
+  transform: HTMLDivElement;
+  dimensions: HTMLDivElement;
+  animation: HTMLDivElement;
+  clock: HTMLSpanElement;
+}
+export const MotionPanelContext = createContext<{
+  register: (slots: MotionSlots|null)=>void;
+  animated: boolean;
+}|null>(null);
 
 function PropertyGroup({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
   return (
@@ -42,6 +52,17 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
   const fields = Object.entries(values);
+  const motion = useContext(MotionPanelContext);
+  const transform = useRef<HTMLDivElement>(null);
+  const dimensions = useRef<HTMLDivElement>(null);
+  const animation = useRef<HTMLDivElement>(null);
+  const clock = useRef<HTMLSpanElement>(null);
+  const register = motion?.register;
+  useLayoutEffect(()=>{
+    if (!register) return;
+    register({transform:transform.current!, dimensions:dimensions.current!, animation:animation.current!, clock:clock.current!});
+    return ()=>register(null);
+  },[register]);
 
   function finishName(value?: string, restoreFocus = false) {
     setNameDraft(null);
@@ -64,6 +85,8 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
 
   const form = useLiveProperties(save, locked);
   const row = ([key, value]: [string, number | undefined]) => (
+    motion?.animated && ['x','y','z','w','d','h','a','len','width','height','sill'].includes(key)
+      ? <input key={key} type="hidden" name={key} value={value ?? ''} /> :
     <label className="property-row" key={key}>
       <span>{propertyLabels[key]}</span>
       {toggles.has(key)
@@ -96,11 +119,17 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
       </div>
       <fieldset className="property-fields" disabled={locked}>
         <PropertyGroup icon="transform" title="Dönüşüm">
+          <div ref={transform} />
           {fields.filter(([key]) => transformFields.has(key)).map(row)}
         </PropertyGroup>
         <PropertyGroup icon="dimensions" title="Boyutlar">
+          <div ref={dimensions} />
           {fields.filter(([key]) => !transformFields.has(key)).map(row)}
         </PropertyGroup>
+        {motion && <details open className="property-group motion-sidebar">
+          <summary><Icon name="chevron" /><Icon name="animation" />Animasyon <span ref={clock} /></summary>
+          <div className="property-rows" ref={animation} />
+        </details>}
         {modelSettings && <PropertyGroup icon="cube" title="Model ayarları">{modelSettings}</PropertyGroup>}
         <PropertyGroup icon="material" title="Malzeme">{material}</PropertyGroup>
       </fieldset>
