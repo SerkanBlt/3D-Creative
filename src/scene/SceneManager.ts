@@ -51,6 +51,7 @@ export class SceneManager {
   private readonly openings: OpeningAnimation;
   private extent = 1;
   private planZoom = 1;
+  private readonly planTouches = new Map<number, Vector2>();
   private readonly raycaster = new Raycaster();
   private readonly outlineMaterial = new LineBasicMaterial({ color: '#5fda84', toneMapped: false });
   private outlines: LineSegments<EdgesGeometry, LineBasicMaterial>[] = [];
@@ -223,6 +224,18 @@ export class SceneManager {
 
   private beginPick = (event: PointerEvent) => {
     this.stopFocus();
+    if (this.mode === 'plan' && event.pointerType === 'touch') {
+      this.planTouches.set(event.pointerId, new Vector2(event.clientX, event.clientY));
+      this.renderer.domElement.setPointerCapture(event.pointerId);
+      if (this.planTouches.size > 1) {
+        this.pointerStart = undefined;
+        if (this.drag) {
+          this.motionDrag?.(this.drag.selected, 0, 0, false);
+          this.clearDrag(true);
+        }
+        return;
+      }
+    }
     if (this.mode === 'flight' || !event.isPrimary || this.drag) return;
     this.pointerStart = event.button === 0 ? new Vector2(event.clientX, event.clientY) : undefined;
     const project = this.project;
@@ -248,8 +261,37 @@ export class SceneManager {
     this.onSelect(selected, false, true);
   };
 
+  private navigatePlan(event: PointerEvent, point: Vector2) {
+    const next = new Vector2(event.clientX, event.clientY);
+    if (this.pointerStart && this.pointerStart.distanceTo(next) <= 6) return;
+    this.pointerStart = undefined;
+    const fingers = [...this.planTouches.values()];
+    if (fingers.length > 2) {
+      point.copy(next);
+      return;
+    }
+    const other = fingers.find(p => p !== point);
+    const center = other ? point.clone().lerp(other, .5) : point;
+    const anchor = this.planPointAt(center.x, center.y, 0);
+    if (other) {
+      const ratio = Math.max(1, next.distanceTo(other)) / Math.max(1, point.distanceTo(other));
+      this.planZoom = Math.max(.1, Math.min(15, this.planZoom * ratio));
+      this.updatePlanProjection(this.aspect());
+    }
+    point.copy(next);
+    if (other) next.lerp(other, .5);
+    const after = this.planPointAt(next.x, next.y, 0);
+    if (anchor && after) {
+      this.top.position.x += anchor.x - after.x;
+      this.top.position.z += anchor.y - after.y;
+    }
+    this.draw();
+  }
+
   private previewMove = (event: PointerEvent) => {
     const { drag, project } = this;
+    const finger = this.planTouches.get(event.pointerId);
+    if (finger && !drag) return this.navigatePlan(event, finger);
     if (!drag || drag.pointerId !== event.pointerId || !project) return;
     if (drag.start.distanceTo(new Vector2(event.clientX, event.clientY)) <= 4) {
       if (drag.raw) {
@@ -280,6 +322,7 @@ export class SceneManager {
   };
 
   private endPick = (event: PointerEvent) => {
+    this.planTouches.delete(event.pointerId);
     if (this.mode === 'flight') return;
     if (this.drag) {
       if (this.drag.pointerId !== event.pointerId || event.button !== 0) return;
@@ -296,7 +339,7 @@ export class SceneManager {
     const start = this.pointerStart;
     this.pointerStart = undefined;
     if (!event.isPrimary || event.button !== 0 || !start ||
-        start.distanceTo(new Vector2(event.clientX, event.clientY)) > 4) return;
+        start.distanceTo(new Vector2(event.clientX, event.clientY)) > (event.pointerType === 'touch' ? 6 : 4)) return;
     const hit = this.hitAt(event)?.object.userData;
     const id: Selection = hit?.selection ?? null;
     this.onSelect(id, event.shiftKey);
@@ -320,7 +363,7 @@ export class SceneManager {
     this.scene.add(this.alignmentLines);
   }
 
-  private clearDrag() {
+  private clearDrag(keepCapture = false) {
     const drag = this.drag;
     if (!drag) return;
     this.drag = undefined;
@@ -328,12 +371,13 @@ export class SceneManager {
     for (const { mesh, origin } of drag.meshes) mesh.position.copy(origin);
     const canvas = this.renderer.domElement;
     delete canvas.dataset.dragging;
-    if (canvas.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId);
+    if (!keepCapture && canvas.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId);
     this.refreshShadows();
     this.draw();
   }
 
   private cancelPointer = (event: PointerEvent) => {
+    this.planTouches.delete(event.pointerId);
     if (event.pointerId === this.drag?.pointerId) {
       this.motionDrag?.(this.drag.selected,0,0,false);
       this.clearDrag();
@@ -397,6 +441,7 @@ export class SceneManager {
   }
 
   setMode(mode: 'plan' | 'orbit' | 'flight') {
+    this.planTouches.clear();
     this.stopFocus();
     if (mode === 'flight' && mode === this.mode) return;
     this.clearDrag();
@@ -610,13 +655,17 @@ export class SceneManager {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    this.updatePlanProjection(aspect);
+    this.draw();
+  };
+
+  private updatePlanProjection(aspect: number) {
     this.top.top = this.extent / (Math.min(aspect, 1) * this.planZoom);
     this.top.bottom = -this.top.top;
     this.top.right = this.top.top * aspect;
     this.top.left = -this.top.right;
     this.top.updateProjectionMatrix();
-    this.draw();
-  };
+  }
 
   private transforms = new Map<string, Matrix4>();
   motionDrag?: (id: NonNullable<Selection>, x:number, y:number, done:boolean) => void;
