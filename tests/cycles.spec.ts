@@ -64,11 +64,14 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
   expect(await calls()).toEqual(['cycles_bake']);
   await button('Solid').click();
   await button('Cycles Bake').click();
-  const spinner=status.locator('.icon-spinner');
+  const control=status.locator('button:first-child');
+  const spinner=control.locator('.icon-spinner');
+  await expect(status.getByRole('button')).toHaveCount(1);
   await expect(spinner).toBeVisible();
   await expect(spinner).toHaveCSS('animation-name','button-spin');
   await button('Hesaplamayı iptal et').click();
   await expect(status).toContainText('iptal edildi');
+  await expect(control).toHaveAccessibleName('Işığı yeniden hesapla');
   await expect(spinner).toHaveCount(0);
   expect(await calls()).toContain('cycles_cancel');
   await button('Işığı yeniden hesapla').click();

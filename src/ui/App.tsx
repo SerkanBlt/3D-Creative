@@ -355,11 +355,10 @@ export function App() {
           )}
           {renderLevel==='photorealistic' && <PhotoPanel scene={scene} />}
           {renderLevel==='cycles' && <div className="photo-panel bake-status">
-            {bake.busy && <span className="icon-spinner" aria-hidden="true" />}
-            <span role="status">{bake.label}</span>
-            {!bake.ready && <IconButton icon={bake.busy?'stop':'play'}
+            {!bake.ready && <IconButton icon="play" loading={bake.busy}
               label={bake.busy?'Hesaplamayı iptal et':'Işığı yeniden hesapla'}
               onClick={()=>scene.current?.runBake(bake.busy)}/>}
+            <span role="status">{bake.label}</span>
           </div>}
           <div className="render-tools">
             <div role="group" aria-label="Render modu">
