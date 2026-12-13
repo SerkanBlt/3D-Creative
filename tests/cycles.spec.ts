@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import fixture from './fixtures/sentetik-plan.json' with {type:'json'};
 
 test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden başlamaz',async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
@@ -26,7 +27,12 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
     Object.assign(window,{daireDesktop:true,calls});
   });
   await page.reload();
-  await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
+  const key={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:0,wait:0,curve:false,ease:'linear'};
+  const motionTrack={keys:[key,{...key,x:1,rz:35,time:4}],repeat:'once'};
+  const data={...fixture,objects:fixture.objects.map(o=>({...o,motionTrack})),
+    walls:fixture.walls.map(o=>({...o,motionTrack}))};
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'cycles.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify(data))});
   await button('3D Orbit').click();
   await button('Cycles Bake').click();
   const status=page.locator('.bake-status');
@@ -42,12 +48,28 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
   await expect(status).toContainText('Gezinmeye hazır');
   const calls=()=>page.evaluate(()=>(window as unknown as {calls:string[]}).calls);
   expect(await calls()).toEqual(['cycles_bake']);
+  await button('Animasyon').click();
+  const panel=page.locator('.motion');
+  await panel.getByText('Deneme masası').click();
+  await panel.getByTitle('B · 4 sn').first().click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  await page.locator('.motion-sidebar').getByRole('button',{name:'Nokta ekle'}).click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  await panel.getByTitle('Başa sar').click();
+  await panel.getByTitle('Oynat').click();
+  await expect.poll(async()=>Number(await panel.getByLabel('Zaman (sn)').inputValue())).toBeGreaterThan(.1);
+  await expect(status).toContainText('Gezinmeye hazır');
+  await panel.getByTitle('Durdur').click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  expect(await calls()).toEqual(['cycles_bake']);
   await button('Solid').click();
   await button('Cycles Bake').click();
   await button('Hesaplamayı iptal et').click();
   await expect(status).toContainText('iptal edildi');
   expect(await calls()).toContain('cycles_cancel');
   await button('Işığı yeniden hesapla').click();
+  await expect(status).toContainText('Gezinmeye hazır');
+  await panel.getByTitle('Animasyonu kapat').click();
   await expect(status).toContainText('Gezinmeye hazır');
   await button('Yeni Malzeme').click();
   await button('Kapı ekle').click();

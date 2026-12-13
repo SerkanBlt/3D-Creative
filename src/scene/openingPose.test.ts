@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { migrateProject } from '../project/project';
 import { toggleOpening } from '../project/openingState';
 import { createPlan, disposePlan } from './geometry';
-import { openingPoses } from './openingPose';
+import { canRebindBake, openingPoses } from './openingPose';
 
 function fixture(){
   const data=JSON.parse(readFileSync('tests/fixtures/sentetik-plan.json','utf8'));
@@ -33,6 +33,15 @@ it('kapı, pencere ve eşya kapaklarını mevcut geometri üzerinde açıp kapat
   disposePlan(plan);
 });
 
+it('taşınan veya dönen eşyaya aynı ışık haritasını bağlar',()=>{
+  const p=fixture(),plan=createPlan(p);
+  const moved={...p,objects:p.objects.map(o=>({...o,x:o.x+1,y:o.y-2,z:o.z+.5,a:o.a+45}))};
+  expect(openingPoses(plan,p,moved)).toBeUndefined();
+  expect(canRebindBake(p,moved)).toBe(true);
+  expect(canRebindBake(p,{...moved,objects:[...moved.objects].reverse()})).toBe(false);
+  disposePlan(plan);
+});
+
 it('kanat açısı, geometri ve malzeme değişikliklerini ayırır',()=>{
   const p=fixture(),plan=createPlan(p);
   for(const change of [
@@ -40,6 +49,9 @@ it('kanat açısı, geometri ve malzeme değişikliklerini ayırır',()=>{
     {objects:p.objects.map(o=>({...o,w:o.w+.1}))},
     {objects:p.objects.map(o=>({...o,color:'#abcabc'}))},
     {windows:p.windows.map(w=>({...w,panes:[]}))},
-  ])expect(openingPoses(plan,p,{...p,...change})).toBeUndefined();
+  ]){
+    expect(openingPoses(plan,p,{...p,...change})).toBeUndefined();
+    expect(canRebindBake(p,{...p,...change})).toBe(false);
+  }
   disposePlan(plan);
 });

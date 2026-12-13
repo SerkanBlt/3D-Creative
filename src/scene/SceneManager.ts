@@ -20,7 +20,7 @@ import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRendere
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
-import { openingPoses } from './openingPose';
+import { canRebindBake, openingPoses } from './openingPose';
 
 import type { Pose, Target } from '../project/motion';
 import { motionMatrix } from './motionMatrix';
@@ -144,8 +144,11 @@ export class SceneManager {
     }
     this.scene.add(next);
     this.plan = next;
-    if(sceneChanged)this.bake?.clear('Sahne değişti. Işığı yeniden hesaplayın.');
-    else this.bake?.apply(next);
+    if(this.bake){
+      if(!sceneChanged || (!resetView && this.project && canRebindBake(this.project,project)))
+        this.bake.apply(next);
+      else this.bake.clear('Sahne değişti. Işığı yeniden hesaplayın.');
+    }
     this.project = project;
     const motions = next.children.flatMap(mesh => mesh.userData.opening ? [mesh.userData.opening as OpeningMotion] : []);
     this.bounds.setFromObject(next);
@@ -201,8 +204,7 @@ export class SceneManager {
   }
 
   runBake(cancel=false){
-    if(this.transforms.size)this.bake?.clear('Önce animasyon önizlemesini kapatın.');
-    else if(cancel)this.bake?.clear('Hesaplama iptal edildi.');
+    if(cancel)this.bake?.clear('Hesaplama iptal edildi.');
     else void this.bake?.start(()=>this.plan);
     this.draw();
   }
@@ -801,7 +803,8 @@ export class SceneManager {
   motionDrag?: (id: NonNullable<Selection>, x:number, y:number, done:boolean) => void;
 
   showMotion(poses: [Target,Pose][]) {
-    if(poses.length && !this.transforms.size)this.bake?.clear('Animasyon için canlı ışığa geçildi.');
+    // The bake belongs to the design geometry. Animate its existing meshes
+    // and refresh only live shadows, even while a bake is still in progress.
     this.transforms.clear();
     for (const [target,p] of poses) {
       this.transforms.set(this.motionId(target.id),motionMatrix(target,p));

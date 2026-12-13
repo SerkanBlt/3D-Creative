@@ -6,16 +6,23 @@ import type { OpeningMotion } from './openingAnimation';
 
 // Only pose fields may change. In particular door.open is an angle, and
 // the layout and hinge side of a window must still invalidate the bake.
-function geometry(project:Project){
+function geometry(project:Project,ignoreItemPose=false){
   return JSON.stringify({
     height:project.view.wh, floors:project.floors, walls:project.walls,
     doors:project.doors.map(({isOpen,...door})=>door),
-    objects:project.objects.map(({cabinetOpen,cabinetLeaves,applianceLeaves,...item})=>item),
+    objects:project.objects.map(({cabinetOpen,cabinetLeaves,applianceLeaves,...item})=>
+      ignoreItemPose ? {...item,x:undefined,y:undefined,z:undefined,a:undefined} : item),
     windows:project.windows.map(window=>({
       ...window,isOpen:undefined,
       panes:windowPanes(window).map(({row,column,side})=>({row,column,side})),
     })),
-  });
+  },(key,value)=>key==='motionTrack'?undefined:value);
+}
+
+// Moving furniture changes its world matrix, but preserves triangle order
+// and light-map UVs. Architectural edits can cut new openings into walls.
+export function canRebindBake(previous:Project,next:Project){
+  return geometry(previous,true)===geometry(next,true);
 }
 
 export function openingPoses(plan:Group,previous:Project,next:Project){
