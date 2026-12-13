@@ -743,7 +743,7 @@ export class SceneManager {
   }
 
   navigationKey(code:string){
-    if(this.mode==='flight' || !['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))return false;
+    if(this.mode==='flight' || !['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))return false;
     this.stopFocus();
     this.navigationKeys.add(code);
     if(!this.navigationFrame){
@@ -771,7 +771,12 @@ export class SceneManager {
     const axis=(a:string,b:string)=>Number(this.navigationKeys.has(a))-Number(this.navigationKeys.has(b));
     const forward=axis('ArrowUp','ArrowDown'), turn=axis('ArrowLeft','ArrowRight');
     const tilt=axis('KeyW','KeyS'), side=axis('KeyD','KeyA');
+    const rise=axis('KeyE','KeyQ');
     if(this.mode==='plan'){
+      if(rise){
+        this.scalePlan(Math.exp(-rise*dt*1.5));
+        this.updatePlanProjection(this.aspect());
+      }
       const delta=new Vector3(side-turn,0,-forward-tilt).normalize();
       this.top.position.addScaledVector(delta,dt*this.top.top);
       this.draw();
@@ -783,7 +788,7 @@ export class SceneManager {
     const limit=Math.PI/2-.025;
     const pitch=Math.max(-limit,Math.min(limit,Math.asin(direction.y)+tilt*dt*1.3));
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
-    const movement=new Vector3(side*cos-forward*sin,0,-side*sin-forward*cos).normalize();
+    const movement=new Vector3(side*cos-forward*sin,rise,-side*sin-forward*cos).normalize();
     this.camera.position.addScaledVector(movement,dt*Math.max(2.15,distance*.45));
     direction.set(-sin*Math.cos(pitch),Math.sin(pitch),-cos*Math.cos(pitch));
     this.controls.maxPolarAngle=Math.PI/2+Math.max(-.015,pitch);

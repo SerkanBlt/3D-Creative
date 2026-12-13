@@ -19,7 +19,7 @@ test('sağ araçlar ve tam ekran birlikte saydamlaşır, 2D ve 3D klavyeden gezi
   for(const name of ['2D Plan','3D Orbit']){
     await page.getByRole('button',{name,exact:true}).click();
     await canvas.focus();
-    for(const key of ['ArrowUp','ArrowRight','w','a','s','d']){
+    for(const key of ['ArrowUp','ArrowRight','w','a','s','d','q','e']){
       const before=await image();
       await page.keyboard.press(key);
       expect((await image()).equals(before),name+' '+key).toBe(false);

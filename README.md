@@ -49,9 +49,9 @@ Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JS
 
 ## V7.3 uçuş ve animasyon
 
-2D planda ok tuşları veya **W A S D** ile görünümü kaydırın. 3D Orbit ve uçuşta **↑ / ↓** ile ileri veya geri gidin, **← / →** ile dönün. **W / S** ile yukarı veya aşağı bakın, **A / D** ile yana kayın.
+2D planda ok tuşları veya **W A S D** ile görünümü kaydırın. **Q** ile yakınlaştırın, **E** ile uzaklaştırın. 3D Orbit ve uçuşta **↑ / ↓** ile ileri veya geri gidin, **← / →** ile dönün. **W / S** ile yukarı veya aşağı bakın, **A / D** ile yana kayın, **Q / E** ile alçalın ve yükselin.
 
-**Uçuş** simgesiyle birinci şahıs kameraya geçin. **Q / E** ile alçalın ve yükselin, **Shift** ile hızlanın. Bakmak için sahnede fareyi de sürükleyebilirsiniz. Uçuşta kapı, pencere kanadı, dolap kapağı veya beyaz eşya kapağına çift tıklayarak açıp kapatabilirsiniz. **Uçuş** ikonunun altında görünen **Otomatik uçuş** düğmesi, mevcut konumdan dönerek yükselir, oda etiketi veya zemin üzerinden erişilebilir bölümleri gezer ve kenardan 90° tarar. Esc otomatik turu durdurur. Manuel uçuşta Esc ile Orbit'e dönün. Uçuşta kamera duvar, zemin, kapı, pencere ve mobilya yüzeylerinde durur ve uygun olduğunda yüzey boyunca kayar.
+**Uçuş** simgesiyle birinci şahıs kameraya geçin. **Shift** ile hızlanın. Bakmak için sahnede fareyi de sürükleyebilirsiniz. Uçuşta kapı, pencere kanadı, dolap kapağı veya beyaz eşya kapağına çift tıklayarak açıp kapatabilirsiniz. **Uçuş** ikonunun altında görünen **Otomatik uçuş** düğmesi, mevcut konumdan dönerek yükselir, oda etiketi veya zemin üzerinden erişilebilir bölümleri gezer ve kenardan 90° tarar. Esc otomatik turu durdurur. Manuel uçuşta Esc ile Orbit'e dönün. Uçuşta kamera duvar, zemin, kapı, pencere ve mobilya yüzeylerinde durur ve uygun olduğunda yüzey boyunca kayar.
 
 Uçuş zaman çizelgesinde kaydı başlatın, hareket edin ve kaydı durdurun. **Oynat** ve **Duraklat** ile izleyebilir veya imleci sürükleyip istediğiniz zamana gidebilirsiniz. Rota dosyası kameranın konumunu ve bakışını içerir. Aynı sahneyle oynatmak için proje JSON'unu ve uçuş JSON'unu ayrı ayrı açın.
 
