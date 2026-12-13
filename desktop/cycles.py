@@ -64,7 +64,8 @@ bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=3 / size, margin_method
 bpy.ops.object.mode_set(mode='OBJECT')
 
 image = bpy.data.images.new('Lighting', size, size, alpha=False, float_buffer=True)
-image.colorspace_settings.name = 'sRGB'
+# Store linear irradiance as data, including values written by the denoiser.
+image.colorspace_settings.name = 'Non-Color'
 slots = {}
 for face, color in zip(mesh.polygons, colors, strict=True):
     if tuple(face.vertices) != tuple(faces[face.index]):
@@ -133,7 +134,7 @@ for axis in (0,1,0,1):
     rgb[:] = total/weight[:,:,None]
 
 # Limit black fringes where subpixel details sample unused atlas texels.
-np.maximum(rgb, .065, out=rgb)
+np.maximum(rgb, .125, out=rgb)
 image.pixels.foreach_set(pixels)
 image.filepath_raw = str(job / 'light.png')
 image.file_format = 'PNG'

@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, SRGBColorSpace, TextureLoader, Vector3,
+import { Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, TextureLoader, Vector3,
   type BufferGeometry, type DirectionalLight, type Group, type HemisphereLight, type Texture } from 'three';
 import { desktopBridge } from '../ui/desktopProjectFiles';
 
@@ -97,7 +97,8 @@ export class CyclesBake {
       const current=getPlan();
       if(id!==this.revision || !current){map.dispose();return;}
       map.channel=1;
-      map.colorSpace=SRGBColorSpace;
+      // cycles.py writes linear light values. sRGB decoding would crush thin edges.
+      map.colorSpace=NoColorSpace;
       map.minFilter=LinearFilter;
       map.generateMipmaps=false;
       this.map=map;
