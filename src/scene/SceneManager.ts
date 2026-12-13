@@ -14,6 +14,7 @@ import type { AlignmentGuide } from '../project/alignment';
 import { planAutoFlight } from './autoFlight';
 import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
+import { CyclesBake, type BakeStatus } from './CyclesBake';
 import { RenderLevels, type RenderLevel } from './RenderLevels';
 import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
 import { FlightControls, type FlightState } from './FlightControls';
@@ -43,6 +44,7 @@ export class SceneManager {
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly camera = new PerspectiveCamera(42);
   private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
+  private bake?: CyclesBake;
   private photo?: PhotoRenderer;
   private photoSettings?: PhotoSettings;
   private photoRevision=0;
@@ -127,6 +129,8 @@ export class SceneManager {
     }
     this.scene.add(next);
     this.plan = next;
+    if(sceneChanged)this.bake?.clear('Sahne değişti. Işığı yeniden hesaplayın.');
+    else this.bake?.apply(next);
     this.project = project;
     const motions = next.children.flatMap(mesh => mesh.userData.opening ? [mesh.userData.opening as OpeningMotion] : []);
     this.bounds.setFromObject(next);
@@ -181,7 +185,16 @@ export class SceneManager {
     this.outlines = [];
   }
 
-  setRenderLevel(level:RenderLevel) {
+  runBake(cancel=false){
+    if(this.transforms.size)this.bake?.clear('Önce animasyon önizlemesini kapatın.');
+    else if(cancel)this.bake?.clear('Hesaplama iptal edildi.');
+    else void this.bake?.start(()=>this.plan);
+    this.draw();
+  }
+
+  setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
+    this.bake?.clear();
+    this.bake=undefined;
     if(level!=='photorealistic'){
       this.photoRevision++;
       this.photo?.dispose();
@@ -189,9 +202,13 @@ export class SceneManager {
     }
     this.levels.set(level,this.plan);
     this.renderer.toneMappingExposure=level==='photorealistic' ? this.photoSettings?.exposure??1 : 1;
-    this.sky.intensity=level==='photorealistic'?.9:level==='realistic'?1.12:1.55;
+    this.sky.intensity=level==='photorealistic' ? .9 : level==='realistic' ? 1.12 : 1.55;
     this.sunlight.shadow.radius=level==='realistic'||level==='photorealistic'?3:1;
     this.refreshShadows();
+    if(level==='cycles' && report){
+      this.bake=new CyclesBake(this.sunlight,this.sky,report,this.draw);
+      this.runBake();
+    }
     this.draw();
   }
 
@@ -237,11 +254,16 @@ export class SceneManager {
     this.scene.background = new Color(background);
     this.grid.setBackground(this.scene.background);
     this.sunlight.color.set(light);
+    if(changed){
+      this.bake?.clear('Işık değişti. Yeniden hesaplayın.');
+      this.preparePhoto();
+    }
     this.draw();
-    if(changed)this.preparePhoto();
   }
 
   setSunAngles(azimuth: number, elevation: number) {
+    if(this.sunAzimuth!==azimuth || this.sunElevation!==elevation)
+      this.bake?.clear('Güneş değişti. Yeniden hesaplayın.');
     this.sunAzimuth = azimuth;
     this.sunElevation = elevation;
     this.fitLight(this.bounds);
@@ -734,6 +756,7 @@ export class SceneManager {
   motionDrag?: (id: NonNullable<Selection>, x:number, y:number, done:boolean) => void;
 
   showMotion(poses: [Target,Pose][]) {
+    if(poses.length && !this.transforms.size)this.bake?.clear('Animasyon için canlı ışığa geçildi.');
     this.transforms.clear();
     for (const [target,p] of poses) {
       this.transforms.set(this.motionId(target.id),motionMatrix(target,p));
@@ -772,6 +795,7 @@ export class SceneManager {
   };
 
   dispose() {
+    this.bake?.clear();
     this.photoRevision++;
     this.photo?.dispose();
     this.photo=undefined;

@@ -1,0 +1,10 @@
+<Window x:Class="DairePlanlayici.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="3D Daire Planlayıcı" Width="1280" Height="800" MinWidth="640" MinHeight="480"
+        Icon="App.ico" Background="#2c2c2c" Loaded="InitializeBrowser">
+    <Grid>
+        <wv:WebView2 x:Name="Browser" />
+    </Grid>
+</Window>

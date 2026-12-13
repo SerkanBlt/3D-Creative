@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef } from 'react';
 
 const paths = {
+  cycles: 'M8 5a9 9 0 1 1-4 5M3 4l5 1-1 5M12 8l4 2v5l-4 2-4-2v-5zM8 10l4 2 4-2M12 12v5',
   photorealistic: 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM18 10h.5',
   wireframe: 'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10M3 17l9-5 9 5M12 2v10',
   solid: 'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10',

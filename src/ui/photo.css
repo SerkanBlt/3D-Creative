@@ -1,4 +1,5 @@
 .photo-panel {position:absolute;top:4rem;right:.65rem;z-index:5;border:1px solid #47584e;background:#1c231ff5;box-shadow:0 4px 14px #0003;border-radius:.5rem;font-size:.8rem;max-width:calc(100% - 1.3rem);max-height:calc(100% - 5rem);overflow:auto}
+.bake-status {display:flex;align-items:center;gap:.5rem;padding:.5rem .65rem;max-width:min(22rem,90%)}
 .photo-panel summary {cursor:pointer;list-style:none;display:flex;align-items:center;gap:.55rem;padding:.5rem .65rem;font-variant-numeric:tabular-nums}
 .photo-panel summary::-webkit-details-marker {display:none}
 .photo-panel summary svg {width:1rem;height:1rem;color:var(--accent);flex:none}

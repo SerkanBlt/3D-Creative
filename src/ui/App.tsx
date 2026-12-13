@@ -1,3 +1,5 @@
+import { desktopBridge } from './desktopProjectFiles';
+import type { BakeStatus } from '../scene/CyclesBake';
 import { PhotoPanel } from './PhotoPanel';
 import { MotionTimeline } from './MotionTimeline';
 import { MotionPanelContext, type MotionSlots } from './PropertyPanel';
@@ -83,6 +85,7 @@ export function App() {
   const flightKeyHeld = useRef(false);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [bake,setBake]=useState<BakeStatus>({label:'Cycles Bake'});
   const [renderLevel,setRenderLevel] = useState<RenderLevel>(() => {
     const saved = localStorage.getItem('scene-render-level');
     return renderLevels.find(level=>level===saved) ?? 'solid';
@@ -186,8 +189,8 @@ export function App() {
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
   useEffect(() => {
-    scene.current?.setRenderLevel(renderLevel);
-    localStorage.setItem('scene-render-level',renderLevel);
+    scene.current?.setRenderLevel(renderLevel,setBake);
+    if(renderLevel!=='cycles')localStorage.setItem('scene-render-level',renderLevel);
   }, [renderLevel]);
   useEffect(() => { scene.current?.setSceneColors(backgroundColor, lightColor); }, [backgroundColor, lightColor]);
 
@@ -351,10 +354,18 @@ export function App() {
             </dialog>
           )}
           {renderLevel==='photorealistic' && <PhotoPanel scene={scene} />}
+          {renderLevel==='cycles' && <div className="photo-panel bake-status">
+            <span role="status">{bake.label}</span>
+            {!bake.ready && <IconButton icon={bake.busy?'stop':'play'}
+              label={bake.busy?'Hesaplamayı iptal et':'Işığı yeniden hesapla'}
+              onClick={()=>scene.current?.runBake(bake.busy)}/>}
+          </div>}
           <div className="render-tools">
             <div role="group" aria-label="Render modu">
               {renderLevels.map(level=><IconButton key={level} icon={level} label={level[0].toUpperCase()+level.slice(1)}
                 aria-pressed={renderLevel===level} onClick={()=>setRenderLevel(level)} />)}
+              {desktopBridge() && <IconButton icon="cycles" label="Cycles Bake" aria-pressed={renderLevel==='cycles'}
+                onClick={()=>setRenderLevel('cycles')} />}
             </div>
             <IconButton className="fullscreen-button" icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
               label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />
@@ -437,7 +448,7 @@ export function App() {
               <Icon name="chevron" />
             </button>
           </div>
-          {selected === null && <SceneProperties settings={settings} onChange={setSettings} shadowsAvailable={mode !== 'plan' && renderLevel !== 'wireframe'}
+          {selected === null && <SceneProperties settings={settings} onChange={setSettings} shadowsAvailable={mode !== 'plan' && renderLevel !== 'wireframe' && !(renderLevel==='cycles' && bake.ready)}
             wallHeight={project.walls.length > 0 && (
               <label className="scene-range">
                 <span>Duvar yüksekliği <output>{wallHeight.toFixed(2)} m</output></span>
