@@ -6,7 +6,7 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 
-export const renderLevels = ['wireframe','solid','realistic'] as const;
+export const renderLevels = ['wireframe','solid','realistic','photorealistic'] as const;
 export type RenderLevel = typeof renderLevels[number];
 
 // Keep the original meshes in the picking and animation paths in every mode.

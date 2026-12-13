@@ -15,6 +15,7 @@ import { planAutoFlight } from './autoFlight';
 import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
 import { RenderLevels, type RenderLevel } from './RenderLevels';
+import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
 import { FlightControls, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
 import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
@@ -42,6 +43,9 @@ export class SceneManager {
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly camera = new PerspectiveCamera(42);
   private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
+  private photo?: PhotoRenderer;
+  private photoSettings?: PhotoSettings;
+  private photoRevision=0;
   private readonly top = new OrthographicCamera();
   private readonly controls = new OrbitControls(this.camera, this.renderer.domElement);
   private roomLens?: RoomLens;
@@ -176,11 +180,34 @@ export class SceneManager {
   }
 
   setRenderLevel(level:RenderLevel) {
+    if(level!=='photorealistic'){
+      this.photoRevision++;
+      this.photo?.dispose();
+      this.photo=undefined;
+    }
     this.levels.set(level,this.plan);
     this.sky.intensity=level==='realistic'?1.12:1.55;
     this.sunlight.shadow.radius=level==='realistic'?3:1;
     this.refreshShadows();
     this.draw();
+  }
+
+  async configurePhoto(settings:PhotoSettings,report:(p:PhotoProgress)=>void) {
+    const id=++this.photoRevision;
+    this.photoSettings=settings;
+    try {
+      const {PhotoRenderer}=await import('./PhotoRenderer');
+      if(id!==this.photoRevision || this.levels.level!=='photorealistic')return;
+      this.photo??=new PhotoRenderer(this.renderer,report);
+      this.draw();
+    } catch {
+      if(id===this.photoRevision)report({label:'Render motoru yüklenemedi',error:true,samples:0,exporting:false});
+    }
+  }
+
+  renderPhoto(edge=0){
+    if(this.photo && this.photoSettings)this.photo.schedule(this.plan,this.mode==='plan'?this.top:this.camera,
+      this.sunlight,this.scene.background,this.photoSettings,edge,this.mode==='flight' && this.flight.roomLens>0);
   }
 
   setShadows(enabled: boolean) {
@@ -719,6 +746,7 @@ export class SceneManager {
       this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
       if(this.shadows && this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
     }
+    this.renderPhoto();
     for(const mesh of changed) {
       mesh.matrixAutoUpdate=true;
       mesh.updateMatrix();
@@ -727,6 +755,9 @@ export class SceneManager {
   };
 
   dispose() {
+    this.photoRevision++;
+    this.photo?.dispose();
+    this.photo=undefined;
     this.stopFocus();
     this.controls.removeEventListener('start', this.stopFocus);
     this.clearDrag();

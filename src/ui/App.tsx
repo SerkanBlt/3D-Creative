@@ -1,3 +1,4 @@
+import { PhotoPanel } from './PhotoPanel';
 import { MotionTimeline } from './MotionTimeline';
 import { MotionPanelContext, type MotionSlots } from './PropertyPanel';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -349,6 +350,7 @@ export function App() {
               </form>
             </dialog>
           )}
+          {renderLevel==='photorealistic' && <PhotoPanel scene={scene} />}
           <div className="render-tools">
             <div role="group" aria-label="Render modu">
               {renderLevels.map(level=><IconButton key={level} icon={level} label={level[0].toUpperCase()+level.slice(1)}
