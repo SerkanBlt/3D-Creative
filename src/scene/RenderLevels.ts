@@ -27,15 +27,16 @@ export class RenderLevels {
     this.restore();
     this.level=level;
     const realistic=level==='realistic';
-    if(realistic && !this.environment){
+    const needsEnvironment=realistic || level==='cycles';
+    if(needsEnvironment && !this.environment){
       const generator=new PMREMGenerator(this.renderer);
       const room=new RoomEnvironment();
       this.environment=generator.fromScene(room,.04);
       room.dispose();
       generator.dispose();
     }
-    this.scene.environment=realistic ? this.environment!.texture : null;
-    this.scene.environmentIntensity=.12;
+    this.scene.environment=needsEnvironment ? this.environment!.texture : null;
+    this.scene.environmentIntensity=level==='cycles' ? .16 : .12;
     this.renderer.toneMapping=realistic || level==='photorealistic' ? NeutralToneMapping : NoToneMapping;
     if(plan)this.apply(plan);
   }

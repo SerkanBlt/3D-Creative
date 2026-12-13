@@ -125,6 +125,7 @@ export class SceneManager {
     if (this.plan) {
       this.levels.restore();
       this.scene.remove(this.plan);
+      this.bake?.restorePanes();
       disposePlan(this.plan);
     }
     this.scene.add(next);

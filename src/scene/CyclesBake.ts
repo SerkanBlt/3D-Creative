@@ -32,11 +32,21 @@ export class CyclesBake {
   private revision=0;
   private running=false;
   private materials=new Set<MeshStandardMaterial>();
+  private panes=new Map<Mesh,{original:MeshStandardMaterial; pane:MeshStandardMaterial}>();
+
+  restorePanes(){
+    for(const [mesh,{original,pane}] of this.panes){
+      pane.dispose();
+      mesh.material=original;
+    }
+    this.panes.clear();
+  }
 
   constructor(private sun:DirectionalLight,private sky:HemisphereLight,
     private report:(status:BakeStatus)=>void,private draw:()=>void){}
 
   clear(label?:string){
+    this.restorePanes();
     this.revision++;
     if(this.running)void desktopBridge()?.('cycles_cancel').catch(()=>{});
     this.running=false;
@@ -54,6 +64,7 @@ export class CyclesBake {
 
   apply(plan:Group){
     if(!this.map)return;
+    this.restorePanes();
     const meshes=surfaces(plan);
     const count=meshes.reduce((n,{geometry:g})=>n+(g.index?.count??g.getAttribute('position').count),0);
     if(this.uv.length!==count*2){
@@ -75,9 +86,20 @@ export class CyclesBake {
       const m=mesh.material;
       m.lightMap=this.map;
       // Three divides diffuse irradiance by PI. Cycles already baked that factor.
-      m.lightMapIntensity=Math.PI;
+      m.lightMapIntensity=Math.PI*.84;
       m.needsUpdate=true;
       this.materials.add(m);
+    }
+    // Transmissive windows see the dark editor background through the glass.
+    // Keep transmission and simulate daylight only on window panes.
+    for(const mesh of plan.children){
+      if(!(mesh instanceof Mesh) || mesh.userData.selection?.kind!=='windows'
+        || !mesh.material.transparent || !mesh.material.isMeshPhysicalMaterial)continue;
+      const original=mesh.material;
+      const pane=original.clone();
+      pane.emissive.copy(pane.color).multiplyScalar(.23);
+      this.panes.set(mesh,{original,pane});
+      mesh.material=pane;
     }
     this.sun.visible=this.sky.visible=false;
     this.report({label:'Cycles Bake · Gezinmeye hazır',ready:true});
