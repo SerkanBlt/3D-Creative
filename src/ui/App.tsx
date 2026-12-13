@@ -83,6 +83,7 @@ export function App() {
   const [fullscreenError, setFullscreenError] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const [motionOpen,setMotionOpen] = useState(false);
+  const [motionSidebar,setMotionSidebar] = useState<HTMLDivElement|null>(null);
   const animating = motionOpen && mode !== 'flight';
   const scene = useRef<SceneManager | null>(null);
   const clipboard = useRef<{ items: SceneClipboard; offset: number } | null>(null);
@@ -388,7 +389,7 @@ export function App() {
               const position = scene.current?.placementAt(event.clientX, event.clientY);
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
-          {animating && scene.current && <MotionTimeline transform={transformTool && group.length<=1} key={openRevision} scene={scene.current} project={project} selected={selected}
+          {animating && scene.current && <MotionTimeline sidebar={motionSidebar} transform={transformTool && group.length<=1} key={openRevision} scene={scene.current} project={project} selected={selected}
             select={id=>dispatch({type:'select',id})} save={applyProperties} close={()=>setMotionOpen(false)}/>}
           {!animating && moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
             && !locked && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (
@@ -431,6 +432,7 @@ export function App() {
             )} />}
           {group.length > 1 && <GroupProperties key={JSON.stringify(group) + ':' + propertyRevision} project={project} group={group} snap={snap}
             apply={applyProperties} />}
+          {animating && selectedItem?.motionTrack && <div className="motion-sidebar" ref={setMotionSidebar} />}
           {architecture && (
             <ArchitectureProperties
               key={architecture.kind + ':' + architecture.index + ':' + propertyRevision}

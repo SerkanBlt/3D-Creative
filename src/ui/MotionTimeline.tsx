@@ -6,8 +6,11 @@ import { channels, channelNames, channelIds, lane, withLane, startTime, translat
 import type { SceneManager } from '../scene/SceneManager';
 import './motion.css';
 import { IconButton } from './IconButton';
+import { createPortal } from 'react-dom';
+import { propertyLabels } from './PropertyPanel';
 
 interface Props {
+  sidebar:HTMLDivElement|null;
   transform:boolean;
   scene: SceneManager;
   project:Project;
@@ -18,6 +21,7 @@ interface Props {
 }
 function field(label:string,value:number,change:(v:number)=>void,min=-1e8,max=1e8) {
   return <label key={label}>{label} <input type="number" key={value} defaultValue={round(value)} step=".001" min={min} max={max}
+    aria-label={label}
     onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
     onBlur={e=>{
       const n=round(e.target.valueAsNumber);
@@ -43,7 +47,7 @@ function drag(e:PointerEvent, move:(x:number,y:number,done:boolean)=>void, cance
 }
 const letter=(i:number)=>i<26?String.fromCharCode(65+i):String(i+1);
 const initial=(t:Target):Motion=>t.motion??{keys:[t.base],repeat:'once'};
-export function MotionTimeline({transform,scene,project,selected,select,save,close}:Props){
+export function MotionTimeline({sidebar,transform,scene,project,selected,select,save,close}:Props){
   const all=useMemo(()=>targets(project),[project]);
   const [time,setTime]=useState(0);
   const [playing,play]=useState(false);
@@ -117,8 +121,17 @@ export function MotionTimeline({transform,scene,project,selected,select,save,clo
   function applyHandle(pose:Pose,done:boolean){
     if(!current)return;
     play(false);
-    if(auto && done)record(current,pose,time);
+    const original=sample(initial(current),time);
+    const moving=pose.x!==original.x || pose.y!==original.y;
+    const existing=full && (full.keys.some(k=>k.time===time) ||
+      Object.values(full.lanes??{}).some(keys=>keys.some(k=>k.time===time)));
+    if(done && (auto || (existing && !moving)))record(current,pose,time);
     else setDraft({target:current,pose});
+  }
+  function editPose(pose:Pose){
+    if(!current)return;
+    if(draft?.target===current && !auto) setDraft({target:current,pose});
+    else record(current,pose,time);
   }
   useEffect(()=>{
     if(!playing) return;
@@ -142,7 +155,18 @@ export function MotionTimeline({transform,scene,project,selected,select,save,clo
       return a?[[t,sample(a,time)]]:[];
     }));
   },[all,time,draft,preview,scene,selected]);
-  useEffect(()=>{setDraft(undefined);dragOrigin.current=null;},[current]);
+  // A selection change ends a manual edit, but a project change (undo, open,
+  // delete) invalidates the previous target and must never replay its draft.
+  useLayoutEffect(()=>{
+    dragOrigin.current=null;
+    if(!draft || draft.target===current)return;
+    const {target,pose}=draft;
+    if(!all.includes(target)){setDraft(undefined);return;}
+    const root=initial(target);
+    const at=root.keys.some(k=>k.time===time)?round(end(root)+2):time;
+    record(target,pose,at,true);
+    seek(at);
+  },[current,all]);
   useLayoutEffect(()=>{
     scene.motionDrag=(id,x,y,done)=>{
       const t=all.find(t=>sameSelection(t.id,id));
@@ -180,6 +204,17 @@ export function MotionTimeline({transform,scene,project,selected,select,save,clo
   function projectPoint(p:Pose){return scene.projectPlanPoint(p.x,p.y,p.z);}
   const interval=Math.max(1,Math.ceil(50/scale));
   return <>
+    {sidebar && current && full && displayed && createPortal(
+      <fieldset className="property-fields" disabled={locked || playing}>
+        <legend>Animasyon · {time.toFixed(3)} sn</legend>
+        {([...axes,...sizes] as const).map(axis=>{
+          const dimension=axis==='w'||axis==='d'||axis==='h';
+          const label=propertyLabels[axis]??axis.toUpperCase()+' (°)';
+          return field(label,displayed[axis]!,v=>editPose(dimension
+            ?resizePose(displayed,axis,v,!!full.proportional)
+            :{...displayed,[axis]:v}),dimension ? .001 : -1e8,dimension ? 10000 : 1e8);
+        })}
+      </fieldset>,sidebar)}
     {current && route && full && !playing && !transform && <svg className="motion-route">
       {route.keys.slice(1).map((k,i)=>{
         const points=Array.from({length:25},(_,j)=>projectPoint(segment(route.keys,i+1,j/24)));
@@ -289,9 +324,9 @@ export function MotionTimeline({transform,scene,project,selected,select,save,clo
         {displayed && !playing && <>
           {axes.filter(axis=>!channel || channel===(axis.length===1?'position':'rotation')).map(axis=>
             field(axis.length===1?axis.toUpperCase()+' m':axis.toUpperCase()+'°',displayed![axis],v=>
-              record(current,{...displayed!,[axis]:v},time)))}
+              editPose({...displayed,[axis]:v})))}
           {sizes.filter(s=>!channel||channel===s).map(s=>
-            field(channelNames[s]+' (m)',displayed![s]!,v=>record(current,resizePose(displayed!,s,v,!!full.proportional),time),.001,10000))}
+            field(channelNames[s]+' (m)',displayed![s]!,v=>editPose(resizePose(displayed,s,v,!!full.proportional)),.001,10000))}
         </>}
         {key && <>
           {previous && <>
@@ -309,7 +344,7 @@ export function MotionTimeline({transform,scene,project,selected,select,save,clo
         </select>
         <IconButton icon="trash" label="Animasyonu sil" onClick={()=>commit(current)} />
       </fieldset>}
-      <small>{locked?'Öğe kilitli.':draft?'Ölçü ve konumu kaydetmek için yeni nokta ekleyin.':auto?'Cetvelden zamanı seçip öğeyi sürükleyin. Aynı saniyedeki nokta güncellenir.':'Öğeyi sürükleyip nokta ekleyin. Cetveli, harfleri veya hareket çubuğunu sürükleyerek zamanı değiştirin.'}</small>
+      <small>{locked?'Öğe kilitli.':draft?'Nokta ekleyin veya sahnede seçimi değiştirerek kaydedin.':auto?'Cetvelden zamanı seçip öğeyi sürükleyin. Aynı saniyedeki nokta güncellenir.':'Mevcut noktadaki ölçü değişiklikleri kaydedilir. Yeni konum için öğeyi sürükleyip nokta ekleyin.'}</small>
     </section>
   </>;
 }
