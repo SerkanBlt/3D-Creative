@@ -634,6 +634,7 @@ export class SceneManager {
       if (sameSelection(mesh.userData.selection, id)) bounds.expandByObject(mesh);
     }
     if (bounds.isEmpty()) return;
+    this.stopNavigation();
     this.stopFocus();
     const plan = this.mode === 'plan';
     const destination = bounds.getCenter(new Vector3());
@@ -641,6 +642,11 @@ export class SceneManager {
     if (plan) destination.y = start.y;
     const arm = this.camera.position.clone().sub(start);
     const vertical = new Vector3(0, 1, 0);
+    // Keep the arc visible even when the orbit radius is short after close-up navigation.
+    const travel = destination.clone().sub(start);
+    const arc = new Vector3().crossVectors(vertical, travel).normalize();
+    arc.y = .65;
+    arc.normalize().multiplyScalar(Math.min(travel.length() * .15, arm.length() * .3, .65));
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const started = performance.now();
     const step = (now: number) => {
@@ -649,7 +655,8 @@ export class SceneManager {
       if (plan) {
         this.top.position.lerpVectors(start, destination, eased);
       } else {
-        this.controls.target.lerpVectors(start, destination, eased);
+        this.controls.target.lerpVectors(start, destination, eased)
+          .addScaledVector(arc, 4 * eased * (1 - eased));
         this.camera.position.copy(arm).applyAxisAngle(vertical, .23 * eased).add(this.controls.target);
       }
       if (plan || !this.controls.update()) this.draw();
