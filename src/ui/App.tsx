@@ -6,7 +6,7 @@ import { MotionPanelContext, type MotionSlots } from './PropertyPanel';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { newProject, serializeProject } from '../project/project';
 import { SceneManager } from '../scene/SceneManager';
-import { renderLevels, type RenderLevel } from '../scene/RenderLevels';
+import { isBake, renderLevels, type RenderLevel } from '../scene/RenderLevels';
 import { createEditor, editFurniture, updateEditor } from '../project/editor';
 import { FurnitureProperties } from './FurnitureProperties';
 import { copyItems, type SceneClipboard } from '../project/clipboard';
@@ -191,10 +191,10 @@ export function App() {
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
   useEffect(() => {
     scene.current?.setRenderLevel(renderLevel,setBake);
-    if(renderLevel!=='cycles')localStorage.setItem('scene-render-level',renderLevel);
+    if(!isBake(renderLevel))localStorage.setItem('scene-render-level',renderLevel);
   }, [renderLevel]);
   useEffect(()=>{
-    if(renderLevel!=='cycles' || !bake.ready || !bake.label)return;
+    if(!isBake(renderLevel) || !bake.ready || !bake.label)return;
     const timer=window.setTimeout(()=>setBake(current=>current===bake?{...current,label:''}:current),5000);
     return ()=>window.clearTimeout(timer);
   },[renderLevel,bake]);
@@ -365,7 +365,7 @@ export function App() {
             </dialog>
           )}
           {renderLevel==='photorealistic' && <PhotoPanel scene={scene} open={photoOpen} onClose={()=>setPhotoOpen(false)} />}
-          {renderLevel==='cycles' && bake.label && !bake.ready && <div className="photo-panel bake-status">
+          {isBake(renderLevel) && bake.label && !bake.ready && <div className="photo-panel bake-status">
             <IconButton icon="play" loading={bake.busy}
               label={bake.busy?'Hesaplamayı iptal et':'Işığı yeniden hesapla'}
               onClick={()=>scene.current?.runBake(bake.busy)}/>
@@ -379,6 +379,8 @@ export function App() {
                   setPhotoOpen(level==='photorealistic' && renderLevel===level && !photoOpen);
                   setRenderLevel(level);
                 }} />)}
+              <IconButton icon="webgpu" label="WebGPU Bake" aria-pressed={renderLevel==='webgpu'}
+                onClick={()=>{setPhotoOpen(false);setRenderLevel('webgpu');}} />
               {desktopBridge() && <IconButton icon="cycles" label="Cycles Bake" aria-pressed={renderLevel==='cycles'}
                 onClick={()=>{setPhotoOpen(false);setRenderLevel('cycles');}} />}
             </div>
@@ -443,8 +445,8 @@ export function App() {
           <div className="stage-messages">
             {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}
             {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
-            {renderLevel==='cycles' && bake.ready && bake.label
-              ? <p key="cycles" className="stage-message stage-notice" role="status">{bake.label}</p>
+            {isBake(renderLevel) && bake.ready && bake.label
+              ? <p key={renderLevel} className="stage-message stage-notice" role="status">{bake.label}</p>
               : files.status && <p key={files.noticeId} className="stage-message stage-notice" role="status">{files.status}</p>}
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
             {!animating && moveTool && mode !== 'flight' && <p className="stage-message">

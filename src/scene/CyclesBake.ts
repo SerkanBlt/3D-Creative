@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, TextureLoader, Vector3,
+import { DataTexture, Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, TextureLoader, Vector3,
   type BufferGeometry, type DirectionalLight, type Group, type HemisphereLight, type Texture } from 'three';
 import { desktopBridge } from '../ui/desktopProjectFiles';
 import { CyclesSurfaces } from './CyclesSurfaces';
@@ -37,6 +37,7 @@ export class CyclesBake {
   private uv:number[]=[];
   private revision=0;
   private running=false;
+  private controller?:AbortController;
   private materials=new Set<MeshStandardMaterial>();
   private details=new CyclesSurfaces();
   restoreSurfaces(){
@@ -44,14 +45,16 @@ export class CyclesBake {
   }
 
   constructor(private renderer:WebGLRenderer,private sun:DirectionalLight,private sky:HemisphereLight,
-    private report:(status:BakeStatus)=>void,private draw:()=>void){
+    private report:(status:BakeStatus)=>void,private draw:()=>void,private engine:'cycles'|'webgpu'){
     this.fullSun=sun.intensity;
   }
 
   clear(label?:string){
     this.details.dispose();
     this.revision++;
-    if(this.running)void desktopBridge()?.('cycles_cancel').catch(()=>{});
+    this.controller?.abort();
+    this.controller=undefined;
+    if(this.running && this.engine==='cycles')void desktopBridge()?.('cycles_cancel').catch(()=>{});
     this.running=false;
     for(const material of this.materials){
       material.lightMap=null;
@@ -102,31 +105,53 @@ export class CyclesBake {
     }
     this.sky.visible=false;
     this.sun.intensity=this.fullSun*(1-bakedSunShare);
-    this.report({label:'Cycles Bake · Gezinmeye hazır',ready:true});
   }
 
   async start(getPlan:()=>Group|undefined){
     this.clear();
     const plan=getPlan(), send=desktopBridge();
-    if(!plan || !send || !surfaces(plan).length)return this.report({label:'Önce bir sahne açın.'});
+    if(!plan || !surfaces(plan).length)return this.report({label:'Önce bir sahne açın.'});
     const id=this.revision;
     this.running=true;
-    this.report({label:'Cycles · Işık hesaplanıyor',busy:true});
+    const name=this.engine==='webgpu'?'WebGPU':'Cycles';
+    this.report({label:name+' · Işık hesaplanıyor',busy:true});
     try{
-      const result=await send<Result>('cycles_bake',{contents:JSON.stringify(bakeInput(plan,this.sun))});
-      if(id!==this.revision)return;
-      const map=await new TextureLoader().loadAsync('data:image/png;base64,'+result.image);
-      const current=getPlan();
-      if(id!==this.revision || !current){map.dispose();return;}
-      map.channel=1;
-      // cycles.py writes linear light values. sRGB decoding would crush thin edges.
-      map.colorSpace=NoColorSpace;
-      map.minFilter=LinearFilter;
-      map.generateMipmaps=false;
-      this.map=map;
-      this.uv=result.uv;
-      this.apply(current);
-      this.draw();
+      const input=bakeInput(plan,this.sun);
+      const bind=(map:Texture,uv:number[])=>{
+        const current=getPlan();
+        if(id!==this.revision || !current){map.dispose();return;}
+        map.channel=1;
+        map.colorSpace=NoColorSpace;
+        map.minFilter=map.magFilter=LinearFilter;
+        map.generateMipmaps=false;
+        this.map=map;
+        this.uv=uv;
+        this.apply(current);
+        this.draw();
+      };
+      if(this.engine==='webgpu'){
+        const {signal}=this.controller=new AbortController();
+        const {webGpuBake}=await import('./WebGpuBake');
+        const update=({pixels,size,uv}:Awaited<ReturnType<typeof webGpuBake>>)=>{
+          if(id!==this.revision)return;
+          if(this.map instanceof DataTexture){
+            this.map.image.data=pixels;
+            this.map.needsUpdate=true;
+            this.draw();
+          }else{
+            const texture=new DataTexture(pixels,size,size);
+            texture.needsUpdate=true;
+            bind(texture,uv);
+          }
+        };
+        update(await webGpuBake(input,signal,update));
+      }else{
+        if(!send)throw new Error('Cycles için masaüstü uygulamasını kullanın.');
+        const result=await send<Result>('cycles_bake',{contents:JSON.stringify(input)});
+        if(id!==this.revision)return;
+        bind(await new TextureLoader().loadAsync('data:image/png;base64,'+result.image),result.uv);
+      }
+      if(id===this.revision && this.map)this.report({label:name+' Bake · Gezinmeye hazır',ready:true});
     }catch(error){
       if(id===this.revision)this.clear(error instanceof Error?error.message:'Işık dokusu yüklenemedi.');
     }finally{

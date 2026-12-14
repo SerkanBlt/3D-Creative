@@ -10,7 +10,7 @@ test('render modları tam ekranın solunda, sahne ve animasyon zamanı sabit kal
   await expect(button('Solid')).toHaveAttribute('aria-pressed','true');
   for(const width of [390,800,1280]){
     await page.setViewportSize({width,height:800});
-    const buttons=await Promise.all(['Wireframe','Solid','Realistic','Photorealistic','Tam ekran'].map(name=>button(name).boundingBox()));
+    const buttons=await Promise.all(['Wireframe','Solid','Realistic','Photorealistic','WebGPU Bake','Tam ekran'].map(name=>button(name).boundingBox()));
     for(let i=1;i<buttons.length;i++){
       expect(buttons[i]!.x).toBeGreaterThan(buttons[i-1]!.x+buttons[i-1]!.width);
       expect(Math.abs(buttons[i]!.y-buttons[0]!.y)).toBeLessThan(1);

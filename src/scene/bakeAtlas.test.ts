@@ -1,0 +1,27 @@
+import {expect,it} from 'vitest';
+import {bakeAtlas} from './bakeAtlas';
+
+const light={direction:[0,1,0] as [number,number,number],energy:1,sun:[1,1,1]};
+const part=(s:number)=>({vertices:[0,0,0,s,0,0,0,0,s],color:[1,1,1],wall:false});
+
+it('farklı boyuttaki ışık alanlarını çakıştırmadan asıl yüzey sırasına bağlar',()=>{
+  const atlas=bakeAtlas({...light,parts:[part(.1),part(4),part(0),part(2)]});
+  const used=new Set<number>();
+  for(const {id,x,y,size} of atlas.tiles){
+    const uv=atlas.uv.slice(id*6,id*6+6).map(t=>t*atlas.size);
+    expect(uv).toEqual([x+1.5,y+1.5,x+size-1.5,y+1.5,x+1.5,y+size-1.5]);
+    for(let j=y;j<y+size;j+=8)for(let i=x;i<x+size;i+=8){
+      const key=j*atlas.size+i;
+      expect(used.has(key)).toBe(false);
+      used.add(key);
+    }
+  }
+  expect(used.size).toBe(atlas.blocks.length/4);
+  expect(atlas.nodes[3]).toBe(atlas.nodes.length/8);
+});
+
+it('yoğun sahnede ışık alanlarını doku sınırında tutar',()=>{
+  const atlas=bakeAtlas({...light,parts:Array(1300).fill(part(5))});
+  expect(atlas.tiles.every(t=>t.x+t.size<=atlas.size && t.y+t.size<=atlas.size)).toBe(true);
+  expect(()=>bakeAtlas({...light,parts:Array(65537).fill(part(1))})).toThrow(/sadeleştirin/);
+});

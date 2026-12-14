@@ -7,7 +7,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 
 export const renderLevels = ['wireframe','solid','realistic','photorealistic'] as const;
-export type RenderLevel = typeof renderLevels[number] | 'cycles';
+export type RenderLevel = typeof renderLevels[number] | 'cycles' | 'webgpu';
+export const isBake=(level:RenderLevel)=>level==='cycles'||level==='webgpu';
 
 // Keep the original meshes in the picking and animation paths in every mode.
 export class RenderLevels {
@@ -27,7 +28,7 @@ export class RenderLevels {
     this.restore();
     this.level=level;
     const realistic=level==='realistic';
-    const needsEnvironment=realistic || level==='cycles';
+    const needsEnvironment=realistic || isBake(level);
     if(needsEnvironment && !this.environment){
       const generator=new PMREMGenerator(this.renderer);
       const room=new RoomEnvironment();
@@ -36,7 +37,7 @@ export class RenderLevels {
       generator.dispose();
     }
     this.scene.environment=needsEnvironment ? this.environment!.texture : null;
-    this.scene.environmentIntensity=level==='cycles' ? .08 : .12;
+    this.scene.environmentIntensity=isBake(level) ? .08 : .12;
     this.renderer.toneMapping=realistic || level==='photorealistic' ? NeutralToneMapping : NoToneMapping;
     if(plan)this.apply(plan);
   }
@@ -74,7 +75,7 @@ export class RenderLevels {
 
   // Multiply blurred occlusion over the already rendered perspective view.
   shade(grid:Mesh){
-    const baked=this.level==='cycles';
+    const baked=isBake(this.level);
     if(this.level!=='realistic' && !baked)return;
     const {renderer,camera,scene}=this;
     renderer.getDrawingBufferSize(this.size);

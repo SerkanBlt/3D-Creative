@@ -1,5 +1,15 @@
 # Cycles Bake
 
+## WebGPU Bake ile karşılaştırma
+
+Web ve masaüstü sürümlerinde Photorealistic simgesinin sağındaki çip düğmesi WebGPU Bake'i çalıştırır. Tarayıcıda HTTPS veya localhost ve kullanılabilir bir WebGPU adaptörü gerekir. İşlem yereldir. Blender ve harici bir hesaplama sunucusu gerekmez.
+
+WebGPU önce 4 örnekli önizlemeyi, ardından 24 örnekli ışık haritasını üretir. Bir yüzeyden yansıyan ışığı izler ve sonraki yansımaları gökyüzü ışığıyla yaklaşık hesaplar. Opak yüzey sınırı 65.536 üçgendir. Son harita oturum belleğinde tutulur. Hareket sırasında canlı gölgeler değişir, dolaylı ışık ilk hesaplandığı haliyle kalır.
+
+Windows'ta aynı kameradan iki motoru karşılaştırmak için çip düğmesiyle sağındaki Cycles düğmesi arasında geçiş yapın. İlk seçim ortak görüntüleme kaynaklarını hazırlar. İlk hesaplama sürelerini karşılaştırırken uygulamayı yeniden açıp seçim sırasını tersine çevirin.
+
+## Cycles kurulumu
+
 Windows x64 üzerinde WebView2, .NET 10 SDK ve varsayılan konuma kurulmuş Blender 5.2 LTS ile test edildi. Uygulamayı derlemek için depo kökünde çalıştırın.
 
 ```powershell

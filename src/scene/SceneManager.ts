@@ -15,7 +15,7 @@ import { planAutoFlight } from './autoFlight';
 import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
 import { CyclesBake, type BakeStatus } from './CyclesBake';
-import { RenderLevels, type RenderLevel } from './RenderLevels';
+import { isBake, RenderLevels, type RenderLevel } from './RenderLevels';
 import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
 import { FlightControls, movementSpeed, navigationBoost, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
@@ -231,16 +231,16 @@ export class SceneManager {
     this.renderer.toneMappingExposure=level==='photorealistic' ? this.photoSettings?.exposure??1 : 1;
     this.sky.intensity=level==='photorealistic' ? .9 : level==='realistic' ? 1.12 : 1.55;
     const shadow=this.sunlight.shadow;
-    const resolution=level==='cycles' ? 2048 : 1024;
+    const resolution=isBake(level) ? 2048 : 1024;
     if(shadow.mapSize.x!==resolution){
       shadow.map?.dispose();
       shadow.map=null;
       shadow.mapSize.set(resolution,resolution);
     }
-    shadow.radius=level==='cycles' ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
+    shadow.radius=isBake(level) ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
     this.refreshShadows();
-    if(level==='cycles' && report){
-      this.bake=new CyclesBake(this.renderer,this.sunlight,this.sky,report,this.draw);
+    if(isBake(level) && report){
+      this.bake=new CyclesBake(this.renderer,this.sunlight,this.sky,report,this.draw,level);
       this.runBake();
     }
     this.draw();

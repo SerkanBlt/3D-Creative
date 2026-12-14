@@ -90,7 +90,7 @@ button[aria-pressed="true"]:hover, button.primary:hover { background: #365b43; }
   position: absolute;
   top: .65rem;
   left: .65rem;
-  right: 15rem;
+  right: 18rem;
   z-index: 4;
   pointer-events: none;
 }
