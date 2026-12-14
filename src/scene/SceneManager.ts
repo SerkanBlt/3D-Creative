@@ -16,6 +16,7 @@ import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
 import { SceneBake, type BakeStatus } from './SceneBake';
 import { isBake, RenderLevels, type RenderLevel } from './RenderLevels';
+import { RenderBatches } from './RenderBatches';
 import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
 import { FlightControls, movementSpeed, navigationBoost, type FlightState } from './FlightControls';
 import { isClear, type FlightCollider } from './flightCollision';
@@ -43,6 +44,7 @@ export class SceneManager {
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
   private readonly sky = new HemisphereLight('#edf3ff', '#7c6856', 1.55);
   private readonly renderer = new WebGLRenderer({ antialias: true });
+  private readonly batches = new RenderBatches(this.renderer.extensions.has('WEBGL_multi_draw'));
   private readonly camera = new PerspectiveCamera(42);
   private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
   private bake?: SceneBake;
@@ -148,6 +150,7 @@ export class SceneManager {
     const next = createPlan(display);
     this.clearOutlines();
     if (this.plan) {
+      this.batches.dispose();
       this.levels.restore();
       this.scene.remove(this.plan);
       this.bake?.restoreSurfaces();
@@ -221,6 +224,7 @@ export class SceneManager {
   }
 
   setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
+    this.batches.dispose();
     const keepSolidFrame=this.levels.level==='solid' && this.plan?.children.length;
     this.bake?.clear();
     this.bake=undefined;
@@ -953,16 +957,21 @@ export class SceneManager {
       mesh.matrixAutoUpdate=false;
       changed.push(mesh);
     }
-    if (this.mode === 'flight' && this.flight.roomLens > 0) {
-      this.roomLens ??= new RoomLens();
-      this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
-    } else {
-      this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
-      if(this.shadows && this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
-    }
-    for(const mesh of changed) {
-      mesh.matrixAutoUpdate=true;
-      mesh.updateMatrix();
+    try{
+      if(this.plan && this.levels.level!=='wireframe')this.batches.begin(this.scene,this.plan);
+      if (this.mode === 'flight' && this.flight.roomLens > 0) {
+        this.roomLens ??= new RoomLens();
+        this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
+      } else {
+        this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
+        if(this.shadows && this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
+      }
+    }finally{
+      this.batches.end();
+      for(const mesh of changed) {
+        mesh.matrixAutoUpdate=true;
+        mesh.updateMatrix();
+      }
     }
     this.projectionListener?.();
   };
@@ -992,6 +1001,7 @@ export class SceneManager {
     this.outlineMaterial.dispose();
     this.alignmentMaterial.dispose();
     this.sunlight.shadow.dispose();
+    this.batches.dispose();
     this.levels.dispose();
     if (this.plan) disposePlan(this.plan);
     this.renderer.domElement.removeEventListener('dblclick', this.toggleAtPointer);
