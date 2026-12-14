@@ -1,7 +1,8 @@
+import { viewportRenderer,restoreViewport } from './viewportRenderer';
 import {
   Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
-  EdgesGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
-} from 'three';
+  EdgesGeometry, LineBasicNodeMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3,
+} from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { isItemLocked } from '../project/itemLock';
 import { floorContains } from '../project/floorAppearance';
@@ -43,10 +44,10 @@ export class SceneManager {
   private readonly grid = new GroundGrid();
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
   private readonly sky = new HemisphereLight('#edf3ff', '#7c6856', 1.55);
-  private readonly renderer = new WebGLRenderer({ antialias: true });
-  private readonly batches = new RenderBatches(this.renderer.extensions.has('WEBGL_multi_draw'));
+  private renderer = viewportRenderer();
+  private readonly batches = new RenderBatches(true);
   private readonly camera = new PerspectiveCamera(42);
-  private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
+  private levels = new RenderLevels(this.renderer,this.scene,this.camera);
   private bake?: SceneBake;
   private photo?: PhotoRenderer;
   private photoSettings?: PhotoSettings;
@@ -68,8 +69,8 @@ export class SceneManager {
   private readonly raycaster = new Raycaster();
   private readonly viewRay = new Raycaster();
   private readonly viewCenter = new Vector2();
-  private readonly outlineMaterial = new LineBasicMaterial({ color: '#5fda84', toneMapped: false });
-  private outlines: LineSegments<EdgesGeometry, LineBasicMaterial>[] = [];
+  private readonly outlineMaterial = new LineBasicNodeMaterial({ color: '#5fda84', toneMapped: false });
+  private outlines: LineSegments<EdgesGeometry, LineBasicNodeMaterial>[] = [];
   private pointerStart?: Vector2;
   private drag?: Drag;
   private moveTool = false;
@@ -79,8 +80,8 @@ export class SceneManager {
   private sunAzimuth = -49;
   private sunElevation = 54;
   private backgroundColor?: string;
-  private alignmentLines?: LineSegments<BufferGeometry, LineBasicMaterial>;
-  private readonly alignmentMaterial = new LineBasicMaterial({ color: '#ffbe65', depthTest: false, toneMapped: false });
+  private alignmentLines?: LineSegments<BufferGeometry, LineBasicNodeMaterial>;
+  private readonly alignmentMaterial = new LineBasicNodeMaterial({ color: '#ffbe65', depthTest: false, toneMapped: false });
   private shadows = true;
   private focusFrame = 0;
   private navigationKeys=new Set<string>();
@@ -101,10 +102,10 @@ export class SceneManager {
       this.draw();
     });
     this.sunlight.castShadow = true;
-    this.sunlight.shadow.mapSize.set(1024, 1024);
+    this.sunlight.shadow.mapSize.set(2048, 2048);
     this.sunlight.shadow.bias = -.0002;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = false;
+    this.sunlight.shadow.autoUpdate = false;
     this.scene.add(this.sky, this.sunlight, this.sunlight.target, this.grid);
     this.renderer.domElement.setAttribute('aria-label', '3D sahne');
     this.renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
@@ -224,7 +225,8 @@ export class SceneManager {
   }
 
   setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
-    this.batches.dispose();
+    // Reuse the same GPU matrices and shadow casters when toggling display modes.
+    if(this.bake?.hasMap)this.batches.dispose();
     const keepSolidFrame=this.levels.level==='solid' && this.plan?.children.length;
     this.bake?.clear();
     this.bake=undefined;
@@ -237,12 +239,6 @@ export class SceneManager {
     this.renderer.toneMappingExposure=level==='photorealistic' ? this.photoSettings?.exposure??1 : 1;
     this.sky.intensity=level==='photorealistic' ? .9 : level==='realistic' ? 1.12 : 1.55;
     const shadow=this.sunlight.shadow;
-    const resolution=isBake(level) ? 2048 : 1024;
-    if(shadow.mapSize.x!==resolution){
-      shadow.map?.dispose();
-      shadow.map=null;
-      shadow.mapSize.set(resolution,resolution);
-    }
     shadow.radius=isBake(level) ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
     this.refreshShadows();
     if(isBake(level) && report){
@@ -262,7 +258,7 @@ export class SceneManager {
     if(this.levels.level!=='photorealistic')return;
     this.renderer.toneMappingExposure=settings.exposure;
     if(this.photo && previous && previous.sky===settings.sky && previous.hdr===settings.hdr && previous.scale===settings.scale){
-      if(previous.exposure!==settings.exposure)this.draw();
+      this.draw();
       return;
     }
     try {
@@ -279,10 +275,10 @@ export class SceneManager {
     if(this.photoSettings)this.photo?.prepare(this.plan,this.sunlight,this.photoSettings);
   }
 
-  renderPhoto(edge=0){
+  renderPhoto(edge=0,pass:import("./PathFrame").OutputPass="PNG"){
     if(!edge){this.photo?.stopExport();return;}
     if(this.plan && this.photoSettings)void this.photo?.exportImage(this.plan,this.mode==='plan'?this.top:this.camera,
-      this.sunlight,this.photoSettings,edge);
+      this.sunlight,this.photoSettings,edge,pass);
   }
 
   setShadows(enabled: boolean) {
@@ -449,6 +445,11 @@ export class SceneManager {
 
   private endPick = (event: PointerEvent) => {
     this.planTouches.delete(event.pointerId);
+    if(this.moving && this.mode==="orbit"){
+      window.clearTimeout(this.settle);
+      this.moving=false;
+      this.draw();
+    }
     if (this.mode === 'flight') return;
     if (this.drag) {
       if (this.drag.pointerId !== event.pointerId || event.button !== 0) return;
@@ -627,8 +628,8 @@ export class SceneManager {
     this.top.near = .01;
     this.top.far = radius * 5 + 10;
     this.top.lookAt(center);
-    this.resize();
     this.controls.update();
+    this.resize();
   }
 
   private stopFocus = () => {
@@ -713,10 +714,10 @@ export class SceneManager {
 
   private refreshShadows() {
     const enabled = this.levels.level!=='wireframe' && this.shadows && this.mode !== 'plan';
-    this.sunlight.castShadow = enabled;
-    this.renderer.shadowMap.enabled = enabled;
+    // Keep the shadow node alive across cached render passes.
+    this.renderer.shadowMap.enabled = true;
+    this.sunlight.shadow.intensity = enabled ? 1 : 0;
     this.sunlight.shadow.needsUpdate = true;
-    this.renderer.shadowMap.needsUpdate = true;
   }
 
   watchProjection(listener: () => void) {
@@ -903,6 +904,12 @@ export class SceneManager {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.updatePlanProjection(aspect);
+    // Fitting the plan or resizing the viewport is a single still frame.
+    window.clearTimeout(this.settle);
+    this.moving=false;
+    this.camera.updateMatrix();
+    this.lastView.copy(this.camera.matrix);
+    this.lastProjection.copy(this.camera.projectionMatrix);
     this.draw();
   };
 
@@ -938,15 +945,63 @@ export class SceneManager {
       this.bake?.recover();
       this.levels.resetTargets();
     }
+    // The node backend only signals device loss. Release it while the
+    // context is already lost so its dispose cannot invalidate a new one.
+    this.batches.dispose();
+    this.levels.dispose();
+    this.roomLens?.dispose();
+    this.roomLens=undefined;
+    this.clearOutlines();
+    if(this.plan){
+      this.scene.remove(this.plan);
+      disposePlan(this.plan);
+      this.plan=undefined;
+    }
+    this.renderer.dispose();
   };
 
-  private contextRestored = () => {
+  private contextRestored = async () => {
+    const level=this.levels.level;
+    const canvas=this.renderer.domElement;
+    const renderer=await restoreViewport(canvas);
+    if(!canvas.isConnected){renderer.dispose();return;}
+    this.renderer=renderer;
+    renderer.shadowMap.type=PCFShadowMap;
+    this.levels=new RenderLevels(renderer,this.scene,this.camera);
+    this.levels.set(level);
     this.refreshShadows();
-    this.draw();
+    this.resize();
+    if(this.project){
+      this.setProject(this.project,false,false);
+      const group=this.selectionGroup;
+      this.setSelection(group[0]??null,group);
+    }
   };
+
+  private lastView = new Matrix4();
+  private lastProjection = new Matrix4();
+  private settle=0;
+  private moving=false;
+  private updateResolution(){
+    const {camera,renderer}=this;
+    if(this.mode!=='plan' && (!camera.matrix.equals(this.lastView)||!camera.projectionMatrix.equals(this.lastProjection))){
+      this.lastView.copy(camera.matrix);
+      this.lastProjection.copy(camera.projectionMatrix);
+      this.moving=true;
+      window.clearTimeout(this.settle);
+      this.settle=window.setTimeout(()=>{
+        this.moving=false;
+        this.draw();
+      },100);
+    }
+    const ratio=Math.min(window.devicePixelRatio,2)*(this.moving && this.mode!=='plan'?.5:1);
+    if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+  }
 
   private draw = () => {
-    if(this.renderer.getContext().isContextLost())return;
+    if((this.renderer.getContext() as WebGL2RenderingContext)?.isContextLost?.())return;
+    this.camera.updateMatrix();
+    this.updateResolution();
     // Compose with current door/leaf poses without modifying design transforms.
     const changed = [];
     if(this.transforms.size) for(const mesh of this.plan?.children ?? []) {
@@ -963,8 +1018,8 @@ export class SceneManager {
         this.roomLens ??= new RoomLens();
         this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
       } else {
-        this.renderer.render(this.scene, this.mode === 'plan' ? this.top : this.camera);
-        if(this.shadows && this.mode!=='plan' && this.plan?.children.length)this.levels.shade(this.grid);
+        if(this.mode==='plan')this.renderer.render(this.scene,this.top);
+        else this.levels.render(this.shadows && !!this.plan?.children.length);
       }
     }finally{
       this.batches.end();
@@ -973,10 +1028,18 @@ export class SceneManager {
         mesh.updateMatrix();
       }
     }
+    const canvas=this.renderer.domElement;
+    if(canvas.hasAttribute("data-profile")){
+      canvas.dataset.profile=String(this.renderer.info.render.triangles);
+      canvas.dataset.frames=String(Number(canvas.dataset.frames??0)+1);
+    }
+    this.photo?.refine(this.moving || this.mode==='plan' || !!this.drag || (this.mode==="flight" && this.flight.roomLens>0),
+      this.plan,this.camera,this.sunlight,this.photoSettings);
     this.projectionListener?.();
   };
 
   dispose() {
+    window.clearTimeout(this.settle);
     this.bake?.clear();
     this.photoRevision++;
     this.photo?.dispose();

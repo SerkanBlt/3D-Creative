@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, CylinderGeometry, LatheGeometry, Mesh, Vector2, type Group, type MeshStandardMaterial } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, LatheGeometry, Mesh, Vector2, type Group, type MeshStandardNodeMaterial } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { FurnitureModel } from '../project/furnitureCatalog';
 import type { Furniture } from '../project/schema';
@@ -202,7 +202,7 @@ function fridgePanels(item: Furniture): FridgeLeaf[] {
 }
 
 export function addFurnitureModel(
-  plan: Group, item: Furniture, model: FurnitureModel, materialFor: (color: string, glass?: boolean) => MeshStandardMaterial,
+  plan: Group, item: Furniture, model: FurnitureModel, materialFor: (color: string, glass?: boolean) => MeshStandardNodeMaterial,
 ) {
   const angle = item.a * Math.PI / 180;
   const cosine = Math.cos(angle);

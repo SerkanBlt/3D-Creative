@@ -8,6 +8,7 @@ const initial:PhotoSettings={samples:64,bounces:4,scale:.75,exposure:1,denoise:t
 
 export function PhotoPanel({scene,open,onClose}:{scene:RefObject<SceneManager|null>;open:boolean;onClose:()=>void}){
   const [settings,set]=useState(initial);
+  const [pass,selectPass]=useState<import("../scene/PathFrame").OutputPass>("PNG");
   const [edge,resolution]=useState(2048);
   const [progress,report]=useState<PhotoProgress>({label:'Yükleniyor',samples:0,exporting:false});
   const file=useRef<HTMLInputElement>(null);
@@ -45,7 +46,7 @@ export function PhotoPanel({scene,open,onClose}:{scene:RefObject<SceneManager|nu
           <IconButton icon="folder" label="HDRI aç" onClick={()=>file.current?.click()}/>
         </div>
         <label>Pozlama · {settings.exposure.toFixed(2)}<input type="range" min=".1" max="3" step=".05" value={settings.exposure} onChange={e=>change({exposure:+e.target.value})}/></label>
-        <strong>PNG · Işın izleme</strong>
+        <strong>Işın izleme</strong>
         <label>Örnek sayısı<select value={settings.samples} onChange={e=>change({samples:+e.target.value})}>
           {[1,4,8,16,32,64,128,256,512,1024].map(n=><option key={n}>{n}</option>)}
         </select></label>
@@ -53,14 +54,17 @@ export function PhotoPanel({scene,open,onClose}:{scene:RefObject<SceneManager|nu
           {[1,2,3,4,6,8,12].map(n=><option key={n}>{n}</option>)}
         </select></label>
         <label>Gürültü azaltma<input type="checkbox" checked={settings.denoise} onChange={e=>change({denoise:e.target.checked})}/></label>
-        <label>PNG · uzun kenar<select value={edge} onChange={e=>resolution(+e.target.value)}>
-          <option value="2048">2K · 2048 px</option><option value="3840">4K · 3840 px</option>
+        <label>Çıktı<select value={pass} onChange={e=>selectPass(e.target.value as typeof pass)}>
+          {['PNG','Beauty','Albedo','Normal','Depth','AO'].map(p=><option key={p} value={p}>{p==='PNG'?p:p+' · EXR'}</option>)}
+        </select></label>
+        <label>{pass} · uzun kenar<select value={edge} onChange={e=>resolution(+e.target.value)}>
+          <option value="1024">1K · 1024 px</option><option value="2048">2K · 2048 px</option><option value="3840">4K · 3840 px</option>
         </select></label>
       </fieldset>
       <div className="photo-file">
-        <small>{exporting?'Çıktı ilk kadrajı korur. Gezinmeye devam edebilirsiniz.':'Işın izleme yalnızca PNG oluştururken çalışır.'}</small>
+        <small>{exporting?'Çıktı ilk kadrajı korur. Gezinmeye devam edebilirsiniz.':'WebGPU ile 3D görünümde kamera durduğunda ışın izleme başlar.'}</small>
         {exporting?<IconButton icon="stop" label="Çıktıyı iptal et" onClick={()=>scene.current?.renderPhoto()}/>:
-          <IconButton icon="download" label="PNG oluştur" disabled={busy||error||!(label==='Gezinmeye hazır'||label==='PNG hazır')} onClick={()=>scene.current?.renderPhoto(edge)}/>}
+          <IconButton icon="download" label={pass+" oluştur"} disabled={busy||error||!(label==='Gezinmeye hazır'||label.endsWith(' hazır'))} onClick={()=>scene.current?.renderPhoto(edge,pass)}/>}
       </div>
     </div>
   </details>;

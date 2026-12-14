@@ -1,14 +1,14 @@
-import { DataTexture, Float32BufferAttribute, LinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, Vector3,
-  type BufferGeometry, type DirectionalLight, type Group, type HemisphereLight } from 'three';
+import { DataTexture, Float32BufferAttribute, LinearFilter, Mesh, MeshStandardNodeMaterial, NoColorSpace, Vector3,
+  type BufferGeometry, type DirectionalLight, type Group, type HemisphereLight } from 'three/webgpu';
 import { BakeSurfaces } from './BakeSurfaces';
-import type { WebGLRenderer } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 
 // Weight sunlight reflected by other surfaces. Direct light remains live.
 const bounceSunShare=.32;
 export type BakeStatus = { label:string; busy?:boolean; ready?:boolean; fallback?:boolean };
 function surfaces(plan:Group) {
-  return plan.children.filter((mesh): mesh is Mesh<BufferGeometry,MeshStandardMaterial> =>
-    mesh instanceof Mesh && mesh.visible && mesh.material instanceof MeshStandardMaterial &&
+  return plan.children.filter((mesh): mesh is Mesh<BufferGeometry,MeshStandardNodeMaterial> =>
+    mesh instanceof Mesh && mesh.visible && mesh.material instanceof MeshStandardNodeMaterial &&
     !mesh.material.transparent && !('transmission' in mesh.material && mesh.material.transmission));
 }
 
@@ -30,11 +30,12 @@ export function bakeInput(plan:Group, sun:DirectionalLight) {
 
 export class SceneBake {
   private map?:DataTexture;
+  get hasMap(){return !!this.map;}
   private uv:number[]=[];
   private revision=0;
   private controller?:AbortController;
   private watchdog?:number;
-  private materials=new Set<MeshStandardMaterial>();
+  private materials=new Set<MeshStandardNodeMaterial>();
   private details=new BakeSurfaces();
   restoreSurfaces(){
     this.details.restore();
@@ -45,7 +46,7 @@ export class SceneBake {
     this.report({label:'WebGPU bağlantısı kesildi. Solid görünümüne geçildi.',fallback:true});
   }
 
-  constructor(private renderer:WebGLRenderer,private sun:DirectionalLight,private sky:HemisphereLight,
+  constructor(private renderer:WebGPURenderer,private sun:DirectionalLight,private sky:HemisphereLight,
     private report:(status:BakeStatus)=>void,private draw:()=>void){}
 
   clear(label?:string){
@@ -97,7 +98,7 @@ export class SceneBake {
     this.details.capture(plan,this.renderer);
     for(const mesh of meshes)this.details.apply(mesh);
     for(const mesh of plan.children){
-      if(mesh instanceof Mesh && mesh.material instanceof MeshStandardMaterial && mesh.material.transparent)
+      if(mesh instanceof Mesh && mesh.material instanceof MeshStandardNodeMaterial && mesh.material.transparent)
         this.details.apply(mesh);
     }
     this.sky.visible=false;

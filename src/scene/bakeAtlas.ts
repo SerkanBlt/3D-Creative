@@ -68,6 +68,11 @@ export function bakeAtlas(input:BakeInput){
   jobs.set(blocks);
   jobs.set(details,blocks.length);
 
+  const nodes=buildBvh(bounds,occluders);
+  return {size,uv,tiles,faces,nodes,blocks:jobs,groupCount};
+}
+
+export function buildBvh(bounds:Box3[],occluders:number[]){
   // Depth-first BVH. A miss jumps past the entire subtree without a GPU stack.
   const nodes:number[]=[];
   // A median split can put a long wall in the same branch as tiny fittings.
@@ -124,5 +129,5 @@ export function bakeAtlas(input:BakeInput){
   // Sub-centimetre features still cast live shadows, but cannot materially
   // affect diffuse bounce lighting at this atlas resolution.
   build(occluders.length?occluders:[0]);
-  return {size,uv,tiles,faces,nodes:new Float32Array(nodes),blocks:jobs,groupCount};
+  return new Float32Array(nodes);
 }

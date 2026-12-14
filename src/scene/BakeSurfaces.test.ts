@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BoxGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
+import { BoxGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
 import { BakeSurfaces, finishFor } from './BakeSurfaces';
 import { createPlan, disposePlan } from './geometry';
 import { createPlanMaterials } from './surfaces';
@@ -20,7 +20,7 @@ it('seçilen kaplama, modele göre atanan varsayılan dokudan önce gelir',()=>{
 
 it('aynı malzemeyi kullanan metal ve kumaş, ışık UV’lerini ve proje renklerini korur',()=>{
   const details=new BakeSurfaces();
-  const original=new MeshStandardMaterial({color:0x7f828e});
+  const original=new MeshStandardNodeMaterial({color:0x7f828e});
   const meshes=['fridge','sofa'].map(model=>{
     const mesh=new Mesh(new BoxGeometry().toNonIndexed(),original);
     mesh.userData.model=model;
@@ -48,7 +48,7 @@ it('aynı malzemeyi kullanan metal ve kumaş, ışık UV’lerini ve proje renkl
 it.each(['tv','monitor','laptop','tablet'])('%s ekran camı ve kasası ayrı kaplama alır',model=>{
   const plan=createPlan(migrateProject({version:4, floors:[], walls:[], windows:[], doors:[],
     objects:[{id:1,name:model,model,w:1,d:.2,h:.7,x:0,y:0,z:0,a:0,color:'#525962'}]}));
-  const kinds=plan.children.map(mesh=>finishFor(mesh as Mesh<BoxGeometry,MeshStandardMaterial>));
+  const kinds=plan.children.map(mesh=>finishFor(mesh as Mesh<BoxGeometry,MeshStandardNodeMaterial>));
   expect(kinds.filter(kind=>kind==='screen')).toHaveLength(1);
   expect(kinds.filter(kind=>kind==='case')).toHaveLength(1);
   disposePlan(plan);

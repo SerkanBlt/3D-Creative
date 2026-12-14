@@ -1,14 +1,14 @@
-import { Box3, DataTexture, Mesh, MeshPhysicalMaterial, Raycaster, Vector3, type BoxGeometry, type MeshStandardMaterial } from 'three';
+import { Box3, DataTexture, Mesh, MeshPhysicalNodeMaterial, Raycaster, Vector3, type BoxGeometry, type MeshStandardNodeMaterial } from 'three/webgpu';
 import { expect, it } from 'vitest';
 import { migrateProject, newProject } from '../project/project';
 import { createPlan, disposePlan } from './geometry';
 import { createEditor, updateEditor } from '../project/editor';
-import type { CylinderGeometry } from 'three';
+import type { CylinderGeometry } from 'three/webgpu';
 
 it('yeni silindirin iki tabanı da daireseldir ve yan yüzeyi yumuşak gölgelenir', () => {
   const { project } = updateEditor(createEditor(newProject()), { type: 'add', shape: 'cylinder' }).current;
   const plan = createPlan(project);
-  const mesh = plan.children[0] as Mesh<CylinderGeometry, MeshStandardMaterial>;
+  const mesh = plan.children[0] as Mesh<CylinderGeometry, MeshStandardNodeMaterial>;
   expect(mesh.geometry.parameters.radialSegments).toBeGreaterThanOrEqual(96);
   expect(mesh.material.flatShading).toBe(false);
   const positions = mesh.geometry.getAttribute('position');
@@ -47,11 +47,11 @@ it('bağlı pencerenin arkasında duvar yüzeyi bırakmaz', () => {
   const solidAtProbe = plan.children.filter((mesh) => mesh instanceof Mesh && !mesh.material.transparent)
     .some(mesh => new Box3().setFromObject(mesh).containsPoint(probe));
   expect(solidAtProbe).toBe(false);
-  const panes = plan.children.filter(mesh => mesh instanceof Mesh && mesh.material instanceof MeshPhysicalMaterial);
+  const panes = plan.children.filter(mesh => mesh instanceof Mesh && mesh.material instanceof MeshPhysicalNodeMaterial);
   expect(panes).toHaveLength(2);
   expect(plan.children.filter(mesh => mesh.userData.selection?.kind === 'windows')).toHaveLength(10);
-  const glass = panes[0] as Mesh<BoxGeometry, MeshPhysicalMaterial>;
-  expect(glass.material).toBeInstanceOf(MeshPhysicalMaterial);
+  const glass = panes[0] as Mesh<BoxGeometry, MeshPhysicalNodeMaterial>;
+  expect(glass.material).toBeInstanceOf(MeshPhysicalNodeMaterial);
   expect(glass.material.transmission).toBeGreaterThan(0);
   expect(glass.castShadow).toBe(false);
   disposePlan(plan);
@@ -66,7 +66,7 @@ it('zemin dokusunu metre başına tekrarlar ve aynı yüzeyin GPU kaynaklarını
     ], walls: [], windows: [], doors: [], objects: [],
   });
   const plan = createPlan(project);
-  const [first, second] = plan.children as Mesh<BoxGeometry, MeshStandardMaterial>[];
+  const [first, second] = plan.children as Mesh<BoxGeometry, MeshStandardNodeMaterial>[];
   const uv = first.geometry.getAttribute('uv');
   expect(Math.max(...[8, 9, 10, 11].map(index => uv.getX(index)))).toBe(4);
   expect(Math.max(...[8, 9, 10, 11].map(index => uv.getY(index)))).toBe(2);
@@ -139,7 +139,7 @@ it('duvara bağlı kapı gerçek geçiş boşluğu açar ve pencere bölümleri 
   const probe = new Vector3(.8, 1, .1);
   expect(plan.children.filter(mesh => mesh.userData.selection?.kind === 'walls')
     .some(mesh => new Box3().setFromObject(mesh).containsPoint(probe))).toBe(false);
-  const glass = plan.children.filter(mesh => mesh instanceof Mesh && mesh.material instanceof MeshPhysicalMaterial);
+  const glass = plan.children.filter(mesh => mesh instanceof Mesh && mesh.material instanceof MeshPhysicalNodeMaterial);
   expect(glass).toHaveLength(6);
   expect(glass.every(mesh => mesh.userData.selection.kind === 'windows')).toBe(true);
   disposePlan(plan);
@@ -285,7 +285,7 @@ it.each(['ellipse', 'semicircle', 'lShape'])('%s zeminin biçimini ve rengini ç
   const project = migrateProject({ version: 4, floors: [floor], walls: [], objects: [], windows: [], doors: [], labels: [] });
   const plan = createPlan(project);
   plan.updateMatrixWorld(true);
-  const mesh = plan.children[0] as Mesh<BoxGeometry, MeshStandardMaterial>;
+  const mesh = plan.children[0] as Mesh<BoxGeometry, MeshStandardNodeMaterial>;
   expect(mesh.material.color.getHexString()).toBe('527c94');
   expect(mesh.material.map).not.toBeNull();
   const ray = new Raycaster(new Vector3(3.9, 2, 3.9), new Vector3(0, -1, 0));

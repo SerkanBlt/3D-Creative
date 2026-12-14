@@ -1,10 +1,12 @@
 import {
-  CylinderGeometry, EdgesGeometry, LineBasicMaterial, LineSegments,
-  Mesh, MeshBasicMaterial, NeutralToneMapping, NoToneMapping, OneFactor, OneMinusSrcAlphaFactor, PMREMGenerator, Vector2, ZeroFactor,
-  type Group, type Material, type PerspectiveCamera, type Scene, type WebGLRenderer, type WebGLRenderTarget,
-} from 'three';
+  CylinderGeometry, EdgesGeometry, LineBasicNodeMaterial, LineSegments,
+  Mesh, MeshBasicNodeMaterial, AgXToneMapping, NoToneMapping, PMREMGenerator,
+  type Group, type Material, type PerspectiveCamera, type Scene, type WebGPURenderer, type RenderTarget,
+} from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
+import { RenderPipeline } from 'three/webgpu';
+import { pass, vec4 } from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
 
 export const renderLevels = ['wireframe','solid','realistic','photorealistic'] as const;
 export type RenderLevel = typeof renderLevels[number] | 'webgpu';
@@ -15,13 +17,15 @@ export class RenderLevels {
   level: RenderLevel = 'solid';
   private readonly originals = new Map<Mesh,Material>();
   private readonly lines: LineSegments[] = [];
-  private readonly ink = new LineBasicMaterial({color:'#b5dccc',toneMapped:false});
-  private readonly hidden = new MeshBasicMaterial({visible:false});
-  private environment?: WebGLRenderTarget;
-  private occlusion?: SSAOPass;
-  private readonly size = new Vector2();
+  private readonly ink = new LineBasicNodeMaterial({color:'#b5dccc',toneMapped:false});
+  private readonly hidden = new MeshBasicNodeMaterial({visible:false});
+  private environment?: RenderTarget;
+  private pipeline?:RenderPipeline;
+  private occlusion?:ReturnType<typeof ao>;
+  private scenePass?:ReturnType<typeof pass>;
 
-  constructor(private renderer:WebGLRenderer, private scene:Scene, private camera:PerspectiveCamera) {}
+
+  constructor(private renderer:WebGPURenderer, private scene:Scene, private camera:PerspectiveCamera) {}
 
   set(level:RenderLevel,plan?:Group) {
     if(this.level===level)return;
@@ -38,7 +42,7 @@ export class RenderLevels {
     }
     this.scene.environment=needsEnvironment ? this.environment!.texture : null;
     this.scene.environmentIntensity=isBake(level) ? .08 : .12;
-    this.renderer.toneMapping=realistic || level==='photorealistic' ? NeutralToneMapping : NoToneMapping;
+    this.renderer.toneMapping=realistic || level==='photorealistic' ? AgXToneMapping : NoToneMapping;
     if(plan)this.apply(plan);
   }
 
@@ -73,46 +77,33 @@ export class RenderLevels {
     this.lines.length=0;
   }
 
-  // Multiply blurred occlusion over the already rendered perspective view.
-  shade(grid:Mesh){
-    const baked=isBake(this.level);
-    if(this.level!=='realistic' && !baked)return;
-    const {renderer,camera,scene}=this;
-    renderer.getDrawingBufferSize(this.size);
-    const width=Math.ceil(this.size.x*.75),height=Math.ceil(this.size.y*.75);
-    const pass=this.occlusion??=new SSAOPass(scene,camera,width,height,24);
-    pass.renderToScreen=true;
-    pass.kernelRadius=baked ? .17 : .32;
-    // SSAO compares normalized linear depths. Keep contact distances in metres.
-    const range=camera.far-camera.near;
-    pass.minDistance=.008/range;
-    pass.maxDistance=(baked ? .2 : .38)/range;
-    pass.copyMaterial.uniforms.opacity.value=baked ? .34 : .45;
-    pass.copyMaterial.blendDst=OneMinusSrcAlphaFactor;
-    // Preserve canvas alpha while attenuating the colour of occluded pixels.
-    pass.copyMaterial.blendSrcAlpha=ZeroFactor;
-    pass.copyMaterial.blendDstAlpha=OneFactor;
-    if(pass.width!==width || pass.height!==height)pass.setSize(width,height);
-    const uniforms=pass.ssaoMaterial.uniforms;
-    uniforms.cameraNear.value=camera.near;
-    uniforms.cameraFar.value=camera.far;
-    uniforms.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
-    uniforms.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
-    const visible=grid.visible;
-    grid.visible=false;
-    try{
-      pass.render(renderer,pass.blurRenderTarget,pass.ssaoRenderTarget,0,false);
-    }finally{
-      grid.visible=visible;
+  render(shadows:boolean){
+    const {renderer,scene,camera}=this;
+    if(!shadows || (this.level!=='realistic' && !isBake(this.level))){
+      renderer.render(scene,camera);
+      return;
     }
+    if(!this.pipeline){
+      const view=this.scenePass=pass(scene,camera,{samples:0});
+      const color=view.getTextureNode('output');
+      const ambient=this.occlusion=ao(view.getTextureNode('depth'),null as unknown as Parameters<typeof ao>[1],camera);
+      ambient.resolutionScale=.5;
+      ambient.samples.value=8;
+      const factor=ambient.getTextureNode().r.mul(.45).add(.55);
+      this.pipeline=new RenderPipeline(renderer,vec4(color.rgb.mul(factor),color.a));
+    }
+    this.occlusion!.radius.value=isBake(this.level)?.17:.32;
+    this.pipeline.render();
   }
 
   resetTargets(){
     this.environment?.dispose();
     this.environment=undefined;
     this.scene.environment=null;
-    this.occlusion?.noiseTexture.dispose();
-    this.occlusion?.ssaoMaterial.dispose();
+    this.pipeline?.dispose();
+    this.pipeline=undefined;
+    this.scenePass?.dispose();
+    this.scenePass=undefined;
     this.occlusion?.dispose();
     this.occlusion=undefined;
   }

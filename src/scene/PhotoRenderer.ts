@@ -1,10 +1,10 @@
 import {
   Box3, Color, DataTexture, DataUtils, EquirectangularReflectionMapping, HalfFloatType,
-  HemisphereLight, LinearFilter, Mesh, MeshBasicMaterial, NeutralToneMapping, PMREMGenerator,
-  Scene, Vector3, WebGLRenderer, type Camera, type DirectionalLight, type Group, type WebGLRenderTarget,
-} from 'three';
+  HemisphereLight, LinearFilter, Mesh, PMREMGenerator,
+  Scene, Vector3, WebGPURenderer, type Camera, type DirectionalLight, type Group, type RenderTarget,
+} from 'three/webgpu';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
-import type { PhotoExport } from './PhotoExport';
+import {pathFrame,type OutputPass} from './PathFrame';
 
 export interface PhotoSettings {
   samples:number;
@@ -24,17 +24,18 @@ export interface PhotoProgress {
 
 // The probe depends on the scene, never on the viewer's camera.
 export class PhotoRenderer {
-  private probe?:WebGLRenderTarget;
+  private probe?:RenderTarget;
   private environment?:DataTexture;
   private sky?:PhotoSettings['sky'];
   private file?:File;
   private timer=0;
   private revision=0;
-  private output?:PhotoExport;
+  private output?:AbortController;
+  private live?:AbortController;
   private exportId=0;
   private prepared=false;
 
-  constructor(private renderer:WebGLRenderer,private scene:Scene,private redraw:()=>void,
+  constructor(private renderer:WebGPURenderer,private scene:Scene,private redraw:()=>void,
     private report:(p:PhotoProgress)=>void){}
 
   private status(label:string,error=false){
@@ -91,10 +92,6 @@ export class PhotoRenderer {
       this.status('Photorealistic ayarları');
       return;
     }
-    if(!this.renderer.extensions.has('EXT_color_buffer_float')){
-      this.status('GPU desteklemiyor · hızlı önizleme',true);
-      return;
-    }
     this.status('Sahne ışığı hazırlanıyor');
     // Coalesce consecutive project/lighting edits. Orbit, zoom and animation
     // frames do not touch this timer or rebuild the reflection probe.
@@ -140,37 +137,39 @@ export class PhotoRenderer {
 
   stopExport(){
     this.exportId++;
-    this.output?.stop();
+    this.output?.abort();this.output=undefined;
+    this.live?.abort();
     if(this.prepared)this.status('Gezinmeye hazır');
   }
 
-  async exportImage(plan:Group,camera:Camera,sun:DirectionalLight,settings:PhotoSettings,edge:number){
-    if(!this.prepared || !this.environment)return;
+  refine(moving:boolean,plan:Group|undefined,camera:Camera,sun:DirectionalLight,settings?:PhotoSettings){
+    this.live?.abort();
+    delete this.renderer.domElement.dataset.samples;
+    if(moving||this.output||!plan||!settings||!this.prepared||!this.environment||!('device' in this.renderer.backend))return;
+    const job=this.live=new AbortController();
+    const env=this.environment;
+    requestAnimationFrame(()=>{
+      if(job.signal.aborted)return;
+      void pathFrame(this.renderer,plan,camera,sun,env,settings,job.signal).catch(e=>{
+        if(!job.signal.aborted){console.error(e);this.status('Işın izleme başlatılamadı. Önizleme açık.',true);}
+      });
+    });
+  }
+
+  async exportImage(plan:Group,camera:Camera,sun:DirectionalLight,settings:PhotoSettings,edge:number,pass:OutputPass){
+    if(!this.prepared || !this.environment || this.output)return;
+    this.live?.abort();
     const id=++this.exportId;
-    const snapshot=new Scene();
-    snapshot.environment=this.environment;
-    snapshot.environmentIntensity=settings.sky==='file'?1:.65;
-    snapshot.background=this.scene.background instanceof Color?this.scene.background.clone():new Color('#2c2c2c');
-    const light=sun.clone();
-    light.target.position.copy(sun.target.position);
-    snapshot.add(light,light.target);
-    for(const child of plan.children){
-      if(!(child instanceof Mesh) || !child.visible)continue;
-      const mesh=new Mesh(child.geometry,child.material);
-      mesh.matrixAutoUpdate=false;
-      mesh.matrix.copy(child.matrixWorld);
-      snapshot.add(mesh);
-    }
-    const view=camera.clone();
-    const aspect=this.renderer.domElement.width/this.renderer.domElement.height;
-    this.report({label:'PNG hazırlanıyor',samples:0,exporting:true});
+    const job=this.output=new AbortController();
     try{
-      const {PhotoExport}=await import('./PhotoExport');
-      if(id!==this.exportId)return;
-      this.output??=new PhotoExport(this.report);
-      this.output.start(snapshot,view,aspect,settings,edge);
-    }catch{
-      if(id===this.exportId)this.status('PNG motoru yüklenemedi',true);
+      const update=(samples:number)=>this.report({label:pass+' işleniyor',samples,exporting:true});
+      update(0);
+      await pathFrame(this.renderer,plan,camera,sun,this.environment,settings,job.signal,{edge,pass,update});
+      if(id===this.exportId)this.status(pass+' hazır');
+    }catch(e){
+      if(id===this.exportId){console.error(e);this.status('Çıktı alınamadı. WebGPU ve çözünürlüğü kontrol edin.',true);}
+    }finally{
+      if(this.output===job){this.output=undefined;this.redraw();}
     }
   }
 
@@ -178,7 +177,7 @@ export class PhotoRenderer {
     clearTimeout(this.timer);
     this.revision++;
     this.exportId++;
-    this.output?.dispose();
+    this.output?.abort();this.live?.abort();
     this.scene.environment=null;
     this.probe?.dispose();
     this.environment?.dispose();

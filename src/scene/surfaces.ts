@@ -1,7 +1,8 @@
+import {compressedTile} from './textures';
 import {
-  DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, MeshStandardMaterial,
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial,
   RepeatWrapping, RGBAFormat, SRGBColorSpace, type BoxGeometry,
-} from 'three';
+} from 'three/webgpu';
 import { floorMaterials, materialColor, readFloorVariant, type FloorSurfaceVariant } from '../project/materials';
 
 type FloorSurface = keyof typeof floorMaterials;
@@ -80,7 +81,7 @@ function surfaceTone(kind: Pattern, x: number, y: number): number {
   }
 }
 
-function surfaceTexture(kind: Pattern) {
+export function surfaceTexture(kind: Pattern) {
   let data = tileBytes.get(kind);
   if (!data) {
     data = new Uint8Array(resolution * resolution * 4);
@@ -125,14 +126,14 @@ const variedSurfaces: Record<string, { pattern?: Pattern; roughness: number; met
 };
 
 export function createPlanMaterials() {
-  const floors = new Map<string, MeshStandardMaterial>();
-  const solids = new Map<string, MeshStandardMaterial>();
-  const glass = new Map<string, MeshPhysicalMaterial>();
-  const textures = new Map<Pattern, DataTexture>();
+  const floors = new Map<string, MeshStandardNodeMaterial>();
+  const solids = new Map<string, MeshStandardNodeMaterial>();
+  const glass = new Map<string, MeshPhysicalNodeMaterial>();
+  const textures = new Map<Pattern, import("three").Texture>();
   function texture(pattern: Pattern) {
     let value = textures.get(pattern);
     if (!value) {
-      value = surfaceTexture(pattern);
+      value = compressedTile(pattern) ?? surfaceTexture(pattern);
       textures.set(pattern, value);
     }
     return value;
@@ -144,7 +145,7 @@ export function createPlanMaterials() {
       const key = pattern + ':' + (color ?? '');
       let material = floors.get(key);
       if (!material) {
-        material = new MeshStandardMaterial({
+        material = new MeshStandardNodeMaterial({
           color: color ?? materialColor(floorMaterials, surface, 'wood'),
           map: texture(pattern),
           roughness: kind === 'tile' || kind === 'marble' ? .4 : kind === 'carpet' ? .98 : .67,
@@ -159,7 +160,7 @@ export function createPlanMaterials() {
       let material = solids.get(key);
       if (!material) {
         const style = Object.hasOwn(variedSurfaces, covering) ? variedSurfaces[covering] : undefined;
-        material = new MeshStandardMaterial({ color, roughness: style?.roughness ?? .7,
+        material = new MeshStandardNodeMaterial({ color, roughness: style?.roughness ?? .7,
           metalness: style?.metalness ?? 0, map: style?.pattern ? texture(style.pattern) : null });
         material.userData.covering = covering;
         solids.set(key, material);
@@ -170,7 +171,7 @@ export function createPlanMaterials() {
       const key = color + ':' + covering;
       let material = glass.get(key);
       if (!material) {
-        material = new MeshPhysicalMaterial({
+        material = new MeshPhysicalNodeMaterial({
           color: covering === 'tinted' ? '#648f9c' : color,
           roughness: covering === 'frosted' ? .68 : .16,
           transmission: covering === 'tinted' ? .68 : .88, thickness: .035, ior: 1.47,

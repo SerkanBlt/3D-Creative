@@ -37,7 +37,22 @@ test('WebGL geri geldiğinde WebGPU önizlemesi yerine sahneyi yeniden çizer',a
     ext.loseContext();
   }));
   await expect(page.getByRole('button',{name:'Solid'})).toHaveAttribute('aria-pressed','true');
-  await expect.poll(async()=>before.equals(await image())).toBe(true);
+  // A newly created WebGL backend may round the same linear light to
+  // adjacent 8-bit values. Check every channel and require identical dimensions.
+  await expect.poll(async()=>page.evaluate(async sources=>{
+    const [a,b]=await Promise.all(sources.map(async source=>{
+      const img=new Image();
+      img.src='data:image/png;base64,'+source;
+      await img.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d')!;
+      ctx.drawImage(img,0,0);
+      return ctx.getImageData(0,0,img.width,img.height);
+    }));
+    if(a.width!==b.width||a.height!==b.height)return Infinity;
+    return a.data.reduce((max,v,i)=>Math.max(max,Math.abs(v-b.data[i])),0);
+  },[before.toString('base64'),(await image()).toString('base64')])).toBeLessThanOrEqual(2);
 });
 
 test('GPU cevap vermezse dönen simge durur ve yeniden denenebilir',async({page})=>{

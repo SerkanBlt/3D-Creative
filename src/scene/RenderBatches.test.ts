@@ -1,9 +1,9 @@
 import {expect,it} from 'vitest';
-import {BatchedMesh,BoxGeometry,Group,InstancedMesh,Matrix4,Mesh,MeshStandardMaterial,Scene,Texture} from 'three';
+import {BatchedMesh,BoxGeometry,Group,InstancedMesh,Matrix4,Mesh,MeshStandardNodeMaterial,Scene,Texture} from 'three/webgpu';
 import {RenderBatches} from './RenderBatches';
 
 function setup(multiDraw=true){
-  const scene=new Scene(),plan=new Group(),material=new MeshStandardMaterial();
+  const scene=new Scene(),plan=new Group(),material=new MeshStandardNodeMaterial();
   scene.add(plan);
   const parts=Array.from({length:4},(_,i)=>{
     const mesh=new Mesh(new BoxGeometry(),material);
@@ -44,7 +44,7 @@ it('eş parçaları tek seferde çizer, seçimi ve animasyon matrislerini korur'
 it('farklı geometrileri gruplar ve saydam parçaları ayrı tutar',()=>{
   const {parts,batches,draw}=setup();
   parts[1].geometry.translate(1,0,0);
-  parts[3].material=new MeshStandardMaterial({transparent:true});
+  parts[3].material=new MeshStandardNodeMaterial({transparent:true});
   expect(draw()).toBeInstanceOf(BatchedMesh);
   expect(parts[3].layers.mask).toBe(1);
   batches.dispose();

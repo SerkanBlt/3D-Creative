@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, type MeshStandardMaterial,
-} from 'three';
+  BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, type MeshStandardNodeMaterial,
+} from 'three/webgpu';
 import type { Floor, Footprint, Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { addFurnitureModel } from './furnitureModels';
@@ -38,7 +38,7 @@ function floorGeometry(floor: Floor) {
 export function createPlan(project: Project) {
   const plan = new Group();
   const materials = createPlanMaterials();
-  function box(area: Footprint, bottom: number, height: number, material: MeshStandardMaterial, selection: Selection) {
+  function box(area: Footprint, bottom: number, height: number, material: MeshStandardNodeMaterial, selection: Selection) {
     if (height <= 0) return;
     const geometry = new BoxGeometry(area.w, height, area.d);
     if (material.map) applySurfaceUV(geometry, area.w, height, area.d);
@@ -131,13 +131,17 @@ export function createPlan(project: Project) {
         const sill = bottom + rowBottom;
         const trim = Math.min(.038, bay.size * .22, h * .2);
         const track = pane && !hinged ? -.022 : 0;
-        const piece = (from: number, width: number, z: number, partHeight: number, surface: MeshStandardMaterial) => {
+        const piece = (from: number, width: number, z: number, partHeight: number, surface: MeshStandardNodeMaterial) => {
           const start = bay.start + from;
           const area = vertical ? { ...glass, x: glass.x + track, y: glass.y + start, d: width }
             : { ...glass, x: glass.x + start, y: glass.y + track, w: width };
           const mesh = box(area, z, partHeight, surface, selection);
           if (mesh) {
             mesh.userData.windowPane = row * columns.length + column;
+            if(surface.transparent){
+              const {x,y,z}=mesh.position;
+              mesh.userData.portal=[x,y,z,width*partHeight,vertical?0:width,0,vertical?width:0,0,0,partHeight,0,0];
+            }
             if (pane) sashParts.push(mesh);
           }
         };
@@ -250,7 +254,7 @@ export function createPlan(project: Project) {
 }
 
 export function disposePlan(plan: Group) {
-  const materials = new Set<MeshStandardMaterial>();
+  const materials = new Set<MeshStandardNodeMaterial>();
   plan.traverse(object => {
     if (object instanceof Mesh) {
       object.geometry.dispose();

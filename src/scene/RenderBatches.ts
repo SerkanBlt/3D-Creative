@@ -1,10 +1,10 @@
 import {
-  BatchedMesh, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial,
+  BatchedMesh, Group, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial,
   type BufferGeometry, type Scene,
-} from 'three';
+} from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-type Part=Mesh<BufferGeometry,MeshStandardMaterial>;
+type Part=Mesh<BufferGeometry,MeshStandardNodeMaterial>;
 type Batch={proxy:InstancedMesh|BatchedMesh;parts:Part[];previous:Matrix4[]};
 
 // Equal dimensions alone are insufficient: cylinders can be rotated in
@@ -45,7 +45,7 @@ export class RenderBatches {
     for(const child of plan.children){
       this.materials.push(child instanceof Mesh?child.material:null);
       if(!(child instanceof Mesh) || !child.visible || child.layers.mask!==1 ||
-        !(child.material instanceof MeshStandardMaterial) || child.material.transparent)continue;
+        !(child.material instanceof MeshStandardNodeMaterial) || child.material.transparent)continue;
       const geometry:BufferGeometry=child.geometry;
       const layout=Object.entries(geometry.attributes).map(([name,a])=>name+':'+a.itemSize).join(',');
       const key=[child.material.uuid,child.castShadow,child.receiveShadow,!!geometry.index,layout].join('/');

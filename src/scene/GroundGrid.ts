@@ -1,61 +1,31 @@
-import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, type Box3 } from 'three';
+import { Color, DoubleSide, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type Box3 } from 'three/webgpu';
+import { abs, color as rgb, cameraPosition, distance, float, fract, fwidth, max, mix, positionLocal, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
-export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
-  constructor() {
-    super(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new ShaderMaterial({
-      uniforms: {
-        fadeHorizon: { value: 1 },
-        fadeDistance: { value: 96 },
-        ink: { value: new Color('#344038') },
-        xAxis: { value: new Color('#bc5757') },
-        yAxis: { value: new Color('#488659') },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: DoubleSide,
-      toneMapped: false,
-      vertexShader: `
-        varying vec2 ground;
-        varying vec2 gridPosition;
-        void main() {
-          vec4 world = modelMatrix * vec4(position, 1.0);
-          ground = world.xz;
-          gridPosition = position.xz;
-          gl_Position = projectionMatrix * viewMatrix * world;
-        }`,
-      fragmentShader: `
-        varying vec2 ground;
-        varying vec2 gridPosition;
-        uniform float fadeHorizon;
-        uniform float fadeDistance;
-        uniform vec3 ink;
-        uniform vec3 xAxis;
-        uniform vec3 yAxis;
-
-        float gridLine(vec2 position, vec2 footprint, float spacing) {
-          vec2 distanceToLine = abs(fract(position / spacing + .5) - .5) * spacing;
-          vec2 width = clamp(footprint, vec2(.00001), vec2(spacing * .45));
-          vec2 lines = 1.0 - smoothstep(width * .25, width * 1.25, distanceToLine);
-          float fade = 1.0 - smoothstep(spacing * .08, spacing * .40, max(footprint.x, footprint.y));
-          return max(lines.x, lines.y) * fade;
-        }
-
-        void main() {
-          vec2 footprint = fwidth(ground);
-          float lines = max(gridLine(ground, footprint, .1) * .14, gridLine(ground, footprint, 1.0) * .29);
-          lines = max(lines, gridLine(ground, footprint, 10.0) * .40);
-          vec2 axisWidth = clamp(footprint, vec2(.00001), vec2(.25));
-          vec2 axis = 1.0 - smoothstep(axisWidth * .4, axisWidth * 1.5, abs(ground));
-          float strength = max(axis.x, axis.y);
-          vec3 axisInk = axis.y >= axis.x ? xAxis : yAxis;
-          float distanceFade = 1.0 - smoothstep(fadeDistance * .28, fadeDistance * .86, distance(ground, cameraPosition.xz));
-          float edgeFade = 1.0 - smoothstep(.70, .98, max(abs(gridPosition.x), abs(gridPosition.y)));
-          float fade = mix(1.0, distanceFade * edgeFade, fadeHorizon);
-          gl_FragColor = vec4(mix(ink, axisInk, strength), max(lines, strength * .78) * fade);
-          #include <colorspace_fragment>
-        }`,
+export class GroundGrid extends Mesh<PlaneGeometry, MeshBasicNodeMaterial> {
+  private horizon=uniform(1);
+  private radius=uniform(96);
+  private ink=uniform(new Color('#344038'));
+  constructor(){
+    super(new PlaneGeometry(2,2).rotateX(-Math.PI/2),new MeshBasicNodeMaterial({
+      transparent:true,depthWrite:false,side:DoubleSide,toneMapped:false
     }));
-    this.position.y = -.012;
+    const ground=positionWorld.xz;
+    const footprint=fwidth(ground);
+    const gridLine=(spacing:number)=>{
+      const d=abs(fract(ground.div(spacing).add(.5)).sub(.5)).mul(spacing);
+      const w=footprint.clamp(.00001,spacing*.45);
+      const lines=vec2(smoothstep(w.x.mul(.25),w.x.mul(1.25),d.x),smoothstep(w.y.mul(.25),w.y.mul(1.25),d.y)).oneMinus();
+      return max(lines.x,lines.y).mul(smoothstep(spacing*.08,spacing*.40,max(footprint.x,footprint.y)).oneMinus());
+    };
+    const lines=max(max(gridLine(.1).mul(.14),gridLine(1).mul(.29)),gridLine(10).mul(.4));
+    const width=footprint.clamp(.00001,.25);
+    const axis=vec2(smoothstep(width.x.mul(.4),width.x.mul(1.5),abs(ground.x)),smoothstep(width.y.mul(.4),width.y.mul(1.5),abs(ground.y))).oneMinus();
+    const strength=max(axis.x,axis.y);
+    const color=axis.y.greaterThanEqual(axis.x).select(rgb(new Color('#bc5757')),rgb(new Color('#488659')));
+    const far=smoothstep(this.radius.mul(.28),this.radius.mul(.86),distance(ground,cameraPosition.xz)).oneMinus();
+    const edge=smoothstep(.70,.98,max(abs(positionLocal.x),abs(positionLocal.z))).oneMinus();
+    this.material.fragmentNode=vec4(mix(this.ink,color,strength),max(lines,strength.mul(.78)).mul(mix(float(1),far.mul(edge),this.horizon)));
+    this.position.y=-.012;
   }
 
   fit(bounds: Box3) {
@@ -64,16 +34,16 @@ export class GroundGrid extends Mesh<PlaneGeometry, ShaderMaterial> {
     this.position.z = (bounds.max.z + bounds.min.z) / 2;
     const radius = size * 4;
     this.scale.set(radius, 1, radius);
-    this.material.uniforms.fadeDistance.value = radius;
+    this.radius.value = radius;
   }
 
   setHorizonFade(value: boolean) {
-    this.material.uniforms.fadeHorizon.value = Number(value);
+    this.horizon.value = Number(value);
   }
 
   setBackground(color: Color) {
     const luminance = color.r * .2126 + color.g * .7152 + color.b * .0722;
-    this.material.uniforms.ink.value.set(luminance < .25 ? '#b6c1bc' : '#344038');
+    this.ink.value.set(luminance < .25 ? '#b6c1bc' : '#344038');
   }
 
   dispose() {

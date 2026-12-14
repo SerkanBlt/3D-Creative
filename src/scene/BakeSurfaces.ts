@@ -1,12 +1,14 @@
+import {compressedTile} from './textures';
+import { positionWorld,cameraPosition,vec3,mix } from 'three/tsl';
 import {
   Color, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PMREMGenerator, Raycaster, RepeatWrapping, Scene,
-  Vector3, type Group, type WebGLRenderer, type WebGLRenderTarget,
-} from 'three';
+  Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, PMREMGenerator, Raycaster, RepeatWrapping, Scene,
+  Vector3, type Group, type WebGPURenderer, type RenderTarget,
+} from 'three/webgpu';
 
 type Grain = 'timber'|'weave'|'brushed'|'plaster'|'hide';
 type Finish = Grain|'screen'|'case'|'ceramic'|'polymer'|'lacquer'|'floor'|'existing'|'glass'|'window';
-type Surface = Mesh<import('three').BufferGeometry,MeshStandardMaterial>;
+type Surface = Mesh<import('three').BufferGeometry,MeshStandardNodeMaterial>;
 
 export function finishFor(mesh:Surface):Finish {
   const {covering,floor}=mesh.material.userData;
@@ -116,30 +118,30 @@ function detailUV(mesh:Surface,kind:Grain){
   g.setAttribute('uv2',new Float32BufferAttribute(uv,2));
 }
 
-interface Probe {point:Vector3; target:WebGLRenderTarget}
+interface Probe {point:Vector3; target:RenderTarget}
 
 export class BakeSurfaces {
   private probes:Probe[]=[];
-  private maps=new Map<Grain,DataTexture>();
-  private bindings=new Map<Surface,MeshStandardMaterial>();
-  private finishes=new Map<string,MeshStandardMaterial>();
+  private maps=new Map<Grain,import("three").Texture>();
+  private bindings=new Map<Surface,MeshStandardNodeMaterial>();
+  private finishes=new Map<string,MeshStandardNodeMaterial>();
 
-  capture(plan:Group,renderer:WebGLRenderer){
+  capture(plan:Group,renderer:WebGPURenderer){
     if(this.probes.length)return;
     plan.updateMatrixWorld(true);
     const scene=new Scene();
     scene.background=new Color(.58,.72,.95);
-    const daylight=new MeshBasicMaterial({color:new Color(2.8,3.4,4)});
+    const daylight=new MeshBasicNodeMaterial({color:new Color(2.8,3.4,4)});
     const anchors:Vector3[]=[];
     const ray=new Raycaster(undefined,undefined,.001,.7);
-    const materials=new Map<MeshStandardMaterial,MeshBasicMaterial>();
+    const materials=new Map<MeshStandardNodeMaterial,MeshBasicNodeMaterial>();
     for(const mesh of plan.children){
-      if(!(mesh instanceof Mesh) || !mesh.visible || !(mesh.material instanceof MeshStandardMaterial))continue;
+      if(!(mesh instanceof Mesh) || !mesh.visible || !(mesh.material instanceof MeshStandardNodeMaterial))continue;
       const source=mesh.material;
       if(source.transparent && mesh.userData.selection?.kind!=='windows')continue;
       let mat=materials.get(source);
       if(!mat){
-        mat=source.transparent?daylight:new MeshBasicMaterial({color:source.color,map:source.map,
+        mat=source.transparent?daylight:new MeshBasicNodeMaterial({color:source.color,map:source.map,
           lightMap:source.lightMap,lightMapIntensity:Math.PI});
         materials.set(source,mat);
       }
@@ -190,7 +192,7 @@ export class BakeSurfaces {
     let m=this.finishes.get(key);
     if(!m){
       if(kind==='screen' || kind==='case' || kind==='weave' || kind==='lacquer' || kind==='ceramic'){
-        const physical=new MeshPhysicalMaterial({
+        const physical=new MeshPhysicalNodeMaterial({
           color:original.color,map:original.map,lightMap:original.lightMap,
           lightMapIntensity:original.lightMapIntensity,
         });
@@ -207,7 +209,7 @@ export class BakeSurfaces {
       this.finishes.set(key,m);
       if(grain){
         let map=this.maps.get(grain);
-        if(!map){map=grainTexture(grain);this.maps.set(grain,map);}
+        if(!map){map=compressedTile("grain-"+grain)??grainTexture(grain);this.maps.set(grain,map);}
         if(!m.map){
           m.map=map;
           m.color.multiplyScalar(grain==='weave'?1.19:1.06);
@@ -237,17 +239,11 @@ export class BakeSurfaces {
         m.envMap=probe.target.texture;
         m.envMapIntensity=kind==='screen'||kind==='case' ? 1.15 : kind==='brushed' ? .35 : kind==='window' ? .66 : .78;
         // The atlas supplies diffuse irradiance. Add only the reflected component.
-        m.onBeforeCompile=shader=>{
-          shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_maps>',
-            '#include <lights_fragment_maps>\niblIrradiance = vec3(0.0);');
-          if(kind==='window')shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-            #include <emissivemap_fragment>
-            vec3 windowRay = inverseTransformDirection(-vViewPosition,viewMatrix);
-            float skyMix = smoothstep(-0.30,0.5,windowRay.y);
-            totalEmissiveRadiance *= mix(vec3(0.75,0.85,0.95),vec3(2.1,2.6,3.0),skyMix);
-          `);
-        };
-        m.customProgramCacheKey=()=>kind==='window'?'bake-window':'bake-reflection';
+        if(kind==='window'){
+          const ray=positionWorld.sub(cameraPosition).normalize();
+          const tint=mix(vec3(.75,.85,.95),vec3(2.1,2.6,3),ray.y.mul(.8).add(.35).saturate());
+          m.emissiveNode=tint.mul(vec3(m.emissive.r,m.emissive.g,m.emissive.b));
+        }
       }
     }
     this.bindings.set(mesh,original);

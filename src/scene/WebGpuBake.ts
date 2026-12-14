@@ -5,27 +5,58 @@ import shader from './irradiance.wgsl?raw';
 type LightMap={pixels:Uint8Array<ArrayBuffer>;size:number;uv:number[]};
 let cache:{key:string;map:LightMap}|undefined;
 
-// A small bilateral filter, restricted to a single tile to prevent edge leaks.
-function denoise(src:Uint8Array,atlas:ReturnType<typeof bakeAtlas>){
-  const out=new Uint8Array(src);
-  const stride=atlas.size*4;
-  for(const {id,x,y,size,detail} of atlas.tiles){
-    if(detail)continue;
-    const radius=atlas.faces[id*16+15] ? 2 : 1;
-    for(let j=1;j<size-1;j++)for(let i=1;i<size-1;i++){
-      const k=(j+y)*stride+4*(x+i);
-      let r=0,g=0,b=0,total=0;
-      for(let v=-radius;v<=radius;v++)for(let u=-radius;u<=radius;u++){
-        if(i+u<0 || j+v<0 || i+u>=size || j+v>=size)continue;
-        const p=k+v*stride+u*4;
-        const delta=(src[p]-src[k]+src[p+1]-src[k+1]+src[p+2]-src[k+2])/90;
-        const weight=(radius+1-Math.abs(v))*(radius+1-Math.abs(u))/(1+delta*delta);
-        r+=src[p]*weight;g+=src[p+1]*weight;b+=src[p+2]*weight;total+=weight;
-      }
-      out[k]=r/total;out[k+1]=g/total;out[k+2]=b/total;
+import {DataTexture,MeshBasicNodeMaterial,QuadMesh,RenderTarget} from 'three/webgpu';
+import {Fn,texture,uv,uniform,vec2,vec3,vec4,float} from 'three/tsl';
+import {viewportRenderer} from './viewportRenderer';
+
+// Atlas UVs on opposite sides of a seam can be neighbours in texture space.
+// Reject taps outside the exact face, including taps on unallocated texels.
+async function denoise(pixels:Uint8Array<ArrayBuffer>,atlas:ReturnType<typeof bakeAtlas>){
+  const {size,tiles}=atlas;
+  const ids=new Uint32Array(size*size);
+  for(const tile of tiles){
+    for(let y=tile.y;y<tile.y+tile.size;y++){
+      const start=y*size+tile.x;
+      ids.fill(tile.id+1,start,start+tile.size);
     }
   }
-  return out;
+  const renderer=viewportRenderer();
+  const input=new DataTexture(pixels,size,size);
+  const faces=new DataTexture(new Uint8Array(ids.buffer),size,size);
+  faces.needsUpdate=input.needsUpdate=true;
+  const targets=[0,1].map(()=>new RenderTarget(size,size,{depthBuffer:false}));
+  const material=new MeshBasicNodeMaterial({depthTest:false,depthWrite:false});
+  const quad=new QuadMesh(material);
+  const source=texture(input),mask=texture(faces),step=uniform(1);
+  material.fragmentNode=Fn(()=>{
+    const p=uv(),id=mask.sample(p).toVar(),center=source.sample(p).toVar();
+    const sum=vec3(0).toVar(),weights=float(0).toVar();
+    const kernel=[1,4,6,4,1];
+    for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){
+      const q=p.add(vec2(x/size,y/size).mul(step)).toVar();
+      const s=source.sample(q).toVar();
+      const diff=s.rgb.sub(center.rgb);
+      const same=mask.sample(q).sub(id).length().lessThan(.001);
+      const weight=same.select(diff.dot(diff).mul(-24).exp().mul(kernel[x+2]*kernel[y+2]),0).toVar();
+      sum.addAssign(s.rgb.mul(weight));
+      weights.addAssign(weight);
+    }
+    return vec4(sum.div(weights.max(.00001)),center.a);
+  })();
+  try{
+    for(let i=0;i<2;i++){
+      step.value=1<<i;
+      renderer.setRenderTarget(targets[i]);
+      quad.render(renderer);
+      source.value=targets[i].texture;
+    }
+    renderer.setRenderTarget(null);
+    const result=await renderer.readRenderTargetPixelsAsync(targets[1],0,0,size,size);
+    return new Uint8Array(result as Uint8Array);
+  }finally{
+    renderer.setRenderTarget(null);
+    input.dispose();faces.dispose();material.dispose();targets.forEach(t=>t.dispose());
+  }
 }
 
 export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map:LightMap)=>void,
@@ -122,8 +153,9 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
       copy.copyBufferToBuffer(output,0,read,0,bytes);
       device.queue.submit([copy.finish()]);
       await wait(read.mapAsync(GPUMapMode.READ));
-      const pixels=denoise(new Uint8Array(read.getMappedRange()),atlas);
+      const raw=new Uint8Array(read.getMappedRange()).slice();
       read.unmap();
+      const pixels=await wait(denoise(raw,atlas));
       if(!pixels.some((v,i)=>i%4===3 && v===255))throw new Error('WebGPU ışık haritası oluşturulamadı.');
       return {pixels,size,uv};
     }
