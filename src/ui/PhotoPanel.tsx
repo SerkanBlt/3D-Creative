@@ -6,7 +6,7 @@ import './photo.css';
 
 const initial:PhotoSettings={samples:64,bounces:4,scale:.75,exposure:1,denoise:true,sky:'day'};
 
-export function PhotoPanel({scene}:{scene:RefObject<SceneManager|null>}){
+export function PhotoPanel({scene,open,onClose}:{scene:RefObject<SceneManager|null>;open:boolean;onClose:()=>void}){
   const [settings,set]=useState(initial);
   const [edge,resolution]=useState(2048);
   const [progress,report]=useState<PhotoProgress>({label:'Yükleniyor',samples:0,exporting:false});
@@ -19,7 +19,8 @@ export function PhotoPanel({scene}:{scene:RefObject<SceneManager|null>}){
   },[scene,settings]);
   const {label,samples,exporting,error}=progress;
   const busy=exporting || label==='Yükleniyor';
-  return <details className="photo-panel">
+  return <details className="photo-panel" hidden={!open} open={open}
+    onToggle={event=>{if(!event.currentTarget.open)onClose();}}>
     <summary title="Photorealistic ayarları">
       <Icon name="photorealistic" />
       <span role="status" className={error?'photo-error':''}>{label} {samples>0 && samples+'/'+settings.samples}</span>

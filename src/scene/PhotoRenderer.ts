@@ -88,7 +88,7 @@ export class PhotoRenderer {
       this.scene.environment=null;
       this.probe?.dispose();
       this.probe=undefined;
-      this.status('Sahneye bir öğe ekleyin');
+      this.status('Photorealistic ayarları');
       return;
     }
     if(!this.renderer.extensions.has('EXT_color_buffer_float')){

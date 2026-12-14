@@ -23,7 +23,7 @@ test('render modları tam ekranın solunda, sahne ve animasyon zamanı sabit kal
   await time.fill('1.5');
   await time.press('Enter');
   const canvas=page.locator('.viewport canvas');
-  const image=()=>canvas.screenshot({style:'.render-tools,.toolbar-stack,.motion { visibility:hidden }'});
+  const image=()=>canvas.screenshot({style:'.render-tools,.toolbar-stack,.motion,.stage-notice { visibility:hidden }'});
   const solid=await image();
   const shadows=page.getByRole('checkbox',{name:'Gölgeleri göster'});
   await shadows.uncheck();

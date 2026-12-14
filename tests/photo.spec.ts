@@ -10,10 +10,16 @@ test('Photorealistic ışığı gezinirken yeniden hazırlamaz ve PNG motorunu y
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('Photorealistic').click();
   const panel=page.locator('.photo-panel');
-  await expect(panel).toContainText('Sahneye bir öğe ekleyin');
+  await expect(panel).toBeHidden();
+  await button('Photorealistic').click();
+  await expect(panel.getByLabel('Örnek sayısı')).toBeVisible();
+  await button('Photorealistic').click();
+  await expect(panel).toBeHidden();
   await page.reload();
-  await expect(panel).toContainText('Sahneye bir öğe ekleyin');
-  await panel.locator('summary').click();
+  await expect(button('Photorealistic')).toHaveAttribute('aria-pressed','true');
+  await expect(panel).toBeHidden();
+  await button('Photorealistic').click();
+  await expect(panel).toContainText('Photorealistic ayarları');
   await panel.getByLabel('Örnek sayısı').selectOption('4');
   await panel.getByLabel('Işık sekmesi').selectOption('2');
   await panel.getByLabel('Yansıma kalitesi').selectOption('0.5');
@@ -27,7 +33,8 @@ test('Photorealistic ışığı gezinirken yeniden hazırlamaz ve PNG motorunu y
   await expect(panel).toContainText('Gezinmeye hazır');
   await expect(button('PNG oluştur')).toBeEnabled();
   await panel.locator('summary').click();
-  const status=panel.getByRole('status');
+  await expect(panel).toBeHidden();
+  const status=panel.getByRole('status',{includeHidden:true});
   await status.evaluate(node=>{
     new MutationObserver(()=>node.setAttribute('data-restarted','true'))
       .observe(node,{childList:true,characterData:true,subtree:true});

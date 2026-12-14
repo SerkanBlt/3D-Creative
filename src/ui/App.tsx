@@ -86,6 +86,7 @@ export function App() {
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [bake,setBake]=useState<BakeStatus>({label:'Cycles Bake'});
+  const [photoOpen,setPhotoOpen]=useState(false);
   const [renderLevel,setRenderLevel] = useState<RenderLevel>(() => {
     const saved = localStorage.getItem('scene-render-level');
     return renderLevels.find(level=>level===saved) ?? 'solid';
@@ -363,7 +364,7 @@ export function App() {
               </form>
             </dialog>
           )}
-          {renderLevel==='photorealistic' && <PhotoPanel scene={scene} />}
+          {renderLevel==='photorealistic' && <PhotoPanel scene={scene} open={photoOpen} onClose={()=>setPhotoOpen(false)} />}
           {renderLevel==='cycles' && bake.label && !bake.ready && <div className="photo-panel bake-status">
             <IconButton icon="play" loading={bake.busy}
               label={bake.busy?'Hesaplamayı iptal et':'Işığı yeniden hesapla'}
@@ -373,9 +374,13 @@ export function App() {
           <div className="render-tools">
             <div role="group" aria-label="Render modu">
               {renderLevels.map(level=><IconButton key={level} icon={level} label={level[0].toUpperCase()+level.slice(1)}
-                aria-pressed={renderLevel===level} onClick={()=>setRenderLevel(level)} />)}
+                aria-pressed={renderLevel===level} aria-expanded={level==='photorealistic'?photoOpen:undefined}
+                onClick={()=>{
+                  setPhotoOpen(level==='photorealistic' && renderLevel===level && !photoOpen);
+                  setRenderLevel(level);
+                }} />)}
               {desktopBridge() && <IconButton icon="cycles" label="Cycles Bake" aria-pressed={renderLevel==='cycles'}
-                onClick={()=>setRenderLevel('cycles')} />}
+                onClick={()=>{setPhotoOpen(false);setRenderLevel('cycles');}} />}
             </div>
             <IconButton className="fullscreen-button" icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
               label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />

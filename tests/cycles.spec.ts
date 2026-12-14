@@ -74,9 +74,14 @@ test('Cycles Bake yalnızca masaüstünde çalışır ve gezinirken yeniden baş
   const spinner=control.locator('.icon-spinner');
   await expect(status.getByRole('button')).toHaveCount(1);
   await expect(spinner).toBeVisible();
+  await expect(status).toHaveCSS('opacity','0.55');
   await expect(spinner).toHaveCSS('animation-name','button-spin');
   await button('Hesaplamayı iptal et').click();
   await expect(status).toContainText('iptal edildi');
+  await expect(status).toHaveCSS('opacity','1');
+  await page.mouse.move(0,0);
+  await control.blur();
+  await expect(status).toHaveCSS('opacity','0.55');
   await expect(control).toHaveAccessibleName('Işığı yeniden hesapla');
   await expect(spinner).toHaveCount(0);
   expect(await calls()).toContain('cycles_cancel');
