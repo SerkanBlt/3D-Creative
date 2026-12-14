@@ -221,6 +221,7 @@ export class SceneManager {
   }
 
   setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
+    const keepSolidFrame=this.levels.level==='solid' && this.plan?.children.length;
     this.bake?.clear();
     this.bake=undefined;
     if(level!=='photorealistic'){
@@ -242,7 +243,10 @@ export class SceneManager {
     this.refreshShadows();
     if(isBake(level) && report){
       this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,report,this.draw);
-      this.runBake();
+      // Keep the current solid image until the preview arrives. Rendering
+      // the intermediate unbaked materials would compile a throwaway pass.
+      void this.bake.start(()=>this.plan);
+      if(keepSolidFrame)return;
     }
     this.draw();
   }

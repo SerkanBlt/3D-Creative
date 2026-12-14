@@ -82,30 +82,39 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
     async function render(samples:number){
       ints[7]=samples;
       const count=atlas.groupCount;
-      // Bound dispatch time and let the viewport render between batches.
+      // Keep individual dispatches small, but overlap GPU work with the
+      // host round trip. Queue writes are ordered before their own dispatch.
       const limit=samples===4?128:64;
       const stage=samples===4?'Önizleme':'Işık hesaplanıyor';
       let batch=32;
+      let depth=1;
       progress(stage+' · %0');
       for(let start=0;start<count;){
         signal.throwIfAborted();
         const began=performance.now();
-        ints[8]=start;
-        device.queue.writeBuffer(params,0,values);
-        const encoder=device.createCommandEncoder();
-        const pass=encoder.beginComputePass();
-        pass.setPipeline(pipeline);
-        pass.setBindGroup(0,bind);
-        const groups=Math.min(batch,count-start);
-        pass.dispatchWorkgroups(groups);
-        pass.end();
-        device.queue.submit([encoder.finish()]);
+        for(let job=0;job<depth && start<count;job++){
+          ints[8]=start;
+          device.queue.writeBuffer(params,0,values);
+          const encoder=device.createCommandEncoder();
+          const pass=encoder.beginComputePass();
+          pass.setPipeline(pipeline);
+          pass.setBindGroup(0,bind);
+          const groups=Math.min(batch,count-start);
+          pass.dispatchWorkgroups(groups);
+          pass.end();
+          device.queue.submit([encoder.finish()]);
+          start+=groups;
+        }
         await wait(device.queue.onSubmittedWorkDone());
-        start+=groups;
         progress(stage+' · %'+Math.floor(100*start/count));
         const elapsed=performance.now()-began;
-        if(elapsed>80)batch=Math.max(1,batch>>1);
-        else if(elapsed<25)batch=Math.min(limit,batch*2);
+        if(elapsed>120){
+          if(depth>1)depth--;
+          else batch=Math.max(1,batch>>1);
+        }else if(elapsed<65){
+          if(batch<limit)batch=Math.min(limit,batch*2);
+          else depth=Math.min(4,depth+1);
+        }
       }
       signal.throwIfAborted();
       progress('Işık dokusu aktarılıyor');

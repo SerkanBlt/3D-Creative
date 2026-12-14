@@ -71,11 +71,17 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_id) local:v
   }
   let f=faces[id];
   let dst=vec2u(u32(f.a.w),u32(f.ab.w))+xy;
+  // Collapsed triangles at the poles of revolved meshes have no tangent
+  // frame. A NaN ray would defeat every BVH rejection test.
+  let n=normal(f);
+  if(dot(n,n)<.5){
+    pixels[dst.y*params.width+dst.x]=pack4x8unorm(vec4f(sky,1));
+    return;
+  }
   // Extend boundary lighting into the padding, never sample an adjacent island.
   let uv=max(vec2f(0),(vec2f(xy)-1.0)/(f.ac.w-3.0));
   // Avoid evaluating exactly on the shared plane of a floor and wall.
   let w=mix(uv/max(1.0,uv.x+uv.y),vec2f(1.0/3.0),select(.003,1.0,detail!=0u));
-  let n=normal(f);
   let p=f.a.xyz+w.x*f.ab.xyz+w.y*f.ac.xyz+n*eps;
   let axis=select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9);
   let tangent=normalize(cross(axis,n));

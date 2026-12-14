@@ -4,6 +4,28 @@ import {bakeAtlas} from './bakeAtlas';
 const light={direction:[0,1,0] as [number,number,number],energy:1,sun:[1,1,1]};
 const part=(s:number)=>({vertices:[0,0,0,s,0,0,0,0,s],color:[1,1,1],wall:false});
 
+it('ışın arama ağacında tüm yüzeyleri bir kez içerir ve dal sonuna atlar',()=>{
+  const parts=Array.from({length:80},(_,i)=>{
+    const p=part(i%9===0?8:.15);
+    p.vertices=p.vertices.map((v,k)=>v+(k%3===0?i%5:k%3===1?i%3:0));
+    return p;
+  });
+  const {nodes}=bakeAtlas({...light,parts});
+  const seen:number[]=[];
+  function visit(index:number):number{
+    const end=nodes[index*8+3],face=nodes[index*8+7];
+    expect(end).toBeGreaterThan(index);
+    if(face<0)expect(visit(visit(index+1))).toBe(end);
+    else{
+      expect(end).toBe(index+1);
+      seen.push(face);
+    }
+    return end;
+  }
+  expect(visit(0)).toBe(nodes.length/8);
+  expect(seen.sort((a,b)=>a-b)).toEqual(parts.map((_,i)=>i));
+});
+
 it('farklı boyuttaki ışık alanlarını çakıştırmadan asıl yüzey sırasına bağlar',()=>{
   const atlas=bakeAtlas({...light,parts:[part(.1),part(4),part(0),part(2)]});
   const used=new Set<number>();

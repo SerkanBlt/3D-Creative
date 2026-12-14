@@ -70,17 +70,52 @@ export function bakeAtlas(input:BakeInput){
 
   // Depth-first BVH. A miss jumps past the entire subtree without a GPU stack.
   const nodes:number[]=[];
+  // A median split can put a long wall in the same branch as tiny fittings.
+  // Minimise the expected number of ray tests using surface area times count.
+  const costs=new Float64Array(occluders.length);
+  const scratch=new Box3();
+  const extent=new Vector3();
+  function area(){
+    const {x,y,z}=scratch.getSize(extent);
+    return x*y+y*z+z*x;
+  }
+  function partition(ids:number[],box:Box3){
+    const n=ids.length;
+    const {x,y,z}=box.getSize(extent);
+    let axis:'x'|'y'|'z'=x>y && x>z?'x':y>z?'y':'z';
+    let mid=n>>1,best=Infinity;
+    const sort=(key:'x'|'y'|'z')=>{
+      const center=(i:number)=>bounds[i].min[key]+bounds[i].max[key];
+      ids.sort((a,b)=>center(a)-center(b) || a-b);
+    };
+    if(n>6){
+      for(const key of ['x','y','z'] as const){
+        sort(key);
+        scratch.makeEmpty();
+        for(let i=0;i<n-1;i++){
+          scratch.union(bounds[ids[i]]);
+          costs[i+1]=(i+1)*area();
+        }
+        scratch.makeEmpty();
+        const min=Math.ceil(n/16);
+        for(let i=n-1;i>=min;i--){
+          scratch.union(bounds[ids[i]]);
+          if(n-i<min)continue;
+          const cost=costs[i]+(n-i)*area();
+          if(cost<best){best=cost;axis=key;mid=i;}
+        }
+      }
+    }
+    sort(axis);
+    return mid;
+  }
   function build(ids:number[]){
     const box=new Box3();
     for(const i of ids)box.union(bounds[i]);
     const offset=nodes.length;
     nodes.push(...box.min,0,...box.max,ids.length===1?ids[0]:-1);
     if(ids.length>1){
-      const extent=box.getSize(new Vector3());
-      const axis=extent.x>extent.y && extent.x>extent.z?'x':extent.y>extent.z?'y':'z';
-      const center=(i:number)=>bounds[i].min[axis]+bounds[i].max[axis];
-      ids.sort((a,b)=>center(a)-center(b));
-      const mid=ids.length>>1;
+      const mid=partition(ids,box);
       build(ids.slice(0,mid));
       build(ids.slice(mid));
     }
