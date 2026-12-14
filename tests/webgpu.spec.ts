@@ -29,7 +29,7 @@ test('WebGL geri geldiğinde WebGPU önizlemesi yerine sahneyi yeniden çizer',a
   const image=()=>canvas.screenshot({style:'.toolbar-stack,.render-tools,.stage-messages,.bake-status{visibility:hidden}'});
   const before=await image();
   await page.getByRole('button',{name:'WebGPU Bake'}).click();
-  await expect(page.locator('.bake-status')).toContainText('hesaplanıyor');
+  await expect(page.locator('.bake-status')).toContainText('GPU aranıyor');
   await canvas.evaluate(el=>new Promise<void>(resolve=>{
     const ext=(el as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
     el.addEventListener('webglcontextlost',()=>setTimeout(()=>ext.restoreContext(),100),{once:true});
@@ -38,6 +38,20 @@ test('WebGL geri geldiğinde WebGPU önizlemesi yerine sahneyi yeniden çizer',a
   }));
   await expect(page.getByRole('button',{name:'Solid'})).toHaveAttribute('aria-pressed','true');
   await expect.poll(async()=>before.equals(await image())).toBe(true);
+});
+
+test('GPU cevap vermezse dönen simge durur ve yeniden denenebilir',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:{requestAdapter:()=>new Promise(()=>{})}}));
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
+  await page.getByRole('button',{name:'WebGPU Bake'}).click();
+  await expect(page.locator('.bake-status')).toContainText('GPU aranıyor');
+  await page.clock.fastForward(16000);
+  await expect(page.locator('.bake-status')).toContainText('yanıt vermedi');
+  await expect(page.locator('.bake-status .icon-spinner')).toHaveCount(0);
+  await page.getByRole('button',{name:'Işığı yeniden hesapla'}).click();
+  await expect(page.locator('.bake-status')).toContainText('GPU aranıyor');
 });
 
 test('WebGPU Bake ışığı gezinirken korur, son sonucu yeniden kullanır',async({page})=>{

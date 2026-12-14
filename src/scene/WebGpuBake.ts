@@ -9,7 +9,8 @@ let cache:{key:string;map:LightMap}|undefined;
 function denoise(src:Uint8Array,atlas:ReturnType<typeof bakeAtlas>){
   const out=new Uint8Array(src);
   const stride=atlas.size*4;
-  for(const {id,x,y,size} of atlas.tiles){
+  for(const {id,x,y,size,detail} of atlas.tiles){
+    if(detail)continue;
     const radius=atlas.faces[id*16+15] ? 2 : 1;
     for(let j=1;j<size-1;j++)for(let i=1;i<size-1;i++){
       const k=(j+y)*stride+4*(x+i);
@@ -27,13 +28,16 @@ function denoise(src:Uint8Array,atlas:ReturnType<typeof bakeAtlas>){
   return out;
 }
 
-export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map:LightMap)=>void){
+export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map:LightMap)=>void,
+  progress:(label:string)=>void){
   signal.throwIfAborted();
   const key=JSON.stringify(input);
   if(cache?.key===key)return cache.map;
+  progress('GPU aranıyor');
   const adapter=await navigator.gpu?.requestAdapter();
   if(!adapter)throw new Error('WebGPU kullanılamıyor. HTTPS ve donanım hızlandırmasını kontrol edin.');
   signal.throwIfAborted();
+  progress('GPU başlatılıyor');
   const device=await adapter.requestDevice();
   let stopped=false;
   const stop=()=>{
@@ -50,6 +54,7 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
   signal.addEventListener('abort',stop);
   try{
     signal.throwIfAborted();
+    progress('Işık hesabı hazırlanıyor');
     const module=device.createShaderModule({code:shader});
     const pipeline=await wait(device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}}));
     signal.throwIfAborted();
@@ -76,10 +81,12 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
 
     async function render(samples:number){
       ints[7]=samples;
-      const count=blocks.length/4;
+      const count=atlas.groupCount;
       // Bound dispatch time and let the viewport render between batches.
-      const limit=samples===4?128:32;
-      let batch=8;
+      const limit=samples===4?128:64;
+      const stage=samples===4?'Önizleme':'Işık hesaplanıyor';
+      let batch=32;
+      progress(stage+' · %0');
       for(let start=0;start<count;){
         signal.throwIfAborted();
         const began=performance.now();
@@ -89,16 +96,19 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
         const pass=encoder.beginComputePass();
         pass.setPipeline(pipeline);
         pass.setBindGroup(0,bind);
-        pass.dispatchWorkgroups(Math.min(batch,count-start));
+        const groups=Math.min(batch,count-start);
+        pass.dispatchWorkgroups(groups);
         pass.end();
         device.queue.submit([encoder.finish()]);
         await wait(device.queue.onSubmittedWorkDone());
-        start+=batch;
+        start+=groups;
+        progress(stage+' · %'+Math.floor(100*start/count));
         const elapsed=performance.now()-began;
-        if(elapsed>16)batch=Math.max(1,batch>>1);
-        else if(elapsed<6)batch=Math.min(limit,batch*2);
+        if(elapsed>80)batch=Math.max(1,batch>>1);
+        else if(elapsed<25)batch=Math.min(limit,batch*2);
       }
       signal.throwIfAborted();
+      progress('Işık dokusu aktarılıyor');
       const copy=device.createCommandEncoder();
       copy.copyBufferToBuffer(output,0,read,0,bytes);
       device.queue.submit([copy.finish()]);

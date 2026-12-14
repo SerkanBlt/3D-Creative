@@ -38,6 +38,7 @@ export class CyclesBake {
   private revision=0;
   private running=false;
   private controller?:AbortController;
+  private watchdog?:number;
   private materials=new Set<MeshStandardMaterial>();
   private details=new CyclesSurfaces();
   restoreSurfaces(){
@@ -55,6 +56,7 @@ export class CyclesBake {
   }
 
   clear(label?:string){
+    window.clearTimeout(this.watchdog);
     this.details.dispose();
     this.revision++;
     this.controller?.abort();
@@ -136,6 +138,19 @@ export class CyclesBake {
       };
       if(this.engine==='webgpu'){
         const {signal}=this.controller=new AbortController();
+        let last='';
+        const progress=(stage:string)=>{
+          if(id!==this.revision)return;
+          window.clearTimeout(this.watchdog);
+          this.watchdog=window.setTimeout(()=>{
+            if(id!==this.revision)return;
+            this.clear('WebGPU yanıt vermedi. Yeniden deneyin.');
+            this.draw();
+          },15000);
+          if(stage!==last)this.report({label:'WebGPU · '+stage,busy:true});
+          last=stage;
+        };
+        progress('Işık hesaplanıyor');
         const {webGpuBake}=await import('./WebGpuBake');
         const update=({pixels,size,uv}:Awaited<ReturnType<typeof webGpuBake>>)=>{
           if(id!==this.revision)return;
@@ -149,7 +164,7 @@ export class CyclesBake {
             bind(texture,uv);
           }
         };
-        update(await webGpuBake(input,signal,update));
+        update(await webGpuBake(input,signal,update,progress));
       }else{
         if(!send)throw new Error('Cycles için masaüstü uygulamasını kullanın.');
         const result=await send<Result>('cycles_bake',{contents:JSON.stringify(input)});
@@ -167,7 +182,10 @@ export class CyclesBake {
       }
       this.draw();
     }finally{
-      if(id===this.revision)this.running=false;
+      if(id===this.revision){
+        window.clearTimeout(this.watchdog);
+        this.running=false;
+      }
     }
   }
 }

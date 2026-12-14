@@ -10,7 +10,8 @@ export function bakeAtlas(input:BakeInput){
   if(!count || count>65536)throw new Error('WebGPU Bake için sahneyi sadeleştirin.');
   const faces=new Float32Array(count*16);
   const bounds:Box3[]=[];
-  const tiles:{id:number;size:number;x:number;y:number}[]=[];
+  const tiles:{id:number;size:number;x:number;y:number;detail:boolean}[]=[];
+  const occluders:number[]=[];
   for(const {vertices,color,wall} of input.parts){
     for(let i=0;i<vertices.length;i+=9){
       const id=tiles.length;
@@ -22,7 +23,9 @@ export function bakeAtlas(input:BakeInput){
       c.sub(a);
       const area=b.clone().cross(c).length()*.5;
       const size=Math.min(64,8*Math.ceil(4*Math.sqrt(area)));
-      tiles.push({id,size:Math.max(8,size),x:0,y:0});
+      const detail=!wall && area<.004;
+      if(!detail || area>=.001)occluders.push(id);
+      tiles.push({id,size:Math.max(8,size),x:0,y:0,detail});
       faces.set([...a,0,...b,0,...c,0,...color,Number(wall)],id*16);
     }
   }
@@ -42,12 +45,28 @@ export function bakeAtlas(input:BakeInput){
   }
   const uv=new Array<number>(count*6);
   const blocks:number[]=[];
-  for(const {id,x,y,size:n} of tiles){
+  const details:number[]=[];
+  for(const {id,x,y,size:n,detail} of tiles){
     faces[id*16+3]=x;faces[id*16+7]=y;faces[id*16+11]=n;
+    if(detail){
+      // Hardware, bevels and curved edges need one irradiance value per
+      // triangle. Sample the centre of a texel and keep all geometry intact.
+      details.push(id);
+      for(let i=0;i<3;i++){
+        uv[id*6+i*2]=(x+.5)/size;
+        uv[id*6+i*2+1]=(y+.5)/size;
+      }
+      continue;
+    }
     const u=(x+1.5)/size,v=(y+1.5)/size,d=(n-3)/size;
     [u,v,u+d,v,u,v+d].forEach((value,i)=>uv[6*id+i]=value);
-    for(let j=0;j<n;j+=8)for(let i=0;i<n;i+=8)blocks.push(id,i,j,0);
+    for(let j=0;j<n;j+=8)for(let i=0;i<n && i+j<=n+4;i+=8)blocks.push(id,i,j,0);
   }
+  const groupCount=blocks.length/4+Math.ceil(details.length/64);
+  for(let i=0;i<details.length;i+=64)blocks.push(0,0,Math.min(64,details.length-i),groupCount*4+i);
+  const jobs=new Uint32Array(blocks.length+details.length);
+  jobs.set(blocks);
+  jobs.set(details,blocks.length);
 
   // Depth-first BVH. A miss jumps past the entire subtree without a GPU stack.
   const nodes:number[]=[];
@@ -67,6 +86,8 @@ export function bakeAtlas(input:BakeInput){
     }
     nodes[offset+3]=nodes.length/8;
   }
-  build(bounds.map((_,i)=>i));
-  return {size,uv,tiles,faces,nodes:new Float32Array(nodes),blocks:new Uint32Array(blocks)};
+  // Sub-centimetre features still cast live shadows, but cannot materially
+  // affect diffuse bounce lighting at this atlas resolution.
+  build(occluders.length?occluders:[0]);
+  return {size,uv,tiles,faces,nodes:new Float32Array(nodes),blocks:jobs,groupCount};
 }

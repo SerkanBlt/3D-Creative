@@ -3,7 +3,7 @@ struct Node { lo:vec4f, hi:vec4f }
 struct Params { sun:vec3f, width:u32, light:vec3f, samples:u32, start:u32 }
 @group(0) @binding(0) var<storage,read> faces:array<Face>;
 @group(0) @binding(1) var<storage,read> nodes:array<Node>;
-@group(0) @binding(2) var<storage,read> blocks:array<vec4u>;
+@group(0) @binding(2) var<storage,read> blocks:array<u32>;
 @group(0) @binding(3) var<storage,read_write> pixels:array<u32>;
 @group(0) @binding(4) var<uniform> params:Params;
 
@@ -59,14 +59,22 @@ fn sunlight(p:vec3f,n:vec3f,l:vec3f)->vec3f {
 
 @compute @workgroup_size(8,8)
 fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_id) local:vec3u){
-  let block=blocks[params.start+group.x];
-  let f=faces[block.x];
-  let xy=block.yz+local.xy;
+  let base=(params.start+group.x)*4u;
+  let detail=blocks[base+3u];
+  var id=blocks[base];
+  var xy=vec2u(blocks[base+1u],blocks[base+2u])+local.xy;
+  if(detail!=0u){
+    let lane=local.y*8u+local.x;
+    if(lane>=blocks[base+2u]){return;}
+    id=blocks[detail+lane];
+    xy=vec2u(0);
+  }
+  let f=faces[id];
   let dst=vec2u(u32(f.a.w),u32(f.ab.w))+xy;
   // Extend boundary lighting into the padding, never sample an adjacent island.
   let uv=max(vec2f(0),(vec2f(xy)-1.0)/(f.ac.w-3.0));
   // Avoid evaluating exactly on the shared plane of a floor and wall.
-  let w=mix(uv/max(1.0,uv.x+uv.y),vec2f(1.0/3.0),.003);
+  let w=mix(uv/max(1.0,uv.x+uv.y),vec2f(1.0/3.0),select(.003,1.0,detail!=0u));
   let n=normal(f);
   let p=f.a.xyz+w.x*f.ab.xyz+w.y*f.ac.xyz+n*eps;
   let axis=select(vec3f(0,1,0),vec3f(1,0,0),abs(n.y)>.9);
