@@ -1,5 +1,5 @@
 import { Box3, Vector3 } from 'three';
-import type { bakeInput } from './CyclesBake';
+import type { bakeInput } from './SceneBake';
 
 export type BakeInput=ReturnType<typeof bakeInput>;
 

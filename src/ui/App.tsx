@@ -1,5 +1,4 @@
-import { desktopBridge } from './desktopProjectFiles';
-import type { BakeStatus } from '../scene/CyclesBake';
+import type { BakeStatus } from '../scene/SceneBake';
 import { PhotoPanel } from './PhotoPanel';
 import { MotionTimeline } from './MotionTimeline';
 import { MotionPanelContext, type MotionSlots } from './PropertyPanel';
@@ -85,7 +84,7 @@ export function App() {
   const flightKeyHeld = useRef(false);
   const stage = useRef<HTMLElement>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [bake,setBake]=useState<BakeStatus>({label:'Cycles Bake'});
+  const [bake,setBake]=useState<BakeStatus>({label:''});
   const [photoOpen,setPhotoOpen]=useState(false);
   const [renderLevel,setRenderLevel] = useState<RenderLevel>(() => {
     const saved = localStorage.getItem('scene-render-level');
@@ -384,8 +383,6 @@ export function App() {
                 }} />)}
               <IconButton icon="webgpu" label="WebGPU Bake" aria-pressed={renderLevel==='webgpu'}
                 onClick={()=>{setPhotoOpen(false);setRenderLevel('webgpu');}} />
-              {desktopBridge() && <IconButton icon="cycles" label="Cycles Bake" aria-pressed={renderLevel==='cycles'}
-                onClick={()=>{setPhotoOpen(false);setRenderLevel('cycles');}} />}
             </div>
             <IconButton className="fullscreen-button" icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
               label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={() => void toggleFullscreen()} />

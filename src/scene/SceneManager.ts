@@ -14,7 +14,7 @@ import type { AlignmentGuide } from '../project/alignment';
 import { planAutoFlight } from './autoFlight';
 import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
-import { CyclesBake, type BakeStatus } from './CyclesBake';
+import { SceneBake, type BakeStatus } from './SceneBake';
 import { isBake, RenderLevels, type RenderLevel } from './RenderLevels';
 import type { PhotoRenderer, PhotoSettings, PhotoProgress } from './PhotoRenderer';
 import { FlightControls, movementSpeed, navigationBoost, type FlightState } from './FlightControls';
@@ -45,7 +45,7 @@ export class SceneManager {
   private readonly renderer = new WebGLRenderer({ antialias: true });
   private readonly camera = new PerspectiveCamera(42);
   private readonly levels = new RenderLevels(this.renderer,this.scene,this.camera);
-  private bake?: CyclesBake;
+  private bake?: SceneBake;
   private photo?: PhotoRenderer;
   private photoSettings?: PhotoSettings;
   private photoRevision=0;
@@ -241,7 +241,7 @@ export class SceneManager {
     shadow.radius=isBake(level) ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
     this.refreshShadows();
     if(isBake(level) && report){
-      this.bake=new CyclesBake(this.renderer,this.sunlight,this.sky,report,this.draw,level);
+      this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,report,this.draw);
       this.runBake();
     }
     this.draw();

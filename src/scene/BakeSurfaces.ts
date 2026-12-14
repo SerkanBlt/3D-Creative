@@ -95,7 +95,7 @@ export function grainTexture(kind:Grain){
   return map;
 }
 
-// Use metres on a separate UV channel. Keep project UVs and Blender's atlas intact.
+// Use metres on a separate UV channel. Keep project UVs and the light atlas intact.
 function detailUV(mesh:Surface,kind:Grain){
   const g=mesh.geometry,position=g.getAttribute('position'),normal=g.getAttribute('normal');
   const tile={timber:1.16,brushed:.38,weave:.22,hide:.23,plaster:.54}[kind];
@@ -118,7 +118,7 @@ function detailUV(mesh:Surface,kind:Grain){
 
 interface Probe {point:Vector3; target:WebGLRenderTarget}
 
-export class CyclesSurfaces {
+export class BakeSurfaces {
   private probes:Probe[]=[];
   private maps=new Map<Grain,DataTexture>();
   private bindings=new Map<Surface,MeshStandardMaterial>();
@@ -247,7 +247,7 @@ export class CyclesSurfaces {
             totalEmissiveRadiance *= mix(vec3(0.75,0.85,0.95),vec3(2.1,2.6,3.0),skyMix);
           `);
         };
-        m.customProgramCacheKey=()=>kind==='window'?'cycles-window':'cycles-reflection';
+        m.customProgramCacheKey=()=>kind==='window'?'bake-window':'bake-reflection';
       }
     }
     this.bindings.set(mesh,original);

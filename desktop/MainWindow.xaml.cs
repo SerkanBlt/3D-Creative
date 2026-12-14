@@ -16,12 +16,9 @@ public partial class MainWindow : Window
     private WindowState priorWindowState;
     private WindowStyle priorWindowStyle;
 
-    private readonly CyclesBake cycles = new();
-
     public MainWindow()
     {
         InitializeComponent();
-        Closed += (_, _) => cycles.Cancel();
     }
 
     private static bool IsLocal(string address) =>
@@ -92,12 +89,6 @@ public partial class MainWindow : Window
         {
             switch (request.Command)
             {
-                case "cycles_bake" when request.Contents != null:
-                    result = await cycles.Run(request.Contents);
-                    break;
-                case "cycles_cancel":
-                    cycles.Cancel();
-                    break;
                 case "pick_project":
                     var open = new OpenFileDialog { Filter = Filter, DefaultExt = ".json", CheckFileExists = true };
                     if (open.ShowDialog(this) == true)

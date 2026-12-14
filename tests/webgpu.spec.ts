@@ -91,6 +91,9 @@ test('WebGPU hesaplaması iptal edilince gecikmiş sonuç sahneye uygulanmaz',as
   await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
   await page.getByRole('button',{name:'WebGPU Bake'}).click();
   await page.waitForFunction(()=>'finish' in window);
+  const spinner=page.locator('.bake-status .icon-spinner');
+  await expect(spinner).toHaveCSS('animation-name','button-spin');
+  await expect(page.locator('.bake-status')).toHaveCSS('opacity','0.55');
   await page.getByRole('button',{name:'Hesaplamayı iptal et'}).click();
   await page.evaluate(()=> (window as unknown as {finish():void}).finish());
   await expect(page.locator('.bake-status')).toContainText('iptal edildi');

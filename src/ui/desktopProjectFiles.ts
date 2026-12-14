@@ -57,11 +57,6 @@ function desktopView() {
   return host.daireDesktop ? host.chrome?.webview : undefined;
 }
 
-export function desktopBridge() {
-  const view = desktopView();
-  if (view) return <T>(command:string, args?:object) => invoke<T>(view, command, args);
-}
-
 export function createDesktopPicker() {
   const webView = desktopView();
   if (!webView) return;
