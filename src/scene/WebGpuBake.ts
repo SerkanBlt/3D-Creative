@@ -9,14 +9,16 @@ let cache:{key:string;map:LightMap}|undefined;
 function denoise(src:Uint8Array,atlas:ReturnType<typeof bakeAtlas>){
   const out=new Uint8Array(src);
   const stride=atlas.size*4;
-  for(const {x,y,size} of atlas.tiles){
+  for(const {id,x,y,size} of atlas.tiles){
+    const radius=atlas.faces[id*16+15] ? 2 : 1;
     for(let j=1;j<size-1;j++)for(let i=1;i<size-1;i++){
       const k=(j+y)*stride+4*(x+i);
       let r=0,g=0,b=0,total=0;
-      for(let v=-stride;v<=stride;v+=stride)for(let u=-4;u<=4;u+=4){
-        const p=k+v+u;
+      for(let v=-radius;v<=radius;v++)for(let u=-radius;u<=radius;u++){
+        if(i+u<0 || j+v<0 || i+u>=size || j+v>=size)continue;
+        const p=k+v*stride+u*4;
         const delta=(src[p]-src[k]+src[p+1]-src[k+1]+src[p+2]-src[k+2])/90;
-        const weight=(v===0?2:1)*(u===0?2:1)/(1+delta*delta);
+        const weight=(radius+1-Math.abs(v))*(radius+1-Math.abs(u))/(1+delta*delta);
         r+=src[p]*weight;g+=src[p+1]*weight;b+=src[p+2]*weight;total+=weight;
       }
       out[k]=r/total;out[k+1]=g/total;out[k+2]=b/total;
@@ -33,12 +35,23 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
   if(!adapter)throw new Error('WebGPU kullanılamıyor. HTTPS ve donanım hızlandırmasını kontrol edin.');
   signal.throwIfAborted();
   const device=await adapter.requestDevice();
-  const stop=()=>device.destroy();
+  let stopped=false;
+  const stop=()=>{
+    if(stopped)return;
+    stopped=true;
+    device.destroy();
+  };
+  const lost=device.lost.then(()=>{if(!stopped)throw new Error('WebGPU bağlantısı kesildi.');});
+  const wait=async<T>(work:Promise<T>)=>{
+    const result=await Promise.race([work,lost]);
+    signal.throwIfAborted();
+    return result as T;
+  };
   signal.addEventListener('abort',stop);
   try{
     signal.throwIfAborted();
     const module=device.createShaderModule({code:shader});
-    const pipeline=await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}});
+    const pipeline=await wait(device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'main'}}));
     signal.throwIfAborted();
     const atlas=bakeAtlas(input);
     const {size,uv,faces,nodes,blocks}=atlas;
@@ -65,24 +78,31 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
       ints[7]=samples;
       const count=blocks.length/4;
       // Bound dispatch time and let the viewport render between batches.
-      for(let start=0;start<count;start+=512){
+      const limit=samples===4?128:32;
+      let batch=8;
+      for(let start=0;start<count;){
         signal.throwIfAborted();
+        const began=performance.now();
         ints[8]=start;
         device.queue.writeBuffer(params,0,values);
         const encoder=device.createCommandEncoder();
         const pass=encoder.beginComputePass();
         pass.setPipeline(pipeline);
         pass.setBindGroup(0,bind);
-        pass.dispatchWorkgroups(Math.min(512,count-start));
+        pass.dispatchWorkgroups(Math.min(batch,count-start));
         pass.end();
         device.queue.submit([encoder.finish()]);
-        await device.queue.onSubmittedWorkDone();
+        await wait(device.queue.onSubmittedWorkDone());
+        start+=batch;
+        const elapsed=performance.now()-began;
+        if(elapsed>16)batch=Math.max(1,batch>>1);
+        else if(elapsed<6)batch=Math.min(limit,batch*2);
       }
       signal.throwIfAborted();
       const copy=device.createCommandEncoder();
       copy.copyBufferToBuffer(output,0,read,0,bytes);
       device.queue.submit([copy.finish()]);
-      await read.mapAsync(GPUMapMode.READ);
+      await wait(read.mapAsync(GPUMapMode.READ));
       const pixels=denoise(new Uint8Array(read.getMappedRange()),atlas);
       read.unmap();
       if(!pixels.some((v,i)=>i%4===3 && v===255))throw new Error('WebGPU ışık haritası oluşturulamadı.');

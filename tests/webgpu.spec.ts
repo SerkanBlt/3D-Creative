@@ -4,6 +4,42 @@ test.beforeEach(async({page})=>{
   await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
 });
 
+test('WebGPU bağlantı hatası Solid görünümünde projeyi korur',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:{
+    requestAdapter:async()=>({requestDevice:async()=>{throw new Error('A valid external instance reference no longer exists.');}})
+  }}));
+  await page.goto('/');
+  await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
+  await page.getByRole('button',{name:'3D Orbit'}).click();
+  const canvas=page.locator('.viewport canvas');
+  const image=()=>canvas.screenshot({style:'.toolbar-stack,.render-tools,.stage-messages,.bake-status{visibility:hidden}'});
+  const before=await image();
+  await page.getByRole('button',{name:'WebGPU Bake'}).click();
+  await expect(page.locator('.stage-notice')).toContainText('Solid görünümüne geçildi');
+  await expect(page.getByRole('button',{name:'Solid'})).toHaveAttribute('aria-pressed','true');
+  await expect.poll(async()=>before.equals(await image())).toBe(true);
+});
+
+test('WebGL geri geldiğinde WebGPU önizlemesi yerine sahneyi yeniden çizer',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:{requestAdapter:()=>new Promise(()=>{})}}));
+  await page.goto('/');
+  await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
+  await page.getByRole('button',{name:'3D Orbit'}).click();
+  const canvas=page.locator('.viewport canvas');
+  const image=()=>canvas.screenshot({style:'.toolbar-stack,.render-tools,.stage-messages,.bake-status{visibility:hidden}'});
+  const before=await image();
+  await page.getByRole('button',{name:'WebGPU Bake'}).click();
+  await expect(page.locator('.bake-status')).toContainText('hesaplanıyor');
+  await canvas.evaluate(el=>new Promise<void>(resolve=>{
+    const ext=(el as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    el.addEventListener('webglcontextlost',()=>setTimeout(()=>ext.restoreContext(),100),{once:true});
+    el.addEventListener('webglcontextrestored',()=>resolve(),{once:true});
+    ext.loseContext();
+  }));
+  await expect(page.getByRole('button',{name:'Solid'})).toHaveAttribute('aria-pressed','true');
+  await expect.poll(async()=>before.equals(await image())).toBe(true);
+});
+
 test('WebGPU Bake ışığı gezinirken korur, son sonucu yeniden kullanır',async({page})=>{
   await page.goto('/');
   test.skip(!await page.evaluate(async()=>!!await navigator.gpu?.requestAdapter()),'WebGPU adaptörü yok');

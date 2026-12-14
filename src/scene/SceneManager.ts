@@ -105,7 +105,8 @@ export class SceneManager {
     this.renderer.shadowMap.autoUpdate = false;
     this.scene.add(this.sky, this.sunlight, this.sunlight.target, this.grid);
     this.renderer.domElement.setAttribute('aria-label', '3D sahne');
-    this.renderer.domElement.addEventListener('webglcontextrestored', this.draw);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.contextRestored);
     this.host.append(this.renderer.domElement);
     this.renderer.domElement.addEventListener('dblclick', this.toggleAtPointer);
     this.renderer.domElement.addEventListener('pointerdown', this.beginPick, true);
@@ -923,7 +924,21 @@ export class SceneManager {
     return typeof id === 'number' ? String(id) : id ? id.kind+id.index : '';
   }
 
+  private contextLost = (event:Event) => {
+    event.preventDefault();
+    if(this.levels.level==='webgpu'){
+      this.bake?.recover();
+      this.levels.resetTargets();
+    }
+  };
+
+  private contextRestored = () => {
+    this.refreshShadows();
+    this.draw();
+  };
+
   private draw = () => {
+    if(this.renderer.getContext().isContextLost())return;
     // Compose with current door/leaf poses without modifying design transforms.
     const changed = [];
     if(this.transforms.size) for(const mesh of this.plan?.children ?? []) {
@@ -967,7 +982,8 @@ export class SceneManager {
     this.observer.disconnect();
     this.controls.removeEventListener('change', this.orbitChanged);
     this.controls.dispose();
-    this.renderer.domElement.removeEventListener('webglcontextrestored', this.draw);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.contextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.contextRestored);
     this.clearOutlines();
     this.outlineMaterial.dispose();
     this.alignmentMaterial.dispose();

@@ -74,8 +74,9 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_id) local:v
   let bitangent=cross(n,tangent);
   var sum=vec3f(0);
   let phase=fract(dot(vec2f(dst),vec2f(.75487767,.56984029)));
-  for(var i=0u;i<params.samples;i++){
-    let r=(f32(i)+.5)/f32(params.samples);
+  let samples=select(params.samples,64u,f.color.w>0.0 && params.samples>4u);
+  for(var i=0u;i<samples;i++){
+    let r=(f32(i)+.5)/f32(samples);
     let angle=6.2831853*fract(phase+f32(i)*.61803399);
     let offset=(cos(angle)*tangent+sin(angle)*bitangent)*sqrt(r);
     let ray=n*sqrt(1.0-r)+offset;
@@ -89,10 +90,8 @@ fn main(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_id) local:v
       // Approximate the remaining diffuse bounces with a hemispherical sky term.
       sum+=other.color.rgb*(sky*(.46+.25*m.y)+sunlight(q,m,params.sun));
     }
-    if(i%4u==0u){
-      sum+=4.0*sunlight(p,n,normalize(params.sun+.035*offset));
-    }
   }
-  let rgb=max(vec3f(.125),sum/f32(params.samples));
+  // Direct shadows come exclusively from the live high-resolution shadow map.
+  let rgb=max(vec3f(.125),sum/f32(samples));
   pixels[dst.y*params.width+dst.x]=pack4x8unorm(vec4f(rgb,1));
 }

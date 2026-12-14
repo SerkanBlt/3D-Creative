@@ -190,11 +190,14 @@ export function App() {
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
   useEffect(() => {
-    scene.current?.setRenderLevel(renderLevel,setBake);
+    scene.current?.setRenderLevel(renderLevel,status=>{
+      setBake(status);
+      if(status.fallback)setRenderLevel('solid');
+    });
     if(!isBake(renderLevel))localStorage.setItem('scene-render-level',renderLevel);
   }, [renderLevel]);
   useEffect(()=>{
-    if(!isBake(renderLevel) || !bake.ready || !bake.label)return;
+    if(!bake.label || !(bake.fallback || (isBake(renderLevel) && bake.ready)))return;
     const timer=window.setTimeout(()=>setBake(current=>current===bake?{...current,label:''}:current),5000);
     return ()=>window.clearTimeout(timer);
   },[renderLevel,bake]);
@@ -445,7 +448,7 @@ export function App() {
           <div className="stage-messages">
             {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}
             {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
-            {isBake(renderLevel) && bake.ready && bake.label
+            {(bake.fallback || (isBake(renderLevel) && bake.ready)) && bake.label
               ? <p key={renderLevel} className="stage-message stage-notice" role="status">{bake.label}</p>
               : files.status && <p key={files.noticeId} className="stage-message stage-notice" role="status">{files.status}</p>}
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}

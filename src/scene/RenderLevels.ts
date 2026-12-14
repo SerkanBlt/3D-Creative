@@ -107,13 +107,20 @@ export class RenderLevels {
     }
   }
 
+  resetTargets(){
+    this.environment?.dispose();
+    this.environment=undefined;
+    this.scene.environment=null;
+    this.occlusion?.noiseTexture.dispose();
+    this.occlusion?.ssaoMaterial.dispose();
+    this.occlusion?.dispose();
+    this.occlusion=undefined;
+  }
+
   dispose(){
     this.restore();
     this.ink.dispose();
     this.hidden.dispose();
-    this.environment?.dispose();
-    this.occlusion?.noiseTexture.dispose();
-    this.occlusion?.ssaoMaterial.dispose();
-    this.occlusion?.dispose();
+    this.resetTargets();
   }
 }

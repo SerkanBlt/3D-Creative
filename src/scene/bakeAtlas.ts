@@ -11,7 +11,7 @@ export function bakeAtlas(input:BakeInput){
   const faces=new Float32Array(count*16);
   const bounds:Box3[]=[];
   const tiles:{id:number;size:number;x:number;y:number}[]=[];
-  for(const {vertices,color} of input.parts){
+  for(const {vertices,color,wall} of input.parts){
     for(let i=0;i<vertices.length;i+=9){
       const id=tiles.length;
       const a=new Vector3().fromArray(vertices,i);
@@ -23,7 +23,7 @@ export function bakeAtlas(input:BakeInput){
       const area=b.clone().cross(c).length()*.5;
       const size=Math.min(64,8*Math.ceil(4*Math.sqrt(area)));
       tiles.push({id,size:Math.max(8,size),x:0,y:0});
-      faces.set([...a,0,...b,0,...c,0,...color,0],id*16);
+      faces.set([...a,0,...b,0,...c,0,...color,Number(wall)],id*16);
     }
   }
 

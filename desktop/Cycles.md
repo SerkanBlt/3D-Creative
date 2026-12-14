@@ -4,7 +4,7 @@
 
 Web ve masaüstü sürümlerinde Photorealistic simgesinin sağındaki çip düğmesi WebGPU Bake'i çalıştırır. Tarayıcıda HTTPS veya localhost ve kullanılabilir bir WebGPU adaptörü gerekir. İşlem yereldir. Blender ve harici bir hesaplama sunucusu gerekmez.
 
-WebGPU önce 4 örnekli önizlemeyi, ardından 24 örnekli ışık haritasını üretir. Bir yüzeyden yansıyan ışığı izler ve sonraki yansımaları gökyüzü ışığıyla yaklaşık hesaplar. Opak yüzey sınırı 65.536 üçgendir. Son harita oturum belleğinde tutulur. Hareket sırasında canlı gölgeler değişir, dolaylı ışık ilk hesaplandığı haliyle kalır.
+WebGPU önce 4 örnekli önizlemeyi, ardından duvarlarda 64 ve diğer yüzeylerde 24 örnekli ışık haritasını üretir. Bir yüzeyden yansıyan ışığı izler ve sonraki yansımaları gökyüzü ışığıyla yaklaşık hesaplar. Doğrudan güneş gölgelerini canlı gölge haritası oluşturur. Opak yüzey sınırı 65.536 üçgendir. Son harita oturum belleğinde tutulur. Hareket sırasında canlı gölgeler değişir, dolaylı ışık ilk hesaplandığı haliyle kalır. GPU bağlantısı kesilirse uygulama Solid görünümüne döner.
 
 Windows'ta aynı kameradan iki motoru karşılaştırmak için çip düğmesiyle sağındaki Cycles düğmesi arasında geçiş yapın. İlk seçim ortak görüntüleme kaynaklarını hazırlar. İlk hesaplama sürelerini karşılaştırırken uygulamayı yeniden açıp seçim sırasını tersine çevirin.
 

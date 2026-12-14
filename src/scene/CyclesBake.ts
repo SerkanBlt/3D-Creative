@@ -8,7 +8,7 @@ type Result = { image:string; uv:number[] };
 // Reserve most directional light for the high-resolution shadow map.
 // Cycles still captures skylight, colour bleed and a soft solar penumbra.
 const bakedSunShare=.32;
-export type BakeStatus = { label:string; busy?:boolean; ready?:boolean };
+export type BakeStatus = { label:string; busy?:boolean; ready?:boolean; fallback?:boolean };
 function surfaces(plan:Group) {
   return plan.children.filter((mesh): mesh is Mesh<BufferGeometry,MeshStandardMaterial> =>
     mesh instanceof Mesh && mesh.visible && mesh.material instanceof MeshStandardMaterial &&
@@ -42,6 +42,11 @@ export class CyclesBake {
   private details=new CyclesSurfaces();
   restoreSurfaces(){
     this.details.restore();
+  }
+
+  recover(){
+    this.clear();
+    this.report({label:'WebGPU bağlantısı kesildi. Solid görünümüne geçildi.',fallback:true});
   }
 
   constructor(private renderer:WebGLRenderer,private sun:DirectionalLight,private sky:HemisphereLight,
@@ -104,7 +109,7 @@ export class CyclesBake {
         this.details.apply(mesh);
     }
     this.sky.visible=false;
-    this.sun.intensity=this.fullSun*(1-bakedSunShare);
+    this.sun.intensity=this.engine==='webgpu'?this.fullSun:this.fullSun*(1-bakedSunShare);
   }
 
   async start(getPlan:()=>Group|undefined){
@@ -153,7 +158,14 @@ export class CyclesBake {
       }
       if(id===this.revision && this.map)this.report({label:name+' Bake · Gezinmeye hazır',ready:true});
     }catch(error){
-      if(id===this.revision)this.clear(error instanceof Error?error.message:'Işık dokusu yüklenemedi.');
+      if(id!==this.revision)return;
+      const message=error instanceof Error?error.message:String(error);
+      if(this.engine==='webgpu' && /external instance|device.*lost|bağlantısı kesildi|GPUDevice|GPU process/i.test(message)){
+        this.recover();
+      }else{
+        this.clear(message || 'Işık dokusu yüklenemedi.');
+      }
+      this.draw();
     }finally{
       if(id===this.revision)this.running=false;
     }
