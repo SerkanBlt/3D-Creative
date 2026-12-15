@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BoxGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
+import { Texture, BoxGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
 import { BakeSurfaces, finishFor } from './BakeSurfaces';
 import { createPlan, disposePlan } from './geometry';
 import { createPlanMaterials } from './surfaces';
@@ -52,4 +52,18 @@ it.each(['tv','monitor','laptop','tablet'])('%s ekran camı ve kasası ayrı kap
   expect(kinds.filter(kind=>kind==='screen')).toHaveLength(1);
   expect(kinds.filter(kind=>kind==='case')).toHaveLength(1);
   disposePlan(plan);
+});
+
+it('zemin dokusunu, proje rengini ve hesaplanan ışık haritasını birlikte korur',()=>{
+  const floor=createPlanMaterials().floor('wood','#866143');
+  floor.lightMap=new Texture();
+  floor.lightMapIntensity=2.8;
+  const mesh=new Mesh(new BoxGeometry(),floor);
+  const details=new BakeSurfaces();
+  details.apply(mesh);
+  expect(mesh.material.color.getHex()).toBe(0x866143);
+  expect(mesh.material.map).toBe(floor.map);
+  expect(mesh.material.lightMap).toBe(floor.lightMap);
+  expect(mesh.material.lightMapIntensity).toBe(2.8);
+  details.dispose();
 });

@@ -74,6 +74,7 @@ export class SceneManager {
   private pointerStart?: Vector2;
   private drag?: Drag;
   private moveTool = false;
+  private outlinedPlan?:ReturnType<typeof createPlan>;
   private selectionGroup: Selection[] = [];
   private snap = true;
   private cling = false;
@@ -181,6 +182,9 @@ export class SceneManager {
   }
 
   setSelection(id: Selection, group: Selection[] = id === null ? [] : [id]) {
+    if(this.outlinedPlan===this.plan && this.selectionGroup.length===group.length &&
+      group.every((member,i)=>sameSelection(member,this.selectionGroup[i])))return;
+    this.outlinedPlan=this.plan;
     this.selectionGroup = group;
     this.clearOutlines();
     for (const member of group) {
@@ -899,7 +903,7 @@ export class SceneManager {
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     const aspect = this.aspect();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.setSize(width, height, false);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
@@ -982,6 +986,18 @@ export class SceneManager {
   private lastProjection = new Matrix4();
   private settle=0;
   private moving=false;
+  private pixelRatio(){
+    const native=Math.min(window.devicePixelRatio,2);
+    // Supersample technical views on 1x screens without multiplying the cost
+    // on HiDPI displays or large desktop windows.
+    if(!('device' in this.renderer.backend))return native;
+    if(this.levels.level!=='photorealistic'||this.mode==='plan'){
+      const pixels=Math.max(1,this.host.clientWidth*this.host.clientHeight);
+      return Math.max(native,Math.min(1.5,Math.sqrt(2400000/pixels)));
+    }
+    return this.moving ? native*.5 : native;
+  }
+
   private updateResolution(){
     const {camera,renderer}=this;
     if(this.mode!=='plan' && (!camera.matrix.equals(this.lastView)||!camera.projectionMatrix.equals(this.lastProjection))){
@@ -994,7 +1010,7 @@ export class SceneManager {
         this.draw();
       },100);
     }
-    const ratio=Math.min(window.devicePixelRatio,2)*(this.moving && this.mode!=='plan'?.5:1);
+    const ratio=this.pixelRatio();
     if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   }
 
@@ -1019,6 +1035,7 @@ export class SceneManager {
         this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
       } else {
         if(this.mode==='plan')this.renderer.render(this.scene,this.top);
+        else if(this.photo && !this.moving && !this.drag)this.photo.preview(this.camera);
         else this.levels.render(this.shadows && !!this.plan?.children.length);
       }
     }finally{

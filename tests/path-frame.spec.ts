@@ -22,6 +22,19 @@ test('WebGPU hareket bittiğinde tam çözünürlükte birikir ve ayrı görünt
   await panel.getByLabel('PNG · uzun kenar').selectOption('1024');
   const canvas=page.locator('.viewport canvas');
   await expect(canvas).toHaveAttribute('data-samples','1',{timeout:20000});
+  // The left margin of the fixture contains only the reference grid.
+  const still=await canvas.screenshot({style:'.toolbar-stack,.render-tools,.stage-messages,.photo-panel{visibility:hidden}'});
+  const shades=await page.evaluate(async png=>{
+    const image=new Image();
+    image.src='data:image/png;base64,'+png;
+    await image.decode();
+    const sample=document.createElement('canvas');
+    const ctx=sample.getContext('2d')!;
+    ctx.drawImage(image,-10,-Math.floor(image.height/2));
+    const pixels=ctx.getImageData(0,0,24,80).data;
+    return new Set(pixels.filter((_,i)=>i%4===1)).size;
+  },still.toString('base64'));
+  expect(shades).toBeGreaterThan(5);
   const width=await canvas.evaluate(c=>(c as HTMLCanvasElement).width);
   await canvas.focus();
   await page.keyboard.down('ArrowRight');

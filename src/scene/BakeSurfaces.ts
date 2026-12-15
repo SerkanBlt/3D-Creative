@@ -205,7 +205,20 @@ export class BakeSurfaces {
           physical.clearcoatRoughness=kind==='screen' || kind==='case' ? .065 : .18;
         }
         m=physical;
-      }else m=original.clone();
+      }else{
+        // NodeMaterial.clone() omits the standard/physical PBR properties in r183.
+        const properties={
+          color:original.color,map:original.map,lightMap:original.lightMap,
+          lightMapIntensity:original.lightMapIntensity,roughness:original.roughness,
+          metalness:original.metalness,side:original.side,transparent:original.transparent,
+          opacity:original.opacity,depthWrite:original.depthWrite,
+        };
+        m=original instanceof MeshPhysicalNodeMaterial
+          ? new MeshPhysicalNodeMaterial({...properties,transmission:original.transmission,
+            thickness:original.thickness,ior:original.ior,attenuationColor:original.attenuationColor,
+            attenuationDistance:original.attenuationDistance})
+          : new MeshStandardNodeMaterial(properties);
+      }
       this.finishes.set(key,m);
       if(grain){
         let map=this.maps.get(grain);
@@ -237,7 +250,7 @@ export class BakeSurfaces {
       if(kind==='window')m.emissive.copy(m.color).multiplyScalar(.11);
       if(probe && m.roughness<.75){
         m.envMap=probe.target.texture;
-        m.envMapIntensity=kind==='screen'||kind==='case' ? 1.15 : kind==='brushed' ? .35 : kind==='window' ? .66 : .78;
+        m.envMapIntensity=kind==='screen'||kind==='case' ? 1.15 : kind==='brushed' ? .35 : kind==='window' ? .48 : kind==='floor' ? .2 : .32;
         // The atlas supplies diffuse irradiance. Add only the reflected component.
         if(kind==='window'){
           const ray=positionWorld.sub(cameraPosition).normalize();

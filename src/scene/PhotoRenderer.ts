@@ -1,8 +1,9 @@
 import {
   Box3, Color, DataTexture, DataUtils, EquirectangularReflectionMapping, HalfFloatType,
-  HemisphereLight, LinearFilter, Mesh, PMREMGenerator,
-  Scene, Vector3, WebGPURenderer, type Camera, type DirectionalLight, type Group, type RenderTarget,
+  HemisphereLight, LinearFilter, Mesh, MeshBasicNodeMaterial, QuadMesh, PMREMGenerator,
+  Scene, Vector3, WebGPURenderer, type Camera, type DirectionalLight, type Group, RenderTarget,
 } from 'three/webgpu';
+import { texture } from 'three/tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import {pathFrame,type OutputPass} from './PathFrame';
 
@@ -24,6 +25,27 @@ export interface PhotoProgress {
 
 // The probe depends on the scene, never on the viewer's camera.
 export class PhotoRenderer {
+  // Keep the complete viewport, including the grid, selection and glass, as
+  // the common base for all refinements. It is regenerated only on a draw.
+  private base=new RenderTarget(1,1,{samples:4,type:HalfFloatType});
+  private screen=new MeshBasicNodeMaterial({depthTest:false,depthWrite:false});
+  private quad=new QuadMesh(this.screen);
+
+  preview(camera:Camera){
+    const r=this.renderer;
+    if(!this.prepared || this.output || !('device' in r.backend)){
+      r.render(this.scene,camera);
+      return;
+    }
+    this.base.setSize(r.domElement.width,r.domElement.height);
+    try{
+      r.setRenderTarget(this.base);
+      r.render(this.scene,camera);
+    }finally{r.setRenderTarget(null);}
+    this.screen.fragmentNode??=texture(this.base.texture);
+    this.quad.render(r);
+  }
+
   private probe?:RenderTarget;
   private environment?:DataTexture;
   private sky?:PhotoSettings['sky'];
@@ -32,6 +54,12 @@ export class PhotoRenderer {
   private revision=0;
   private output?:AbortController;
   private live?:AbortController;
+  private pending=0;
+  private cancelLive(){
+    clearTimeout(this.pending);
+    this.live?.abort();
+    this.live=undefined;
+  }
   private exportId=0;
   private prepared=false;
 
@@ -138,27 +166,27 @@ export class PhotoRenderer {
   stopExport(){
     this.exportId++;
     this.output?.abort();this.output=undefined;
-    this.live?.abort();
+    this.cancelLive();
     if(this.prepared)this.status('Gezinmeye hazır');
   }
 
   refine(moving:boolean,plan:Group|undefined,camera:Camera,sun:DirectionalLight,settings?:PhotoSettings){
-    this.live?.abort();
+    this.cancelLive();
     delete this.renderer.domElement.dataset.samples;
     if(moving||this.output||!plan||!settings||!this.prepared||!this.environment||!('device' in this.renderer.backend))return;
     const job=this.live=new AbortController();
     const env=this.environment;
-    requestAnimationFrame(()=>{
+    this.pending=window.setTimeout(()=>{
       if(job.signal.aborted)return;
-      void pathFrame(this.renderer,plan,camera,sun,env,settings,job.signal).catch(e=>{
+      void pathFrame(this.renderer,plan,camera,sun,env,settings,job.signal,undefined,this.base.texture).catch(e=>{
         if(!job.signal.aborted){console.error(e);this.status('Işın izleme başlatılamadı. Önizleme açık.',true);}
       });
-    });
+    },80);
   }
 
   async exportImage(plan:Group,camera:Camera,sun:DirectionalLight,settings:PhotoSettings,edge:number,pass:OutputPass){
     if(!this.prepared || !this.environment || this.output)return;
-    this.live?.abort();
+    this.cancelLive();
     const id=++this.exportId;
     const job=this.output=new AbortController();
     try{
@@ -174,10 +202,11 @@ export class PhotoRenderer {
   }
 
   dispose(){
+    this.base.dispose();this.screen.dispose();
     clearTimeout(this.timer);
     this.revision++;
     this.exportId++;
-    this.output?.abort();this.live?.abort();
+    this.output?.abort();this.cancelLive();
     this.scene.environment=null;
     this.probe?.dispose();
     this.environment?.dispose();

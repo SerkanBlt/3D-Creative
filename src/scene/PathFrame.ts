@@ -1,6 +1,6 @@
-import {AgXToneMapping,Color,DataTexture,HalfFloatType,Mesh,MeshBasicNodeMaterial,QuadMesh,RenderTarget,
+import {MeshPhysicalNodeMaterial,AgXToneMapping,Color,DataTexture,HalfFloatType,Mesh,MeshBasicNodeMaterial,QuadMesh,RenderTarget,
   Scene,SRGBColorSpace,StorageTexture,UnsignedByteType,type Camera,type DirectionalLight,type Group,type Texture,type WebGPURenderer} from 'three/webgpu';
-import {mrt,output,materialColor,normalWorld,positionView,vec4,vec3,texture,renderOutput,metalness} from 'three/tsl';
+import {fwidth,uniform,mrt,output,materialColor,normalWorld,positionView,vec4,vec3,texture,renderOutput,metalness} from 'three/tsl';
 import {transportScene} from './transport';
 import shader from './transport.wgsl?raw';
 import {Wavelet} from './Wavelet';
@@ -41,7 +41,7 @@ async function save(renderer:WebGPURenderer,target:RenderTarget,pass:OutputPass,
 }
 
 export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera,sun:DirectionalLight,env:Texture,
-  settings:PhotoSettings,signal:AbortSignal,job?:ExportJob){
+  settings:PhotoSettings,signal:AbortSignal,job?:ExportJob,preview?:Texture){
   const backend=renderer.backend as unknown as {device:GPUDevice;get(t:Texture):{texture:GPUTexture}};
   const {device}=backend,canvas=renderer.domElement;
   if(!job)delete canvas.dataset.samples;
@@ -62,9 +62,8 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
     // independent MRT snapshot must not resize it during an export.
     let surface=child.material;
     if(surface.transmission){
-      surface=surface.clone();
-      surface.opacity=1-surface.transmission;
-      surface.transmission=0;
+      surface=new MeshPhysicalNodeMaterial({transparent:true,depthWrite:false,
+        opacity:1-surface.transmission,color:surface.color,roughness:surface.roughness,ior:surface.ior});
       glass.add(surface);
     }
     const m=new Mesh(child.geometry,surface);
@@ -101,14 +100,24 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
     }finally{
       renderer.setMRT(null);renderer.setRenderTarget(null);renderer.setClearColor(old,alpha);
     }
+    const strength=uniform(0);
     const show=(samples:number)=>{
+
       try{
         const indirect=filter?.run(renderer,light,samples)??light;
         if(!material.fragmentNode){
           const a=texture(base),g=texture(guide),d=texture(direct);
           const color=d.rgb.add(texture(indirect).rgb.mul(a.rgb).mul(a.a.oneMinus()));
           const beauty=vec4(g.xyz.dot(g.xyz).greaterThan(.5).select(color,vec3(.025)),1);
-          material.fragmentNode=pass==='Albedo'?vec4(a.rgb,1):pass==='Normal'?vec4(g.xyz,1):
+          // Keep MSAA silhouettes and the scene background intact. Replace
+          // the preview's diffuse fill with the measured indirect lighting.
+          const live=texture(preview??direct).rgb;
+          const bounce=texture(indirect).rgb.sub(vec3(.22,.24,.27)).mul(a.rgb).mul(a.a.oneMinus());
+          // Avoid applying single-sample guide data over resolved silhouette pixels.
+          const edge=fwidth(g.xyz).length().add(fwidth(g.a).div(g.a.max(.1)).mul(5)).saturate();
+          const lit=live.add(bounce.mul(edge.oneMinus()).mul(strength).mul(.78)).max(live.mul(.4));
+          material.fragmentNode=preview?vec4(g.xyz.dot(g.xyz).greaterThan(.8).select(lit,live),1):
+            pass==='Albedo'?vec4(a.rgb,1):pass==='Normal'?vec4(g.xyz,1):
             pass==='Depth'?vec4(vec3(g.a),1):pass==='AO'?texture(ao):
             pass==='PNG'?renderOutput(beauty,AgXToneMapping,SRGBColorSpace):beauty;
         }
@@ -161,8 +170,19 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
         }
         signal.throwIfAborted();
         job?.update(frame+1);
-        if(!job&&(frame===0||frame%4===3||frame+1===settings.samples)){
-          show(frame+1);canvas.dataset.samples=String(frame+1);
+        // Accumulate off screen. Present one stable result instead of flashing
+        // noisy intermediate frames over an already antialiased viewport.
+        if(!job && frame+1===settings.samples){
+          show(frame+1);
+          const start=performance.now();
+          do{
+            const now=await new Promise<number>(resolve=>requestAnimationFrame(resolve));
+            signal.throwIfAborted();
+            const t=Math.max(0,Math.min(1,(now-start)/220));
+            strength.value=t*t*(3-2*t);
+            quad.render(renderer);
+          }while(strength.value<1);
+          canvas.dataset.samples=String(frame+1);
         }
       }
     }

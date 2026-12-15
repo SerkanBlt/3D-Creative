@@ -6,6 +6,7 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RenderPipeline } from 'three/webgpu';
 import { pass, vec4 } from 'three/tsl';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 
 export const renderLevels = ['wireframe','solid','realistic','photorealistic'] as const;
@@ -42,7 +43,7 @@ export class RenderLevels {
     }
     this.scene.environment=needsEnvironment ? this.environment!.texture : null;
     this.scene.environmentIntensity=isBake(level) ? .08 : .12;
-    this.renderer.toneMapping=realistic || level==='photorealistic' ? AgXToneMapping : NoToneMapping;
+    this.renderer.toneMapping=realistic || isBake(level) || level==='photorealistic' ? AgXToneMapping : NoToneMapping;
     if(plan)this.apply(plan);
   }
 
@@ -90,7 +91,7 @@ export class RenderLevels {
       ambient.resolutionScale=.5;
       ambient.samples.value=8;
       const factor=ambient.getTextureNode().r.mul(.45).add(.55);
-      this.pipeline=new RenderPipeline(renderer,vec4(color.rgb.mul(factor),color.a));
+      this.pipeline=new RenderPipeline(renderer,fxaa(vec4(color.rgb.mul(factor),color.a)));
     }
     this.occlusion!.radius.value=isBake(this.level)?.17:.32;
     this.pipeline.render();
