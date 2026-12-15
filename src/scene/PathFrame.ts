@@ -1,8 +1,10 @@
 import {MeshPhysicalNodeMaterial,AgXToneMapping,Color,DataTexture,HalfFloatType,Mesh,MeshBasicNodeMaterial,QuadMesh,RenderTarget,
   Scene,SRGBColorSpace,StorageTexture,UnsignedByteType,type Camera,type DirectionalLight,type Group,type Texture,type WebGPURenderer} from 'three/webgpu';
-import {fwidth,uniform,mrt,output,materialColor,normalWorld,positionView,vec4,vec3,texture,renderOutput,metalness} from 'three/tsl';
+import {fwidth,uniform,roughness,materialOpacity,mrt,output,materialColor,normalWorld,positionView,vec4,vec3,texture,renderOutput,metalness} from 'three/tsl';
+import {skyDistribution} from './skySampling';
 import {transportScene} from './transport';
 import shader from './transport.wgsl?raw';
+import type {LightHistory} from './LightHistory';
 import {Wavelet} from './Wavelet';
 import type {PhotoSettings} from './PhotoRenderer';
 
@@ -41,7 +43,7 @@ async function save(renderer:WebGPURenderer,target:RenderTarget,pass:OutputPass,
 }
 
 export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera,sun:DirectionalLight,env:Texture,
-  settings:PhotoSettings,signal:AbortSignal,job?:ExportJob,preview?:Texture){
+  settings:PhotoSettings,signal:AbortSignal,job?:ExportJob,preview?:Texture,temporal?:LightHistory){
   const backend=renderer.backend as unknown as {device:GPUDevice;get(t:Texture):{texture:GPUTexture}};
   const {device}=backend,canvas=renderer.domElement;
   if(!job)delete canvas.dataset.samples;
@@ -53,20 +55,26 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
   if(tracing && w*h*16>device.limits.maxStorageBufferBindingSize)throw Error('GPU bellek sınırı');
   sunCopy.shadow.autoUpdate=true;
   const glass=new Set<import("three/webgpu").MeshPhysicalNodeMaterial>();
-  scene.add(sunCopy,sunCopy.target);
-  scene.environment=env;
-  scene.environmentIntensity=.12;
+  // The live preview already supplies direct illumination. The guide pass
+  // needs surface attributes only, without a second shadow or environment pass.
+  if(job && (pass==='PNG'||pass==='Beauty')){
+    scene.add(sunCopy,sunCopy.target);
+    scene.environment=env;
+    scene.environmentIntensity=.12;
+  }
   for(const child of plan.children){
     if(!(child instanceof Mesh)||!child.visible)continue;
     // The live transmissive material reads a shared viewport texture. An
     // independent MRT snapshot must not resize it during an export.
     let surface=child.material;
     if(surface.transmission){
-      surface=new MeshPhysicalNodeMaterial({transparent:true,depthWrite:false,
+      surface=new MeshPhysicalNodeMaterial({transparent:false,depthWrite:true,
         opacity:1-surface.transmission,color:surface.color,roughness:surface.roughness,ior:surface.ior});
       glass.add(surface);
     }
     const m=new Mesh(child.geometry,surface);
+    m.userData.surfaceId=child.material.id;
+    m.userData.dielectric=!!child.material.transmission;
     m.userData.portal=child.userData.portal;
     m.castShadow=!child.material.transparent;
     m.receiveShadow=true;
@@ -95,7 +103,7 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
       // caused by reconstructing rays from a single half-float depth.
       const distance=positionView.z.negate().mul(8);
       renderer.setMRT(mrt({output,base:vec4(vec4(materialColor).rgb,metalness),
-        guide:vec4(normalWorld,positionView.z.negate()),depthParts:vec4(distance.floor(),distance.fract(),0,1)}));
+        guide:vec4(normalWorld,positionView.z.negate()),depthParts:vec4(distance.floor(),distance.fract(),roughness,materialOpacity)}));
       renderer.render(scene,view);
     }finally{
       renderer.setMRT(null);renderer.setRenderTarget(null);renderer.setClearColor(old,alpha);
@@ -107,7 +115,10 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
         const indirect=filter?.run(renderer,light,samples)??light;
         if(!material.fragmentNode){
           const a=texture(base),g=texture(guide),d=texture(direct);
-          const color=d.rgb.add(texture(indirect).rgb.mul(a.rgb).mul(a.a.oneMinus()));
+          const spec=texture(ao).gba;
+          const transmission=texture(depth).a.oneMinus().saturate();
+          const color=d.rgb.add(texture(indirect).rgb.mul(a.rgb).mul(a.a.oneMinus()))
+            .mul(transmission.oneMinus()).add(spec);
           const beauty=vec4(g.xyz.dot(g.xyz).greaterThan(.5).select(color,vec3(.025)),1);
           // Keep MSAA silhouettes and the scene background intact. Replace
           // the preview's diffuse fill with the measured indirect lighting.
@@ -115,10 +126,11 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
           const bounce=texture(indirect).rgb.sub(vec3(.22,.24,.27)).mul(a.rgb).mul(a.a.oneMinus());
           // Avoid applying single-sample guide data over resolved silhouette pixels.
           const edge=fwidth(g.xyz).length().add(fwidth(g.a).div(g.a.max(.1)).mul(5)).saturate();
-          const lit=live.add(bounce.mul(edge.oneMinus()).mul(strength).mul(.78)).max(live.mul(.4));
+          const correction=bounce.mul(.78).mul(transmission.oneMinus()).add(spec).sub(live.mul(transmission));
+          const lit=live.add(correction.mul(edge.oneMinus()).mul(strength)).max(live.mul(.32));
           material.fragmentNode=preview?vec4(g.xyz.dot(g.xyz).greaterThan(.8).select(lit,live),1):
             pass==='Albedo'?vec4(a.rgb,1):pass==='Normal'?vec4(g.xyz,1):
-            pass==='Depth'?vec4(vec3(g.a),1):pass==='AO'?texture(ao):
+            pass==='Depth'?vec4(vec3(g.a),1):pass==='AO'?vec4(vec3(texture(ao).r),1):
             pass==='PNG'?renderOutput(beauty,AgXToneMapping,SRGBColorSpace):beauty;
         }
         renderer.setRenderTarget(final);
@@ -130,7 +142,8 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
         layout:'auto',compute:{module:device.createShaderModule({code:shader}),entryPoint:'main'}}));
       const pipeline=await pipelines.get(device)!;
       signal.throwIfAborted();
-      const data=transportScene(scene);
+      const key=temporal?.key(scene,w,h,env.id,settings.bounces);
+      const data=temporal&&key?temporal.geometry(key,scene):transportScene(scene);
       const buffer=(size:number,usage:number,values?:Float32Array)=>{
         if(size>device.limits.maxStorageBufferBindingSize)throw Error('GPU bellek sınırı');
         const buffer=device.createBuffer({size,usage,mappedAtCreation:!!values});
@@ -139,26 +152,36 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
         return {buffer};
       };
       const storage=GPUBufferUsage.STORAGE;
-      const params=buffer(176,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
+      const params=buffer(320,GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST);
       const gpu=(t:Texture)=>backend.get(t).texture.createView({baseMipLevel:0,mipLevelCount:1});
       renderer.initTexture(env);renderer.initTexture(light);renderer.initTexture(ao);
+      const cdf=settings.sky==='file'?skyDistribution(env):new Float32Array([1]);
+      const previous=settings.denoise && temporal?.previous?.key===key?temporal?.previous:undefined;
       const resources=[...[data.faces,data.nodes,data.portals].map(v=>buffer(v.byteLength,storage,v)),
         params,gpu(guide),gpu(env),buffer(w*h*16,storage),gpu(light),gpu(ao),gpu(depth),
-        buffer(data.local.byteLength,storage,data.local),buffer(data.instances.byteLength,storage,data.instances)];
+        buffer(data.local.byteLength,storage,data.local),buffer(data.instances.byteLength,storage,data.instances),buffer(cdf.byteLength,storage,cdf),buffer(w*h*8,storage),
+        previous?.guide.createView()??gpu(guide),previous?.light.createView()??gpu(guide),gpu(base)];
       const bindings=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
         entries:resources.map((resource,binding)=>({binding,resource}))});
-      const values=new Float32Array(44),ints=new Uint32Array(values.buffer);
+      const values=new Float32Array(80),ints=new Uint32Array(values.buffer);
       view.matrixWorld.toArray(values);
       view.projectionMatrixInverse.toArray(values,16);
       sunCopy.position.clone().sub(sunCopy.target.position).normalize().toArray(values,32);
       sunCopy.color.clone().multiplyScalar(sunCopy.intensity).toArray(values,36);
       values[39]=settings.sky==='file'?1:.65;
       ints[41]=pass==='AO'?1:settings.bounces;ints[42]=data.count;
+      if(previous){
+        previous.view.toArray(values,44);previous.projection.toArray(values,60);
+        ints[76]=settings.samples;
+      }
       if(settings.denoise&&pass!=='AO')filter=new Wavelet(w,h,light,guide,base);
-      const rows=8*Math.max(1,Math.floor(65536/(8*w)));
+      // Keep each submission interruptible while avoiding a queue round-trip
+      // for every small tile on faster adapters.
+      let rows=8*Math.max(1,Math.floor(65536/(8*w)));
       for(let frame=0;frame<settings.samples;frame++){
         ints[40]=frame;
-        for(let start=0;start<h;start+=rows){
+        for(let start=0;start<h;){
+          const began=performance.now();
           signal.throwIfAborted();
           ints[43]=start;
           device.queue.writeBuffer(params.buffer,0,values);
@@ -167,6 +190,10 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
           compute.dispatchWorkgroups(Math.ceil(w/8),Math.ceil(Math.min(rows,h-start)/8));
           compute.end();device.queue.submit([encoder.finish()]);
           await device.queue.onSubmittedWorkDone();
+          start+=rows;
+          const ms=performance.now()-began;
+          if(ms<5 && rows*2*w<=262144)rows*=2;
+          else if(ms>13 && rows>8)rows=8*Math.max(1,Math.floor(rows/16));
         }
         signal.throwIfAborted();
         job?.update(frame+1);
@@ -182,6 +209,8 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
             strength.value=t*t*(3-2*t);
             quad.render(renderer);
           }while(strength.value<1);
+          if(temporal && key && settings.denoise)temporal.retain(device,key,view,backend.get(light).texture,backend.get(guide).texture);
+          canvas.dataset.reprojected=previous?'true':'false';
           canvas.dataset.samples=String(frame+1);
         }
       }

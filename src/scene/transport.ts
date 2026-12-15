@@ -17,7 +17,7 @@ export function transportScene(plan:Group|Scene){
     if(!(mesh instanceof Mesh)||!mesh.visible)continue;
     if(mesh.userData.portal)portals.push(...mesh.userData.portal);
     const g:BufferGeometry=mesh.geometry;
-    if(mesh.material.transparent||mesh.matrixWorld.determinant()===0)continue;
+    if(mesh.userData.dielectric||mesh.material.transparent||mesh.matrixWorld.determinant()===0)continue;
     const p=g.attributes.position,index=g.index;
     const key=[p.count,index?.count,p.getX(0),p.getY(0),p.getZ(0)].join('/');
     const group=groups.get(key)??[];

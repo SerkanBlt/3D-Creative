@@ -23,6 +23,7 @@ test('WebGPU hareket bittiğinde tam çözünürlükte birikir ve ayrı görünt
   const canvas=page.locator('.viewport canvas');
   await expect(canvas).toHaveAttribute('data-samples','1',{timeout:20000});
   // The left margin of the fixture contains only the reference grid.
+  await expect(canvas).toHaveAttribute('data-reprojected','false');
   const still=await canvas.screenshot({style:'.toolbar-stack,.render-tools,.stage-messages,.photo-panel{visibility:hidden}'});
   const shades=await page.evaluate(async png=>{
     const image=new Image();
@@ -41,6 +42,7 @@ test('WebGPU hareket bittiğinde tam çözünürlükte birikir ve ayrı görünt
   await expect.poll(()=>canvas.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(Math.floor(width/2));
   await page.keyboard.up('ArrowRight');
   await expect(canvas).toHaveAttribute('data-samples','1',{timeout:15000});
+  await expect(canvas).toHaveAttribute('data-reprojected','true');
   expect(await canvas.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(width);
   for(const pass of ['PNG','Albedo','Normal','Depth','AO','Beauty']){
     await panel.getByRole('combobox',{name:'Çıktı'}).selectOption(pass);

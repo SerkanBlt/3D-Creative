@@ -45,7 +45,16 @@ export class SceneManager {
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
   private readonly sky = new HemisphereLight('#edf3ff', '#7c6856', 1.55);
   private renderer = viewportRenderer();
-  private readonly batches = new RenderBatches(true);
+  private readonly originalBatches = new RenderBatches(true);
+  private readonly detailedBatches = new RenderBatches(true);
+  private get batches(){
+    return this.levels.level==='realistic'||this.levels.level==='photorealistic'
+      ? this.detailedBatches:this.originalBatches;
+  }
+  private releaseBatches(){
+    this.originalBatches.dispose();
+    this.detailedBatches.dispose();
+  }
   private readonly camera = new PerspectiveCamera(42);
   private levels = new RenderLevels(this.renderer,this.scene,this.camera);
   private bake?: SceneBake;
@@ -152,7 +161,7 @@ export class SceneManager {
     const next = createPlan(display);
     this.clearOutlines();
     if (this.plan) {
-      this.batches.dispose();
+      this.releaseBatches();
       this.levels.restore();
       this.scene.remove(this.plan);
       this.bake?.restoreSurfaces();
@@ -230,7 +239,8 @@ export class SceneManager {
 
   setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
     // Reuse the same GPU matrices and shadow casters when toggling display modes.
-    if(this.bake?.hasMap)this.batches.dispose();
+    if(this.bake?.hasMap)this.releaseBatches();
+    else if(level!==this.levels.level)this.detailedBatches.dispose();
     const keepSolidFrame=this.levels.level==='solid' && this.plan?.children.length;
     this.bake?.clear();
     this.bake=undefined;
@@ -951,7 +961,7 @@ export class SceneManager {
     }
     // The node backend only signals device loss. Release it while the
     // context is already lost so its dispose cannot invalidate a new one.
-    this.batches.dispose();
+    this.releaseBatches();
     this.levels.dispose();
     this.roomLens?.dispose();
     this.roomLens=undefined;
@@ -1081,7 +1091,7 @@ export class SceneManager {
     this.outlineMaterial.dispose();
     this.alignmentMaterial.dispose();
     this.sunlight.shadow.dispose();
-    this.batches.dispose();
+    this.releaseBatches();
     this.levels.dispose();
     if (this.plan) disposePlan(this.plan);
     this.renderer.domElement.removeEventListener('dblclick', this.toggleAtPointer);

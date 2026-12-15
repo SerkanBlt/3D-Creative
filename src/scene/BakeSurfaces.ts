@@ -105,15 +105,13 @@ function detailUV(mesh:Surface,kind:Grain){
   g.computeBoundingBox();
   const dimensions=g.boundingBox!.getSize(new Vector3());
   const vertical=kind==='timber' && dimensions.y>Math.max(dimensions.x,dimensions.z);
-  for(let i=0;i<position.count;i+=3){
+  for(let i=0;i<position.count;i++){
     const nx=Math.abs(normal.getX(i)),ny=Math.abs(normal.getY(i)),nz=Math.abs(normal.getZ(i));
     const top=ny>=nx && ny>=nz;
-    for(let j=i;j<i+3;j++){
-      const x=position.getX(j)*mesh.scale.x,y=position.getY(j)*mesh.scale.y,z=position.getZ(j)*mesh.scale.z;
-      const a=top || nz>=nx ? x:z,b=top?z:y;
-      uv[j*2]=(vertical?b:a)/tile+mesh.position.x*.37;
-      uv[j*2+1]=(vertical?a:b)/tile+mesh.position.z*.39;
-    }
+    const x=position.getX(i)*mesh.scale.x,y=position.getY(i)*mesh.scale.y,z=position.getZ(i)*mesh.scale.z;
+    const a=top || nz>=nx ? x:z,b=top?z:y;
+    uv[i*2]=(vertical?b:a)/tile;
+    uv[i*2+1]=(vertical?a:b)/tile;
   }
   g.setAttribute('uv2',new Float32BufferAttribute(uv,2));
 }
@@ -188,7 +186,7 @@ export class BakeSurfaces {
       q.point.distanceToSquared(mesh.position)<p.point.distanceToSquared(mesh.position)?q:p,undefined);
     const key=original.uuid+'-'+kind+'-'+(probe?.target.texture.id??0);
     const grain=kind==='timber'||kind==='brushed'||kind==='weave'||kind==='plaster'||kind==='hide'?kind:null;
-    if(grain)detailUV(mesh,grain);
+    if(grain && !mesh.geometry.hasAttribute('uv2'))detailUV(mesh,grain);
     let m=this.finishes.get(key);
     if(!m){
       if(kind==='screen' || kind==='case' || kind==='weave' || kind==='lacquer' || kind==='ceramic'){
@@ -233,8 +231,9 @@ export class BakeSurfaces {
       }
       switch(kind){
         case 'floor':
-          m.bumpMap=m.map;m.bumpScale=.0016;
-          m.roughness=original.userData.floor==='wood' ? .43 : Math.max(.25,m.roughness-.1);
+          m.bumpMap=m.map;
+          m.bumpScale=original.userData.floor==='marble'?.00032:.0016;
+          m.roughness=original.userData.floor==='wood' ? .43 : original.userData.floor==='marble'?.19:Math.max(.25,m.roughness-.1);
           break;
         case 'screen':m.roughness=.115;m.metalness=.24;break;
         case 'case':m.roughness=.17;m.metalness=.28;break;
@@ -263,10 +262,10 @@ export class BakeSurfaces {
     mesh.material=m;
   }
 
-  restore(){
+  restore(keepDetailUV=false){
     for(const [mesh,material] of this.bindings){
       mesh.material=material;
-      mesh.geometry.deleteAttribute('uv2');
+      if(!keepDetailUV)mesh.geometry.deleteAttribute('uv2');
     }
     this.bindings.clear();
     for(const mat of this.finishes.values())mat.dispose();

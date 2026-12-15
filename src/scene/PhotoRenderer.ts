@@ -5,6 +5,7 @@ import {
 } from 'three/webgpu';
 import { texture } from 'three/tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import {LightHistory} from './LightHistory';
 import {pathFrame,type OutputPass} from './PathFrame';
 
 export interface PhotoSettings {
@@ -53,6 +54,7 @@ export class PhotoRenderer {
   private timer=0;
   private revision=0;
   private output?:AbortController;
+  private temporal=new LightHistory();
   private live?:AbortController;
   private pending=0;
   private cancelLive(){
@@ -111,6 +113,7 @@ export class PhotoRenderer {
   prepare(plan:Group|undefined,sun:DirectionalLight,settings:PhotoSettings){
     clearTimeout(this.timer);
     const id=++this.revision;
+    this.temporal.dispose();
     this.stopExport();
     this.prepared=false;
     if(!plan?.children.length){
@@ -178,7 +181,7 @@ export class PhotoRenderer {
     const env=this.environment;
     this.pending=window.setTimeout(()=>{
       if(job.signal.aborted)return;
-      void pathFrame(this.renderer,plan,camera,sun,env,settings,job.signal,undefined,this.base.texture).catch(e=>{
+      void pathFrame(this.renderer,plan,camera,sun,env,settings,job.signal,undefined,this.base.texture,this.temporal).catch(e=>{
         if(!job.signal.aborted){console.error(e);this.status('Işın izleme başlatılamadı. Önizleme açık.',true);}
       });
     },80);
@@ -202,6 +205,7 @@ export class PhotoRenderer {
   }
 
   dispose(){
+    this.temporal.dispose();
     this.base.dispose();this.screen.dispose();
     clearTimeout(this.timer);
     this.revision++;
