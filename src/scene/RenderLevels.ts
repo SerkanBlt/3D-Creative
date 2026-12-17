@@ -8,7 +8,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RenderPipeline } from 'three/webgpu';
 import {ssgi} from 'three/addons/tsl/display/SSGINode.js';
 import {ssr} from 'three/addons/tsl/display/SSRNode.js';
-import { pass, vec4, getNormalFromDepth, convertToTexture, uv, uniform, output, roughness, metalness } from 'three/tsl';
+import { mrt, normalView, pass, vec4, getNormalFromDepth, convertToTexture, uv, uniform, output, roughness, metalness } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 
@@ -107,18 +107,25 @@ export class RenderLevels {
     const screenLighting=hybrid || this.level==='realistic' && 'device' in renderer.backend;
     if(!this.pipeline){
       const view=this.scenePass=pass(scene,camera,{samples:0});
+      if(hybrid)view.setMRT(mrt({output,normal:vec4(normalView,1)}));
       const color=view.getTextureNode('output');
       if(screenLighting){
-        // The beauty pass keeps transmission and the grid. Reconstruct
-        // view-space normals from its depth, gloss is in opaque alpha.
+        // Differencing depth at grazing angles makes flat glass look rippled.
+        // Hybrid reads the actual view normal stored alongside the color.
         const depth=view.getTextureNode('depth');
         const depthTexture=depth.value as unknown as Parameters<typeof getNormalFromDepth>[1];
-        const surface=this.normals=convertToTexture(vec4(getNormalFromDepth(uv(),depthTexture,uniform(camera.projectionMatrixInverse)),1));
+        const surface=hybrid ? view.getTextureNode('normal')
+          : (this.normals=convertToTexture(vec4(getNormalFromDepth(uv(),depthTexture,uniform(camera.projectionMatrixInverse)),1)));
         // Transmission already samples the viewport. Exclude fully opaque
         // alpha from non-PBR objects and soften rough reflections.
-        const gloss=hybrid?color.a.lessThan(.99).select(color.a,0):color.a;
-        const reflection=this.reflection=ssr(color,depth,surface,gloss,hybrid?gloss.oneMinus().mul(.6):null,camera);
-        reflection.resolutionScale=.5;reflection.quality.value=.22;
+        const glossy=color.a.greaterThan(.02).and(color.a.lessThan(.99));
+        const gloss=hybrid?glossy.select(color.a,0):color.a;
+        // SSRNode uses LOD = 4 * roughness². Resolve the gaps between ray
+        // samples in the filtered mips, without blurring the scene.
+        const spread=hybrid?gloss.oneMinus().mul(.6).max(.38):null;
+        const reflection=this.reflection=ssr(color,depth,surface,gloss,spread,camera);
+        reflection.resolutionScale=.5;
+        reflection.quality.value=hybrid ? .55 : .22;
         reflection.maxDistance.value=4;reflection.thickness.value=.08;
         let lit=color.rgb.add(reflection.rgb);
         if(!hybrid){

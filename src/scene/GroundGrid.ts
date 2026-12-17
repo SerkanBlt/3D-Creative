@@ -24,7 +24,8 @@ export class GroundGrid extends Mesh<PlaneGeometry, MeshBasicNodeMaterial> {
     const color=axis.y.greaterThanEqual(axis.x).select(rgb(new Color('#bc5757')),rgb(new Color('#488659')));
     const far=smoothstep(this.radius.mul(.28),this.radius.mul(.86),distance(ground,cameraPosition.xz)).oneMinus();
     const edge=smoothstep(.70,.98,max(abs(positionLocal.x),abs(positionLocal.z))).oneMinus();
-    this.material.fragmentNode=vec4(mix(this.ink,color,strength),max(lines,strength.mul(.78)).mul(mix(float(1),far.mul(edge),this.horizon)));
+    // Keep the renderer's additional MRT outputs when drawing the grid.
+    this.material.outputNode=vec4(mix(this.ink,color,strength),max(lines,strength.mul(.78)).mul(mix(float(1),far.mul(edge),this.horizon)));
     this.position.y=-.012;
   }
 
