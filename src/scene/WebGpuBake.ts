@@ -59,7 +59,7 @@ async function denoise(pixels:Uint8Array<ArrayBuffer>,atlas:ReturnType<typeof ba
   }
 }
 
-export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map:LightMap)=>void,
+export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:((map:LightMap)=>void)|undefined,
   progress:(label:string)=>void){
   signal.throwIfAborted();
   const key=JSON.stringify(input);
@@ -159,7 +159,7 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:(map
       if(!pixels.some((v,i)=>i%4===3 && v===255))throw new Error('WebGPU ışık haritası oluşturulamadı.');
       return {pixels,size,uv};
     }
-    preview(await render(4));
+    preview?.(await render(4));
     const map=await render(24);
     signal.throwIfAborted();
     cache={key,map};

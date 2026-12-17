@@ -31,7 +31,7 @@ try{
   await p.getByRole('button',{name:'3D Orbit',exact:true}).click();
   if(photo){
     await p.getByRole('button',{name:'Photorealistic',exact:true}).click();
-    await p.waitForFunction(()=>Number(document.querySelector('canvas')?.dataset.samples)>0,null,{timeout:60000});
+    await p.waitForFunction(()=>document.querySelector('canvas')?.dataset.hybrid==='ready',null,{timeout:60000});
   }
   await p.waitForTimeout(1800);
   const stats=()=>canvas.evaluate(c=>[c.width,c.height,+c.dataset.profile]);
@@ -49,7 +49,7 @@ try{
   }));
   await p.keyboard.up('ArrowRight');
   await p.waitForTimeout(600);
-  if(photo)await p.waitForFunction(()=>Number(document.querySelector('canvas')?.dataset.samples)>0,null,{timeout:60000});
+  if(photo)await p.waitForFunction(()=>document.querySelector('canvas')?.dataset.hybrid==='ready',null,{timeout:60000});
   if(!path&&times[0][3]<2e6)throw Error('Missing geometry '+times[0]);
   const elapsed=times.at(-1)[0]-times[0][0];
   console.log('moving',times[0].slice(1,4),'fps',(times.at(-1)[4]-times[0][4])*1000/elapsed,'settled',await stats());

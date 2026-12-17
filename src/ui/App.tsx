@@ -376,6 +376,7 @@ export function App() {
           <div className="render-tools">
             <div role="group" aria-label="Render modu">
               {renderLevels.map(level=><IconButton key={level} icon={level} label={level[0].toUpperCase()+level.slice(1)}
+                loading={level==='photorealistic' && renderLevel===level && !!bake.busy}
                 aria-pressed={renderLevel===level} aria-expanded={level==='photorealistic'?photoOpen:undefined}
                 onClick={()=>{
                   setPhotoOpen(level==='photorealistic' && renderLevel===level && !photoOpen);

@@ -169,6 +169,7 @@ export class SceneManager {
     }
     this.scene.add(next);
     this.plan = next;
+    this.levels.apply(next);
     if(this.bake){
       if(!sceneChanged || (!resetView && this.project && canRebindBake(this.project,project)))
         this.bake.apply(next);
@@ -177,7 +178,6 @@ export class SceneManager {
     this.project = project;
     const motions = next.children.flatMap(mesh => mesh.userData.opening ? [mesh.userData.opening as OpeningMotion] : []);
     this.bounds.setFromObject(next);
-    this.levels.apply(next);
     this.openings.apply(motions, animate && !resetView && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (this.mode === 'flight') this.updateColliders();
     if (this.bounds.isEmpty()) this.bounds.set(new Vector3(-2, 0, -2), new Vector3(2, 1, 2));
@@ -255,6 +255,14 @@ export class SceneManager {
     const shadow=this.sunlight.shadow;
     shadow.radius=isBake(level) ? 4 : level==='realistic'||level==='photorealistic' ? 3 : 1;
     this.refreshShadows();
+    delete this.renderer.domElement.dataset.hybrid;
+    if(level==='photorealistic' && 'device' in this.renderer.backend){
+      this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,status=>{
+        this.renderer.domElement.dataset.hybrid=status.ready?'ready':status.busy?'working':'error';
+        report?.(status);
+      },()=>{this.detailedBatches.dispose();this.draw();},true);
+      if(keepSolidFrame)return;
+    }
     if(isBake(level) && report){
       this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,report,this.draw);
       // Keep the current solid image until the preview arrives. Rendering
@@ -271,7 +279,8 @@ export class SceneManager {
     this.photoSettings=settings;
     if(this.levels.level!=='photorealistic')return;
     this.renderer.toneMappingExposure=settings.exposure;
-    if(this.photo && previous && previous.sky===settings.sky && previous.hdr===settings.hdr && previous.scale===settings.scale){
+    this.levels.reflectionScale=settings.scale;
+    if(this.photo && previous && previous.sky===settings.sky && previous.hdr===settings.hdr){
       this.draw();
       return;
     }
@@ -286,7 +295,7 @@ export class SceneManager {
   }
 
   private preparePhoto(){
-    if(this.photoSettings)this.photo?.prepare(this.plan,this.sunlight,this.photoSettings);
+    if(this.photoSettings)this.photo?.prepare(()=>this.plan,this.photoSettings,this.bake);
   }
 
   renderPhoto(edge=0,pass:import("./PathFrame").OutputPass="PNG"){
@@ -459,11 +468,6 @@ export class SceneManager {
 
   private endPick = (event: PointerEvent) => {
     this.planTouches.delete(event.pointerId);
-    if(this.moving && this.mode==="orbit"){
-      window.clearTimeout(this.settle);
-      this.moving=false;
-      this.draw();
-    }
     if (this.mode === 'flight') return;
     if (this.drag) {
       if (this.drag.pointerId !== event.pointerId || event.button !== 0) return;
@@ -918,12 +922,6 @@ export class SceneManager {
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.updatePlanProjection(aspect);
-    // Fitting the plan or resizing the viewport is a single still frame.
-    window.clearTimeout(this.settle);
-    this.moving=false;
-    this.camera.updateMatrix();
-    this.lastView.copy(this.camera.matrix);
-    this.lastProjection.copy(this.camera.projectionMatrix);
     this.draw();
   };
 
@@ -992,34 +990,17 @@ export class SceneManager {
     }
   };
 
-  private lastView = new Matrix4();
-  private lastProjection = new Matrix4();
-  private settle=0;
-  private moving=false;
   private pixelRatio(){
     const native=Math.min(window.devicePixelRatio,2);
     // Supersample technical views on 1x screens without multiplying the cost
     // on HiDPI displays or large desktop windows.
     if(!('device' in this.renderer.backend))return native;
-    if(this.levels.level!=='photorealistic'||this.mode==='plan'){
-      const pixels=Math.max(1,this.host.clientWidth*this.host.clientHeight);
-      return Math.max(native,Math.min(1.5,Math.sqrt(2400000/pixels)));
-    }
-    return this.moving ? native*.5 : native;
+    const pixels=Math.max(1,this.host.clientWidth*this.host.clientHeight);
+    return Math.max(native,Math.min(1.5,Math.sqrt(2400000/pixels)));
   }
 
   private updateResolution(){
-    const {camera,renderer}=this;
-    if(this.mode!=='plan' && (!camera.matrix.equals(this.lastView)||!camera.projectionMatrix.equals(this.lastProjection))){
-      this.lastView.copy(camera.matrix);
-      this.lastProjection.copy(camera.projectionMatrix);
-      this.moving=true;
-      window.clearTimeout(this.settle);
-      this.settle=window.setTimeout(()=>{
-        this.moving=false;
-        this.draw();
-      },100);
-    }
+    const {renderer}=this;
     const ratio=this.pixelRatio();
     if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
   }
@@ -1045,7 +1026,6 @@ export class SceneManager {
         this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
       } else {
         if(this.mode==='plan')this.renderer.render(this.scene,this.top);
-        else if(this.photo && !this.moving && !this.drag)this.photo.preview(this.camera);
         else this.levels.render(this.shadows && !!this.plan?.children.length);
       }
     }finally{
@@ -1060,13 +1040,10 @@ export class SceneManager {
       canvas.dataset.profile=String(this.renderer.info.render.triangles);
       canvas.dataset.frames=String(Number(canvas.dataset.frames??0)+1);
     }
-    this.photo?.refine(this.moving || this.mode==='plan' || !!this.drag || (this.mode==="flight" && this.flight.roomLens>0),
-      this.plan,this.camera,this.sunlight,this.photoSettings);
     this.projectionListener?.();
   };
 
   dispose() {
-    window.clearTimeout(this.settle);
     this.bake?.clear();
     this.photoRevision++;
     this.photo?.dispose();

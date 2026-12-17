@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
-test('WebGPU hareket bittiğinde tam çözünürlükte birikir ve ayrı görüntü katmanları verir',async({page})=>{
+test('Hibrit mod hareket boyunca ışığı ve çözünürlüğü korur ve ayrı görüntü katmanları verir',async({page})=>{
   test.setTimeout(90000);
   page.setDefaultTimeout(15000);
   await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
@@ -21,9 +21,12 @@ test('WebGPU hareket bittiğinde tam çözünürlükte birikir ve ayrı görünt
   await panel.getByLabel('Örnek sayısı').selectOption('1');
   await panel.getByLabel('PNG · uzun kenar').selectOption('1024');
   const canvas=page.locator('.viewport canvas');
-  await expect(canvas).toHaveAttribute('data-samples','1',{timeout:20000});
+  await expect(canvas).toHaveAttribute('data-hybrid','ready',{timeout:20000});
   // The left margin of the fixture contains only the reference grid.
-  await expect(canvas).toHaveAttribute('data-reprojected','false');
+  await canvas.evaluate(c=>{
+    c.dataset.profile='';
+    new MutationObserver(()=>c.dataset.rebaked='yes').observe(c,{attributeFilter:['data-hybrid']});
+  });
   const still=await canvas.screenshot({style:'.toolbar-stack,.render-tools,.stage-messages,.photo-panel{visibility:hidden}'});
   const shades=await page.evaluate(async png=>{
     const image=new Image();
@@ -39,10 +42,13 @@ test('WebGPU hareket bittiğinde tam çözünürlükte birikir ve ayrı görünt
   const width=await canvas.evaluate(c=>(c as HTMLCanvasElement).width);
   await canvas.focus();
   await page.keyboard.down('ArrowRight');
-  await expect.poll(()=>canvas.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(Math.floor(width/2));
+  await expect.poll(()=>canvas.evaluate(c=>Number(c.dataset.frames))).toBeGreaterThan(5);
+  expect(await canvas.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(width);
   await page.keyboard.up('ArrowRight');
-  await expect(canvas).toHaveAttribute('data-samples','1',{timeout:15000});
-  await expect(canvas).toHaveAttribute('data-reprojected','true');
+  await expect(canvas).toHaveAttribute('data-hybrid','ready',{timeout:15000});
+  await page.waitForTimeout(400);
+  await expect(canvas).not.toHaveAttribute('data-rebaked','yes');
+  await expect(canvas).not.toHaveAttribute('data-samples',/.+/);
   expect(await canvas.evaluate(c=>(c as HTMLCanvasElement).width)).toBe(width);
   for(const pass of ['PNG','Albedo','Normal','Depth','AO','Beauty']){
     await panel.getByRole('combobox',{name:'Çıktı'}).selectOption(pass);

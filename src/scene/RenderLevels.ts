@@ -25,6 +25,7 @@ export class RenderLevels {
   private readonly hidden = new MeshBasicNodeMaterial({visible:false});
   private surfaces=new BakeSurfaces();
   private environment?: RenderTarget;
+  reflectionScale=.75;
   private pipeline?:RenderPipeline;
   private illumination?:ReturnType<typeof ssgi>;
   private normals?:ReturnType<typeof convertToTexture>;
@@ -38,6 +39,7 @@ export class RenderLevels {
   set(level:RenderLevel,plan?:Group) {
     if(this.level===level)return;
     this.restore();
+    this.releasePipeline();
     this.level=level;
     const realistic=level==='realistic';
     const needsEnvironment=realistic || isBake(level);
@@ -60,7 +62,7 @@ export class RenderLevels {
       for(const mesh of plan.children){
         if(mesh instanceof Mesh && mesh.material.isMeshStandardMaterial && !mesh.material.transparent){
           this.surfaces.apply(mesh);
-          if(this.level==='realistic')mesh.material.outputNode=vec4(output.rgb,roughness.oneMinus().pow(3).mul(.65).add(metalness.mul(.6)).saturate());
+          if('device' in this.renderer.backend)mesh.material.outputNode=vec4(output.rgb,roughness.oneMinus().pow(3).mul(.65).add(metalness.mul(.6)).saturate());
         }
       }
     }
@@ -97,12 +99,12 @@ export class RenderLevels {
 
   render(shadows:boolean){
     const {renderer,scene,camera}=this;
-    if(!shadows || (this.level!=='realistic' && !isBake(this.level))){
+    const hybrid=this.level==='photorealistic' && 'device' in renderer.backend;
+    if(!hybrid && (!shadows || (this.level!=='realistic' && !isBake(this.level)))){
       renderer.render(scene,camera);
       return;
     }
-    const screenLighting=this.level==='realistic' && 'device' in renderer.backend;
-    if(this.pipeline && !!this.illumination!==screenLighting)this.releasePipeline();
+    const screenLighting=hybrid || this.level==='realistic' && 'device' in renderer.backend;
     if(!this.pipeline){
       const view=this.scenePass=pass(scene,camera,{samples:0});
       const color=view.getTextureNode('output');
@@ -112,19 +114,25 @@ export class RenderLevels {
         const depth=view.getTextureNode('depth');
         const depthTexture=depth.value as unknown as Parameters<typeof getNormalFromDepth>[1];
         const surface=this.normals=convertToTexture(vec4(getNormalFromDepth(uv(),depthTexture,uniform(camera.projectionMatrixInverse)),1));
-        const gi=this.illumination=ssgi(color,depth,surface,camera);
-        gi.sliceCount.value=2;gi.stepCount.value=6;
-        gi.radius.value=1.4;gi.thickness.value=.12;
-        gi.giIntensity.value=2;gi.aoIntensity.value=.75;
-        gi.useTemporalFiltering=false;
-        const scalable=gi as typeof gi & {setSize:(w:number,h:number)=>void};
-        const resize=scalable.setSize.bind(gi);
-        scalable.setSize=(w,h)=>resize(Math.ceil(w/2),Math.ceil(h/2));
-        const reflection=this.reflection=ssr(color,depth,surface,color.a,null,camera);
+        // Transmission already samples the viewport. Exclude fully opaque
+        // alpha from non-PBR objects and soften rough reflections.
+        const gloss=hybrid?color.a.lessThan(.99).select(color.a,0):color.a;
+        const reflection=this.reflection=ssr(color,depth,surface,gloss,hybrid?gloss.oneMinus().mul(.6):null,camera);
         reflection.resolutionScale=.5;reflection.quality.value=.22;
         reflection.maxDistance.value=4;reflection.thickness.value=.08;
-        const indirect=gi.rgb.mul(color.rgb).min(color.rgb.mul(.38));
-        const lit=color.rgb.mul(gi.a.mul(.55).add(.45)).add(indirect).add(reflection.rgb);
+        let lit=color.rgb.add(reflection.rgb);
+        if(!hybrid){
+          const gi=this.illumination=ssgi(color,depth,surface,camera);
+          gi.sliceCount.value=2;gi.stepCount.value=6;
+          gi.radius.value=1.4;gi.thickness.value=.12;
+          gi.giIntensity.value=2;gi.aoIntensity.value=.75;
+          gi.useTemporalFiltering=false;
+          const scalable=gi as typeof gi & {setSize:(w:number,h:number)=>void};
+          const resize=scalable.setSize.bind(gi);
+          scalable.setSize=(w,h)=>resize(Math.ceil(w/2),Math.ceil(h/2));
+          const indirect=gi.rgb.mul(color.rgb).min(color.rgb.mul(.38));
+          lit=color.rgb.mul(gi.a.mul(.55).add(.45)).add(indirect).add(reflection.rgb);
+        }
         this.pipeline=new RenderPipeline(renderer,fxaa(vec4(color.rgb.add(lit.sub(color.rgb).mul(depth.r.lessThan(1).select(1,0))),1)));
       }else{
         const ambient=this.occlusion=ao(view.getTextureNode('depth'),null as unknown as Parameters<typeof ao>[1],camera);
@@ -135,6 +143,7 @@ export class RenderLevels {
       }
     }
     if(this.occlusion)this.occlusion.radius.value=isBake(this.level)?.17:.32;
+    if(hybrid && this.reflection)this.reflection.resolutionScale=this.reflectionScale;
     this.pipeline.render();
   }
 

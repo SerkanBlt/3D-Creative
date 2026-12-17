@@ -47,7 +47,7 @@ export class SceneBake {
   }
 
   constructor(private renderer:WebGPURenderer,private sun:DirectionalLight,private sky:HemisphereLight,
-    private report:(status:BakeStatus)=>void,private draw:()=>void){}
+    private report:(status:BakeStatus)=>void,private draw:()=>void,private hybrid=false){}
 
   clear(label?:string){
     window.clearTimeout(this.watchdog);
@@ -95,13 +95,14 @@ export class SceneBake {
       m.needsUpdate=true;
       this.materials.add(m);
     }
+    this.sky.visible=false;
+    if(this.hybrid)return;
     this.details.capture(plan,this.renderer);
     for(const mesh of meshes)this.details.apply(mesh);
     for(const mesh of plan.children){
       if(mesh instanceof Mesh && mesh.material instanceof MeshStandardNodeMaterial && mesh.material.transparent)
         this.details.apply(mesh);
     }
-    this.sky.visible=false;
   }
 
   async start(getPlan:()=>Group|undefined){
@@ -151,7 +152,7 @@ export class SceneBake {
           bind(texture,uv);
         }
       };
-      update(await webGpuBake(input,signal,update,progress));
+      update(await webGpuBake(input,signal,this.hybrid?undefined:update,progress));
       if(id===this.revision && this.map)this.report({label:'WebGPU Bake · Gezinmeye hazır',ready:true});
     }catch(error){
       if(id!==this.revision)return;

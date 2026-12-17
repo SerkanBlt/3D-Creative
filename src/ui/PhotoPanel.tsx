@@ -62,7 +62,7 @@ export function PhotoPanel({scene,open,onClose}:{scene:RefObject<SceneManager|nu
         </select></label>
       </fieldset>
       <div className="photo-file">
-        <small>{exporting?'Çıktı ilk kadrajı korur. Gezinmeye devam edebilirsiniz.':'WebGPU ile 3D görünümde kamera durduğunda ışın izleme başlar.'}</small>
+        <small>{exporting?'Çıktı ilk kadrajı korur. Gezinmeye devam edebilirsiniz.':'WebGPU sahne ışığını bir kez hesaplar. Tam ışın izleme çıktı alırken çalışır.'}</small>
         {exporting?<IconButton icon="stop" label="Çıktıyı iptal et" onClick={()=>scene.current?.renderPhoto()}/>:
           <IconButton icon="download" label={pass+" oluştur"} disabled={busy||error||!(label==='Gezinmeye hazır'||label.endsWith(' hazır'))} onClick={()=>scene.current?.renderPhoto(edge,pass)}/>}
       </div>

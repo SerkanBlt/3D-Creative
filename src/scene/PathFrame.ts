@@ -54,7 +54,7 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
   const tracing=pass==='Beauty'||pass==='PNG'||pass==='AO';
   if(tracing && w*h*16>device.limits.maxStorageBufferBindingSize)throw Error('GPU bellek sınırı');
   sunCopy.shadow.autoUpdate=true;
-  const glass=new Set<import("three/webgpu").MeshPhysicalNodeMaterial>();
+  const snapshots=new Set<import("three/webgpu").MeshPhysicalNodeMaterial>();
   // The live preview already supplies direct illumination. The guide pass
   // needs surface attributes only, without a second shadow or environment pass.
   if(job && (pass==='PNG'||pass==='Beauty')){
@@ -70,7 +70,18 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
     if(surface.transmission){
       surface=new MeshPhysicalNodeMaterial({transparent:false,depthWrite:true,
         opacity:1-surface.transmission,color:surface.color,roughness:surface.roughness,ior:surface.ior});
-      glass.add(surface);
+      snapshots.add(surface);
+    }else if(surface.lightMap || surface.outputNode){
+      // The export computes indirect lighting itself and uses alpha for MRT data.
+      surface=new MeshPhysicalNodeMaterial({
+        color:surface.color,map:surface.map,side:surface.side,
+        roughness:surface.roughness,roughnessMap:surface.roughnessMap,
+        metalness:surface.metalness,metalnessMap:surface.metalnessMap,
+        bumpMap:surface.bumpMap,bumpScale:surface.bumpScale,normalMap:surface.normalMap,
+        emissive:surface.emissive,emissiveIntensity:surface.emissiveIntensity,
+        clearcoat:surface.clearcoat??0,clearcoatRoughness:surface.clearcoatRoughness??0,
+      });
+      snapshots.add(surface);
     }
     const m=new Mesh(child.geometry,surface);
     m.userData.surfaceId=child.material.id;
@@ -217,7 +228,7 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
     }
     if(job&&final){show(settings.samples);await save(renderer,final,pass,signal);}
   }finally{
-    glass.forEach(m=>m.dispose());
+    snapshots.forEach(m=>m.dispose());
     buffers.forEach(b=>b.destroy());
     filter?.dispose();material.dispose();final?.dispose();target.dispose();light.dispose();ao.dispose();sunCopy.dispose();
   }
