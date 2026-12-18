@@ -98,9 +98,8 @@ export class PhotoRenderer {
           await bake.start(getPlan);
           if(id!==this.revision)return;
           if(!bake.hasMap)throw Error('Bake');
-        }
+        }else this.redraw();
         this.prepared=true;
-        this.redraw();
         this.status('Gezinmeye hazır');
       }catch(e){
         if(id!==this.revision)return;

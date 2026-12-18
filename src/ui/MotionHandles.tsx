@@ -1,3 +1,4 @@
+import { handleLayout } from './handleLayout';
 import { Vector3 } from 'three';
 import type { PointerEvent } from 'react';
 import { round, type Pose, type Size, type Target } from '../project/motion';
@@ -31,12 +32,13 @@ export function MotionHandles({target,pose,scene,change,cancel}:Props) {
   const f=target.frame;
   const matrix=motionMatrix(target,pose);
   const angle=f.a*Math.PI/180;
-  function project(u:number,v:number,height:number) {
+  function project(u:number,v:number,height:number,allowOutside=false) {
     const point=new Vector3(f.x+u*Math.cos(angle)-v*Math.sin(angle),f.z+height,
       f.y+u*Math.sin(angle)+v*Math.cos(angle)).applyMatrix4(matrix);
-    return scene.projectPlanPoint(point.x,point.z,point.y);
+    return scene.projectPlanPoint(point.x,point.z,point.y,allowOutside);
   }
   const center=project(0,0,f.h/2);
+  const place=handleLayout(scene.viewportWidth,scene.viewportHeight,center);
   const meters=scene.planMetersPerPixel(pose.x,pose.y,pose.z+pose.h!/2);
   function adjust(axis:Axis,amount:number) {
     const value=round(pose[axis]!+amount);
@@ -72,14 +74,15 @@ export function MotionHandles({target,pose,scene,change,cancel}:Props) {
   }
   return <div className="transform-handles" role="group" aria-label="Animasyon dönüşüm tutamaçları">
     {controls.map(([axis,label,icon,ox,oy])=>{
-      const point=project(axis==='w'?f.w/2:0,axis==='d'?f.d/2:0,axis==='h'||axis==='rz'?f.h:f.h/2);
+      const point=project(axis==='w'?f.w/2:0,axis==='d'?f.d/2:0,axis==='h'||axis==='rz'?f.h:f.h/2,!!center)??center;
       if(!point)return null;
       const dx=point.x-(center?.x??point.x),dy=point.y-(center?.y??point.y);
       const length=Math.hypot(dx,dy);
       const ux=length>2?dx/length:axis==='w'?1:0,uy=length>2?dy/length:axis==='d'?1:0;
       const edge=axis==='w'||axis==='d';
+      const position=place(point.x+(edge?ux*22:ox),point.y+(edge?uy*22:oy));
       return <IconButton key={axis} icon={icon} label={label} className="transform-handle"
-        style={{left:point.x+(edge?ux*22:ox),top:point.y+(edge?uy*22:oy)}}
+        style={{left:position.x,top:position.y}}
         onPointerDown={e=>begin(e,axis,ux,uy)}
         onClick={e=>{if(!e.detail&&axis==='rz')change(adjust(axis,90),true);}}
         onKeyDown={e=>{

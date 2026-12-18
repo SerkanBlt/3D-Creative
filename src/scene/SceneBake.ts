@@ -153,6 +153,12 @@ export class SceneBake {
         }
       };
       update(await webGpuBake(input,signal,this.hybrid?undefined:update,progress));
+      // Material pipelines and shadow passes are submitted asynchronously.
+      // A bound map alone does not mean that the first frame has finished.
+      if(id===this.revision && this.map){
+        const backend=this.renderer.backend as unknown as {device?:GPUDevice};
+        await backend.device?.queue.onSubmittedWorkDone();
+      }
       if(id===this.revision && this.map)this.report({label:'WebGPU Bake · Gezinmeye hazır',ready:true});
     }catch(error){
       if(id!==this.revision)return;

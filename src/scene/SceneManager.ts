@@ -264,7 +264,7 @@ export class SceneManager {
       this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,status=>{
         this.renderer.domElement.dataset.hybrid=status.ready?'ready':status.busy?'working':'error';
         report?.(status);
-      },()=>{this.detailedBatches.dispose();this.draw();},true);
+      },()=>{this.detailedBatches.dispose();this.drawPreparedFrame();},true);
       if(keepSolidFrame)return;
     }
     if(isBake(level) && report){
@@ -753,11 +753,13 @@ export class SceneManager {
 
   get viewportWidth() { return this.host.clientWidth; }
 
-  projectPlanPoint(x: number, y: number, elevation: number) {
+  get viewportHeight() { return this.host.clientHeight; }
+
+  projectPlanPoint(x: number, y: number, elevation: number, allowOutside=false) {
     const camera = this.mode === 'plan' ? this.top : this.camera;
     const point = new Vector3(x, elevation, y).project(camera);
     if (point.z < -1 || point.z > 1 || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-    if (Math.abs(point.x) > 1.1 || Math.abs(point.y) > 1.1) return;
+    if (!allowOutside && (Math.abs(point.x) > 1.1 || Math.abs(point.y) > 1.1)) return;
     return { x: (point.x + 1) * this.host.clientWidth / 2, y: (1 - point.y) * this.host.clientHeight / 2 };
   }
 
@@ -1091,6 +1093,17 @@ export class SceneManager {
     const {renderer}=this;
     const ratio=this.pixelRatio();
     if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+  }
+
+  private drawPreparedFrame(){
+    // Compile the selection line with the actual MRT and depth formats.
+    // A zero-length segment has no coverage and cannot change the image.
+    const geometry=new BufferGeometry().setFromPoints([new Vector3(),new Vector3()]);
+    const line=new LineSegments(geometry,this.outlineMaterial);
+    line.frustumCulled=false;
+    this.scene.add(line);
+    try{this.draw();}
+    finally{line.removeFromParent();geometry.dispose();}
   }
 
   private draw = () => {

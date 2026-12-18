@@ -1,3 +1,4 @@
+import { handleLayout } from './handleLayout';
 import { snapResize } from '../project/alignment';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Selection } from '../project/architecture';
@@ -53,6 +54,8 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         return;
       }
       const angle = target.a * Math.PI / 180;
+      const center = scene.projectPlanPoint(target.x, target.y, target.z + target.h / 2);
+      const place=handleLayout(scene.viewportWidth,scene.viewportHeight,center);
       const points = target.handles.flatMap(handle => {
         if (onlyRotation && handle !== 'rotate') return [];
         const horizontal = handle === 'left' || handle === 'right';
@@ -60,9 +63,8 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         const v = handle === 'front' || handle === 'back' ? target.d / 2 * (handle === 'back' ? -1 : 1) : 0;
         const atTop = handle === 'height' || handle === 'rotate';
         const point = scene.projectPlanPoint(target.x + u * Math.cos(angle) - v * Math.sin(angle),
-          target.y + u * Math.sin(angle) + v * Math.cos(angle), target.z + target.h * (atTop ? 1 : .5));
+          target.y + u * Math.sin(angle) + v * Math.cos(angle), target.z + target.h * (atTop ? 1 : .5),!!center) ?? center;
         if (!point) return [];
-        const center = scene.projectPlanPoint(target.x, target.y, target.z + target.h / 2);
         let offset = { x: 0, y: 0 };
         if (edges.has(handle) && center) {
           const dx = point.x - center.x;
@@ -76,7 +78,7 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         if (handle === 'height') offset = { x: 32, y: -40 };
         if (handle === 'elevate') offset = { x: -32, y: 22 };
         const size = horizontal ? target.w : edges.has(handle) ? target.d : handle === 'height' ? target.h : undefined;
-        return [{ handle, x: point.x + offset.x, y: point.y + offset.y, size }];
+        return [{ handle, ...place(point.x + offset.x, point.y + offset.y), size }];
       });
       setPositions(points);
     }
