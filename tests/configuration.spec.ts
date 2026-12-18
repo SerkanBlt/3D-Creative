@@ -12,8 +12,7 @@ test('model aktarımı, parça değişimi, kural düzenleme ve yeniden açma',as
   await button('Yeni Malzeme').click();
   const data='o Base\nv 0 0 0\nv 1 0 0\nv 0 1 1\nf 1 2 3\no Top\nv 1 1 0\nf 1 2 4\n';
   await page.getByLabel('3D model dosyası').setInputFiles({name:'Masa.obj',mimeType:'text/plain',buffer:Buffer.from(data)});
-  const panel=page.getByText('Parçalar ve kurallar',{exact:true});
-  await panel.click();
+  await button('Material Studio').click();
   const part=page.getByLabel('Parça biçimi');
   await part.selectOption('cylinder');
   await page.getByLabel('En çok (m)').fill('2');
@@ -26,6 +25,7 @@ test('model aktarımı, parça değişimi, kural düzenleme ve yeniden açma',as
   await page.getByLabel('Biçim 2').selectOption('rounded');
   await button('Kural ekle').click();
   await expect(button('Kuralı sil 2')).toBeVisible();
+  await button('Sahneye uygula').click();
   await button('Farklı Kaydet').click();
   const download=page.waitForEvent('download');
   await button('İndir').click();
@@ -69,5 +69,33 @@ test('GLB ve STL dosyalarını isteğe bağlı yükler',async({page})=>{
   const stl='solid test\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 1\nendloop\nendfacet\nendsolid test';
   await input.setInputFiles({name:'Test.stl',mimeType:'model/stl',buffer:Buffer.from(stl)});
   await expect(page.getByRole('button',{name:'Test · Adı düzenle'})).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Material Studio bağımsız katalog ve parça kaydı',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await button('Yeni Malzeme').click();
+  await button('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  await studio.getByLabel('Malzeme adı').fill('Özel sehpa');
+  await studio.getByLabel('Genişlik',{exact:true}).fill('1.25');
+  await studio.getByLabel('Parça rengi').fill('#da9e31');
+  await button('Malzemeyi kataloğa kaydet').click();
+  await expect(studio.getByRole('status')).toContainText('kataloğa kaydedildi');
+  page.once('dialog',d=>d.accept('Tabla'));
+  await button('Seçili parçayı kataloğa kaydet').click();
+  await expect(studio.getByRole('status')).toContainText('Tabla kataloğa kaydedildi');
+  await page.reload();
+  await button('Yeni Malzeme').click();
+  await expect(button('Tabla')).toBeVisible();
+  await button('Özel sehpa').click();
+  await button('Material Studio').click();
+  await expect(studio.getByLabel('Genişlik',{exact:true})).toHaveValue('1.25');
+  await expect(studio.getByLabel('Parça rengi')).toHaveValue('#da9e31');
+  await button('Sahneye uygula').click();
   expect(errors).toEqual([]);
 });

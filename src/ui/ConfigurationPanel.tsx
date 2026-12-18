@@ -1,18 +1,10 @@
 import {useState} from 'react';
 import type {Furniture,Project} from '../project/schema';
 import {choices,configurationError,dimensions,slots,type Component,type Kind,type Rule} from '../project/configuration';
-import {Icon,IconButton} from './IconButton';
+import {IconButton} from './IconButton';
 
-interface Props {project:Project;item:Furniture;apply:(next:Project)=>void;locked:boolean}
-export function ConfigurationPanel(props:Props){
-  const [open,toggle]=useState(false);
-  return <details className="property-group" onToggle={e=>toggle(e.currentTarget.open)}>
-    <summary><Icon name="chevron"/>Parçalar ve kurallar</summary>
-    {open&&<Controls {...props}/>}
-  </details>;
-}
-function Controls({item,project,apply,locked}:Props){
-  const [slot,select]=useState(0);
+interface Props {project:Project;item:Furniture;children:React.ReactNode;apply:(next:Furniture)=>void;locked:boolean;slot:number;select:(index:number)=>void}
+export function ConfigurationPanel({item,project,apply,locked,slot,select,children}:Props){
   const [mode,setMode]=useState('range');
   const [editing,edit]=useState<number>();
   const [error,warn]=useState('');
@@ -24,16 +16,16 @@ function Controls({item,project,apply,locked}:Props){
     const error=configurationError(next);
     warn(error??'');
     if(error)return;
-    apply({...project,objects:project.objects.map(o=>o===item?next:o)});
+    apply(next);
     edit(undefined);
   };
   function replace(value:string){
     const components={...item.components};
-    if(value==='original')delete components[index];
+    if(value==='original')components[index]={...current,kind:'original',source:undefined};
     else if(value.startsWith('asset-')){
       const source=sources[Number(value.slice(6))].part;
-      components[index]={kind:'custom',source:{...source,image:undefined}};
-    }else components[index]={kind:value as Component['kind']};
+      components[index]={...current,kind:'custom',source:{...source,image:undefined}};
+    }else components[index]={...current,source:undefined,kind:value as Component['kind']};
     save({...item,components:Object.keys(components).length?components:undefined});
   }
   const options=labels.map((label,i)=><option key={i} value={i}>{label}</option>);
@@ -55,6 +47,7 @@ function Controls({item,project,apply,locked}:Props){
         {sources.length>0&&<optgroup label="Sahnedeki modeller">{sources.map((s,i)=><option key={i} value={'asset-'+i}>{s.title}</option>)}</optgroup>}
       </select></label>
       <small>Yeni biçim parçanın ölçülerini, kaplamasını ve hareketini korur.</small>
+      {children}<h3>Kurallar</h3>
       {rules.map((r,i)=><div key={i} className="actions">
         <span style={{flex:1}}>{r.type==='range'?dimensions[r.axis]+' · '+r.min+'–'+r.max+' m':
           labels[r.a]+' ('+choices[r.first]+') ile '+labels[r.b]+' ('+choices[r.second]+') birlikte kullanılamaz.'}</span>

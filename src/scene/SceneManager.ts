@@ -849,7 +849,7 @@ export class SceneManager {
         prev.objects.every((o,i)=>o.id===id?next.objects[i]===after:o===next.objects[i])){
         if(before.color!==after.color || this.tints.size){
           for(const mesh of this.plan.children){
-            if(!(mesh instanceof Mesh) || mesh.userData.selection!==id || !mesh.material.isMeshStandardMaterial)continue;
+            if(!(mesh instanceof Mesh) || mesh.userData.selection!==id || mesh.userData.partColor || !mesh.material.isMeshStandardMaterial)continue;
             if(!this.tints.has(mesh)){
               // Materials may be shared by other chairs. Preserve PBR fields
               // that NodeMaterial.clone() alone does not copy.

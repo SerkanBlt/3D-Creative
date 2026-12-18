@@ -1,4 +1,7 @@
-import {ConfigurationPanel} from './ConfigurationPanel';
+import {lazy,Suspense} from 'react';
+import type {Furniture} from '../project/schema';
+import {loadModel} from '../project/studioCatalog';
+const MaterialStudio=lazy(()=>import('./MaterialStudio'));
 import {ModelImport} from './ModelImport';
 import type { BakeStatus } from '../scene/SceneBake';
 import { PhotoPanel } from './PhotoPanel';
@@ -72,6 +75,8 @@ export function App() {
   const [settings, setSettings] = useState(() => sceneSettings(project.view));
   const { snap, cling, sunAzimuth, sunElevation, shadows, backgroundColor, lightColor } = settings;
   const [alignment, setAlignment] = useState('');
+  const [studio,openStudio]=useState<{item:Furniture;scene:boolean;blank?:boolean}>();
+  const [catalogRevision,refreshCatalog]=useReducer((v:number)=>v+1,0);
   const [openPanel, setOpenPanel] = useState<'new' | 'content' | null>(null);
   const newMaterialButton = useRef<HTMLButtonElement>(null);
   const sceneContentButton = useRef<HTMLButtonElement>(null);
@@ -331,6 +336,13 @@ export function App() {
 
   return (
     <main className="workspace">
+      {studio&&<Suspense fallback={<p role="status">Material Studio açılıyor…</p>}>
+        <MaterialStudio blank={studio.blank} project={project} item={studio.item} close={()=>openStudio(undefined)} refresh={refreshCatalog}
+          apply={studio.scene?next=>{
+            dispatch({type:'edit',project:{...project,objects:project.objects.map(o=>o.id===next.id?next:o)}});
+            openStudio(undefined);
+          }:undefined}/>
+      </Suspense>}
       <header>
         <div className="app-heading">
           <h1>3D Daire Planlayıcı <small>V7.3</small></h1>
@@ -421,6 +433,10 @@ export function App() {
             <aside id="new-material-panel" className="scene-popup" tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
               <h2>Yeni Malzeme</h2>
               <div className="actions quick-add" role="group" aria-label="Temel öğeler">
+                <IconButton icon="studio" label="Yeni Material Studio tasarımı" onClick={()=>{
+                  setOpenPanel(null);
+                  openStudio({scene:false,blank:true,item:{id:1,name:'Yeni malzeme',x:0,y:0,z:0,a:0,w:1,h:.75,d:.6,color:'#668975',shape:'box'}});
+                }}/>
                 <ModelImport key={openRevision} full={project.objects.length>=500} add={imported=>{
                   dispatch({type:'add',imported});setOpenPanel(null);
                 }}/>
@@ -429,7 +445,12 @@ export function App() {
                     onClick={() => dispatch({ type: 'addArchitecture', kind })} />
                 ))}
               </div>
-              <FurnitureCatalog full={project.objects.length >= 500}
+              <FurnitureCatalog revision={catalogRevision} active={openPanel==='new'} useModel={async(name,edit)=>{
+                const fields=await loadModel(name);
+                setOpenPanel(null);
+                if(edit)openStudio({scene:false,item:{...fields,id:1,x:0,y:0,z:0,a:0}});
+                else dispatch({type:'add',imported:fields});
+              }} full={project.objects.length >= 500}
                 addShape={shape => dispatch({ type: 'add', shape })}
                 addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
             </aside>
@@ -523,7 +544,8 @@ export function App() {
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
-          {furniture && !animating && <ConfigurationPanel key={'configuration:'+furniture.id+':'+openRevision} project={project} item={furniture} locked={locked} apply={applyProperties}/>}
+          {furniture && !animating && <div className="actions"><IconButton icon="studio" label="Material Studio"
+            disabled={locked} onClick={()=>openStudio({item:furniture,scene:true})}/></div>}
           </MotionPanelContext.Provider>
         </aside>}
       </div>

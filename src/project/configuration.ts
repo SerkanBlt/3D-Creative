@@ -5,7 +5,7 @@ import {validateAsset,type ModelPart} from './modelAsset';
 
 export const choices={original:'Özgün',box:'Düz kenarlı',rounded:'Yuvarlatılmış',cylinder:'Silindirik',custom:'Model parçası'};
 export type Kind=keyof typeof choices;
-export type Component={kind:Kind;source?:ModelPart};
+export type Component={kind:Kind;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
 export const dimensions={w:'Genişlik',d:'Derinlik',h:'Yükseklik'};
 export type Rule={type:'range';axis:keyof typeof dimensions;min:number;max:number}|
   {type:'exclude';a:number;first:Kind;b:number;second:Kind};
@@ -30,6 +30,15 @@ export function configurationError(item:Furniture):string|undefined{
   for(const [id,part] of Object.entries(parts)){
     if(String(Number(id))!==id||!valid(+id))return 'Ürün türüyle eşleşmeyen parça var. Önce parçayı sıfırlayın.';
     if(!part||!Object.hasOwn(choices,part.kind)||typeof part.kind!=='string')return 'Geçersiz parça türü.';
+    for(const key of ['scale','offset','rotation'] as const){
+      const v=part[key];
+      const max=key==='rotation'?360:key==='scale'?10000:20;
+      if(v!==undefined&&(!Array.isArray(v)||v.length!==3||!v.every(n=>Number.isFinite(n)&&n>=(key==='scale'?.00001:-max)&&n<=max)))
+        return 'Parça dönüşümü geçersiz.';
+    }
+    if(part.color!==undefined&&(typeof part.color!=='string'||!/^#[0-9a-f]{6}$/i.test(part.color)))return 'Geçersiz parça rengi.';
+    for(const v of [part.roughness,part.metalness,part.opacity])
+      if(v!==undefined&&(!Number.isFinite(v)||v<0||v>1))return 'Geçersiz yüzey değeri.';
     if(part.kind==='custom'){
       if(!part.source)return 'Kaynak parça eksik.';
       try{validateAsset({parts:[part.source]});}catch{return 'Kaynak parça verisi geçersiz.';}

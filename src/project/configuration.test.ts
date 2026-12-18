@@ -1,3 +1,4 @@
+import {extractPart,measureParts,studioPlan} from '../scene/studioModel';
 import {expect,it} from 'vitest';
 import {createEditor,updateEditor} from './editor';
 import {newProject,parseProject,serializeProject} from './project';
@@ -47,4 +48,22 @@ it('harici geometriyi dönüşümleriyle birlikte JSON içinde tutar',()=>{
   disposePlan(plan);
   loaded.objects[0].asset!.parts[0].data='@@@@';
   expect(()=>parseProject(serializeProject(loaded))).toThrow();
+});
+
+it('stüdyo dönüşümleri komşu parçaları etkilemez ve katalogda ince ayak ölçüsünü korur',()=>{
+  const item=add('table').current.project.objects[0];
+  const base=measureParts(item);
+  const next={...item,components:{0:{kind:'original' as const,color:'#da9e31',roughness:.3,metalness:.5,opacity:.8,
+    scale:[.4,1,1],offset:[.1,0,0],rotation:[0,0,0]}}};
+  const plan=studioPlan(next),leg=plan.children[0] as Mesh,other=plan.children[1] as Mesh;
+  expect(leg.material).not.toBe(other.material);
+  expect((leg.material as MeshStandardMaterial).color.getHexString()).toBe('da9e31');
+  expect((leg.material as MeshStandardMaterial).opacity).toBe(.8);
+  leg.geometry.computeBoundingBox();
+  const b=leg.geometry.boundingBox!;
+  expect((b.min.x+b.max.x)/2).toBeCloseTo(.1);
+  const saved=extractPart(next,0,'Ayak');
+  expect(saved.w*saved.components![0].scale![0]).toBeCloseTo(base[0].size[0]*.4,5);
+  disposePlan(plan);
+  expect(configurationError({...item,components:{0:{kind:'original',scale:[0,1,1]}}})).toBeTruthy();
 });
