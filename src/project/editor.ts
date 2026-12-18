@@ -19,11 +19,16 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
       fields.h < .05 || fields.h > 10 || Math.abs(fields.z) > 10) {
     throw new Error('Boyutlar 0,05–10 m, yükseklik konumu −10–10 m arasında olmalı.');
   }
-  const position = (value: number) => snap ? Math.round(value * 20) / 20 : value;
   const object = project.objects.find(item => item.id === id);
   if (!object) return project;
   if (color !== undefined && !isMaterialColor(color)) throw new Error('Geçerli bir renk seçin.');
-  const next = { x: roundMeasurement(position(fields.x)), y: roundMeasurement(position(fields.y)), z: roundMeasurement(position(fields.z)),
+  // Editing color or dimensions must not move an edge aligned off the grid.
+  const position = (key:'x'|'y'|'z') => {
+    const value=fields[key];
+    if(value===object[key] || value===roundMeasurement(object[key]))return object[key];
+    return roundMeasurement(snap ? Math.round(value*20)/20 : value);
+  };
+  const next = { x: position('x'), y: position('y'), z: position('z'),
     w: roundMeasurement(fields.w), d: roundMeasurement(fields.d), h: roundMeasurement(fields.h), a: roundMeasurement(fields.a),
     color: color ?? object.color };
   if (object.color === next.color && furnitureFields.every(key => object[key] === next[key])) return project;

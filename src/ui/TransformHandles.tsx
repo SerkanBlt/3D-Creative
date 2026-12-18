@@ -23,6 +23,7 @@ interface Props {
   project: Project;
   selection: Selection;
   snap: boolean;
+  cling: boolean;
   onlyRotation?: boolean;
   apply: (project: Project) => void;
 }
@@ -40,7 +41,7 @@ interface Drag {
   frame?: number;
 }
 
-export function TransformHandles({ scene, project, selection, snap, onlyRotation, apply }: Props) {
+export function TransformHandles({ scene, project, selection, snap, cling, onlyRotation, apply }: Props) {
   const active = useRef<Drag | null>(null);
   const rotationGesture = useRef(false);
   const preview = useRef<Project | null>(null);
@@ -142,7 +143,7 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
         : sign * (horizontal ? dx : dy) * drag.meters;
     }
     const shouldSnap = drag.handle !== 'rotate' && snap && !event.ctrlKey;
-    const nearby = shouldSnap ? snapResize(drag.project, drag.selection, drag.target, drag.handle, amount) : undefined;
+    const nearby = (shouldSnap || (cling && !event.ctrlKey)) ? snapResize(drag.project, drag.selection, drag.target, drag.handle, amount) : undefined;
     return transformSelection(drag.project, drag.selection, drag.handle, nearby ?? amount, shouldSnap && nearby === undefined);
   }
 

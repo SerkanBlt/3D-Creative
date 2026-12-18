@@ -11,7 +11,7 @@ import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
 import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
 import { createPlan, disposePlan } from './geometry';
-import type { AlignmentGuide } from '../project/alignment';
+import { alignEdges, type Edges, type AlignmentGuide } from '../project/alignment';
 import { planAutoFlight } from './autoFlight';
 import { GroundGrid } from './GroundGrid';
 import { RoomLens } from './RoomLens';
@@ -38,6 +38,7 @@ interface Drag {
   plane: Plane;
   meshes: { mesh: Mesh; origin: Vector3 }[];
   raw?: PlanDelta;
+  neighbors?: Edges[];
 }
 
 export class SceneManager {
@@ -446,6 +447,7 @@ export class SceneManager {
     if (drag.start.distanceTo(new Vector2(event.clientX, event.clientY)) <= 4) {
       if (drag.raw) {
         drag.raw = undefined;
+        this.motionDrag?.(drag.selected,0,0,false);
         this.drawAlignment();
         for (const { mesh, origin } of drag.meshes) mesh.position.copy(origin);
         this.refreshShadows();
@@ -458,7 +460,7 @@ export class SceneManager {
     if (!point) return;
     drag.raw = { x: point.x - drag.point.x, y: point.z - drag.point.z };
     if(this.motionDrag) {
-      this.motionDrag(drag.selected,drag.raw.x,drag.raw.y,false);
+      this.motionDrag(drag.selected,drag.raw.x,drag.raw.y,false,event.ctrlKey);
       return;
     }
     const { delta, guide } = groupPlacement(project, drag.group, drag.selected, drag.raw,
@@ -480,7 +482,7 @@ export class SceneManager {
       const { selected, group, raw, leaf } = this.drag;
       this.clearDrag();
       if (this.motionDrag) {
-        if(raw) this.motionDrag(selected,raw.x,raw.y,true);
+        if(raw) this.motionDrag(selected,raw.x,raw.y,true,event.ctrlKey);
         else this.motionDrag(selected,0,0,false);
       } else if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey, group);
       else if (leaf !== undefined && group.length === 1) this.onToggleOpening(selected, leaf);
@@ -1023,7 +1025,36 @@ export class SceneManager {
   }
 
   private transforms = new Map<string, Matrix4>();
-  motionDrag?: (id: NonNullable<Selection>, x:number, y:number, done:boolean) => void;
+  alignMotion(target:Target,pose:Pose,all:Target[],at:(t:Target)=>Pose,x:number,y:number,free:boolean,done:boolean){
+    const delta={x,y};
+    if(this.snap && !free){
+      if(x)delta.x=Math.round((pose.x+x)*20)/20-pose.x;
+      if(y)delta.y=Math.round((pose.y+y)*20)/20-pose.y;
+    }
+    if(!this.cling || free){
+      if(!done)this.drawAlignment();
+      return delta;
+    }
+    // Align the animated bounds at this instant, never the saved design pose.
+    const bounds=(t:Target,p:Pose):Edges=>{
+      const f=t.frame;
+      const matrix=motionMatrix(t,p)
+        .multiply(new Matrix4().makeTranslation(f.x,f.z+f.h/2,f.y))
+        .multiply(new Matrix4().makeRotationY(-f.a*Math.PI/180));
+      const half=new Vector3(f.w/2,f.h/2,f.d/2);
+      const {min,max}=new Box3(half.clone().negate(),half).applyMatrix4(matrix);
+      return {minX:min.x,maxX:max.x,minY:min.z,maxY:max.z,z:min.y};
+    };
+    // Playback is paused while dragging. Reuse the neighbors until release.
+    const neighbors=this.drag?.neighbors ?? all.filter(t=>t!==target && !t.item.hidden)
+      .map(t=>bounds(t,at(t)));
+    if(this.drag)this.drag.neighbors=neighbors;
+    const placement=alignEdges(bounds(target,pose),neighbors,delta);
+    if(!done)this.drawAlignment(placement.guide);
+    return placement.delta;
+  }
+
+  motionDrag?: (id: NonNullable<Selection>, x:number, y:number, done:boolean, free?:boolean) => void;
 
   showMotion(poses: [Target,Pose][]) {
     // The bake belongs to the design geometry. Animate its existing meshes

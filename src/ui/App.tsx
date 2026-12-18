@@ -440,7 +440,7 @@ export function App() {
             select={id=>dispatch({type:'select',id})} save={applyProperties} close={()=>setMotionOpen(false)}/>}
           {!animating && moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
             && !locked && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (
-            <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} onlyRotation={!transformTool}
+            <TransformHandles scene={scene.current} project={displayProject} selection={selected} snap={snap} cling={cling} onlyRotation={!transformTool}
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
           <div className="stage-messages">
@@ -450,7 +450,7 @@ export function App() {
               ? <p key={renderLevel} className="stage-message stage-notice" role="status">{bake.label}</p>
               : files.status && <p key={files.noticeId} className="stage-message stage-notice" role="status">{files.status}</p>}
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
-            {!animating && moveTool && mode !== 'flight' && <p className="stage-message">
+            {(animating ? !!alignment : moveTool) && mode !== 'flight' && <p className="stage-message">
               {alignment ? 'Cling · ' + alignment :
                 selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
                   transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl ile serbest boyutlandır veya döndür · Esc iptal eder' :

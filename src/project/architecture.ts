@@ -117,8 +117,12 @@ export function editArchitecture(
     const rounded = roundMeasurement(value);
     return Math.min(max, Math.max(min, rounded));
   };
+  const original:Record<string,unknown>=architectureFields(project,selection);
   const position = (key: string, min = -Infinity, max = Infinity) => {
     const value = measure(key, min, max);
+    const previous=original[key];
+    if(typeof previous==='number' && previous>=min && previous<=max &&
+      (values[key]===previous || values[key]===roundMeasurement(previous)))return previous;
     return snap ? Math.min(max, Math.max(min, Math.round(value * 20) / 20)) : value;
   };
   const footprint = (minimum: number, maximum: number) => ({

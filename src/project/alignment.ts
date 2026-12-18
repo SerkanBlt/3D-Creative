@@ -4,7 +4,7 @@ import type { Footprint, Project } from './schema';
 import { sameSelection, type Selection } from './architecture';
 
 export interface AlignmentGuide { x?: number; y?: number; z: number }
-interface Edges { minX: number; maxX: number; minY: number; maxY: number; z: number; top?: number }
+export interface Edges { minX: number; maxX: number; minY: number; maxY: number; z: number; top?: number }
 const reach = .13;
 
 function rectangle(item: Footprint, z: number, top?: number): Edges {
@@ -108,7 +108,27 @@ export function snapResize(project: Project, selection: Selection, target: Trans
 
 export function clingPlacement(project: Project, selected: Exclude<Selection, null>, delta: { x: number; y: number }, ignored: Selection[] = []) {
   const target = selectionEdges(project, selected);
-  if (!target) return { delta };
+  if (!target) return { delta, guide:undefined };
+  const neighbors:Edges[]=[];
+  for (const item of project.objects) {
+    if (item.hidden) continue;
+    if (item.id !== selected && !ignored.includes(item.id)) neighbors.push(rotated(item, item.z, item.a));
+  }
+  for (const kind of ['walls', 'floors', 'doors', 'windows'] as const) {
+    project[kind].forEach((_, index) => {
+      const candidate = { kind, index };
+      if (sameSelection(selected, candidate) || ignored.some(item => sameSelection(item, candidate))) return;
+      if ((kind === 'windows' || kind === 'doors') && [selected, ...ignored].some(item =>
+        typeof item === 'object' && item?.kind === 'walls'
+        && project[kind][index].hostId === project.walls[item.index]?.id)) return;
+      const edges = selectionEdges(project, { kind, index });
+      if (edges) neighbors.push(edges);
+    });
+  }
+  return alignEdges(target,neighbors,delta);
+}
+
+export function alignEdges(target:Edges,neighbors:Edges[],delta:{x:number;y:number}){
   const elevation = target.z;
   const moved = { minX: target.minX + delta.x, maxX: target.maxX + delta.x,
     minY: target.minY + delta.y, maxY: target.maxY + delta.y };
@@ -135,21 +155,7 @@ export function clingPlacement(project: Project, selected: Exclude<Selection, nu
     }
   }
 
-  for (const item of project.objects) {
-    if (item.hidden) continue;
-    if (item.id !== selected && !ignored.includes(item.id)) match(rotated(item, item.z, item.a));
-  }
-  for (const kind of ['walls', 'floors', 'doors', 'windows'] as const) {
-    project[kind].forEach((_, index) => {
-      const candidate = { kind, index };
-      if (sameSelection(selected, candidate) || ignored.some(item => sameSelection(item, candidate))) return;
-      if ((kind === 'windows' || kind === 'doors') && [selected, ...ignored].some(item =>
-        typeof item === 'object' && item?.kind === 'walls'
-        && project[kind][index].hostId === project.walls[item.index]?.id)) return;
-      const edges = selectionEdges(project, { kind, index });
-      if (edges) match(edges);
-    });
-  }
+  for(const edges of neighbors)match(edges);
   const { x, y } = axes;
   const guide: AlignmentGuide | undefined = x || y ? { x: x?.line, y: y?.line, z: target.z + .035 } : undefined;
   return { delta: { x: delta.x + (x?.correction ?? 0), y: delta.y + (y?.correction ?? 0) }, guide };

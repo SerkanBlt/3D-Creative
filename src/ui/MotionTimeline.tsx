@@ -149,14 +149,15 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
     }));
   },[all,time,draft,preview,scene,selected]);
   useLayoutEffect(()=>{
-    scene.motionDrag=(id,x,y,done)=>{
+    scene.motionDrag=(id,x,y,done,free=false)=>{
       const t=all.find(t=>sameSelection(t.id,id));
       if(!t || t.item.locked) return;
       if(!x && !y){setDraft(undefined);return;}
       play(false);
       // Pointer deltas are relative to the start of the drag, never the preview.
       const p=sample(initial(t),time);
-      const pose={...p,x:round(p.x+x),y:round(p.y+y)};
+      const delta=scene.alignMotion(t,p,all,other=>sample(initial(other),time),x,y,free,done);
+      const pose={...p,x:round(p.x+delta.x),y:round(p.y+delta.y)};
       if(done) record(t,pose,time);
       else setDraft({target:t,pose});
     };
