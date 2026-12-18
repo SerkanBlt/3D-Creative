@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {bakeAtlas} from './bakeAtlas';
+import {bakeAtlas,bakeFaceMask} from './bakeAtlas';
 
 const light={direction:[0,1,0] as [number,number,number],energy:1,sun:[1,1,1]};
 const part=(s:number)=>({vertices:[0,0,0,s,0,0,0,0,s],color:[1,1,1],wall:false});
@@ -54,4 +54,16 @@ it('yoğun sahnede ışık alanlarını doku sınırında tutar',()=>{
   const atlas=bakeAtlas({...light,parts:Array(1300).fill(part(5))});
   expect(atlas.tiles.every(t=>t.x+t.size<=atlas.size && t.y+t.size<=atlas.size)).toBe(true);
   expect(()=>bakeAtlas({...light,parts:Array(65537).fill(part(1))})).toThrow(/sadeleştirin/);
+});
+
+it('yuvarlak kenarların boş piksellerini ışık filtresinin dışında tutar',()=>{
+  const atlas=bakeAtlas({...light,parts:[part(.02),part(4),part(.01)]});
+  const mask=bakeFaceMask(atlas);
+  for(const {id,x,y,detail,size} of atlas.tiles){
+    const start=y*atlas.size+x;
+    expect(mask[start]).toBe(id+1);
+    expect(mask[start+1]).toBe(detail?0:id+1);
+    expect(mask[start+atlas.size]).toBe(detail?0:id+1);
+    expect(mask[start+(size-1)*(atlas.size+1)]).toBe(0);
+  }
 });

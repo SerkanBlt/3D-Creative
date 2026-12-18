@@ -72,6 +72,27 @@ export function bakeAtlas(input:BakeInput){
   return {size,uv,tiles,faces,nodes,blocks:jobs,groupCount};
 }
 
+// The shader writes one texel per detail triangle, and only scheduled
+// 8x8 blocks for larger triangles. Unwritten padding is not black light.
+export function bakeFaceMask({size,faces,blocks,groupCount}:ReturnType<typeof bakeAtlas>){
+  const ids=new Uint32Array(size*size);
+  const origin=(id:number)=>faces[id*16+7]*size+faces[id*16+3];
+  for(let i=0;i<groupCount*4;i+=4){
+    const details=blocks[i+3];
+    if(details){
+      for(let j=0;j<blocks[i+2];j++){
+        const id=blocks[details+j];
+        ids[origin(id)]=id+1;
+      }
+    }else{
+      const id=blocks[i];
+      let start=origin(id)+blocks[i+1]+blocks[i+2]*size;
+      for(let row=0;row<8;row++,start+=size)ids.fill(id+1,start,start+8);
+    }
+  }
+  return ids;
+}
+
 export function buildBvh(bounds:Box3[],occluders:number[]){
   // Depth-first BVH. A miss jumps past the entire subtree without a GPU stack.
   const nodes:number[]=[];

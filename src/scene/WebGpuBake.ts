@@ -1,5 +1,5 @@
 /// <reference types="@webgpu/types" />
-import {bakeAtlas,type BakeInput} from './bakeAtlas';
+import {bakeAtlas,bakeFaceMask,type BakeInput} from './bakeAtlas';
 import shader from './irradiance.wgsl?raw';
 
 type LightMap={pixels:Uint8Array<ArrayBuffer>;size:number;uv:number[]};
@@ -12,14 +12,8 @@ import {viewportRenderer} from './viewportRenderer';
 // Atlas UVs on opposite sides of a seam can be neighbours in texture space.
 // Reject taps outside the exact face, including taps on unallocated texels.
 async function denoise(pixels:Uint8Array<ArrayBuffer>,atlas:ReturnType<typeof bakeAtlas>){
-  const {size,tiles}=atlas;
-  const ids=new Uint32Array(size*size);
-  for(const tile of tiles){
-    for(let y=tile.y;y<tile.y+tile.size;y++){
-      const start=y*size+tile.x;
-      ids.fill(tile.id+1,start,start+tile.size);
-    }
-  }
+  const {size}=atlas;
+  const ids=bakeFaceMask(atlas);
   const renderer=viewportRenderer();
   const input=new DataTexture(pixels,size,size);
   const faces=new DataTexture(new Uint8Array(ids.buffer),size,size);
