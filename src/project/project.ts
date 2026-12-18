@@ -1,3 +1,5 @@
+import {configurationError} from './configuration';
+import {validateAsset,type ModelAsset} from './modelAsset';
 import { validateMotion, type Motion } from './motion';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from './modelVariants';
 import { readFloorVariant } from './materials';
@@ -99,6 +101,7 @@ export function migrateProject(input: unknown): Project {
     if (!safeID(row.id) || typeof row.name !== 'string' || !color(row.color)) {
       throw new Error('Geçersiz mobilya kimliği, adı veya rengi.');
     }
+    if(row.asset!==undefined)validateAsset(row.asset as ModelAsset);
     return { ...row, ...footprint(row, .05, 10), id: row.id, name: row.name, color: row.color,
       h: required(row, 'h', .05, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10),
       tvStand: typeof row.tvStand === 'boolean' ? row.tvStand : undefined,
@@ -112,6 +115,10 @@ export function migrateProject(input: unknown): Project {
       showerHinge: row.showerHinge === 'left' || row.showerHinge === 'right' ? row.showerHinge : undefined,
       showerSwing: row.showerSwing === 'out' || row.showerSwing === 'in' ? row.showerSwing : undefined };
   }));
+  for(const item of objects){
+    const error=configurationError(item);
+    if(error)throw Error(item.name+' · '+error);
+  }
   const windows = openings(data, 'windows', legacy).map(value => {
     const row = record(value, 'Geçersiz pencere.');
     const host = safeID(row.hostId) ? walls.find(wall => wall.id === row.hostId) : undefined;

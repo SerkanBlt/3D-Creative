@@ -1,3 +1,5 @@
+import {replaceParts} from './replaceParts';
+import {addAsset} from './assetGeometry';
 import {
   BoxGeometry, CylinderGeometry, ExtrudeGeometry, Group, Mesh, Shape, type MeshStandardNodeMaterial,
 } from 'three/webgpu';
@@ -234,8 +236,11 @@ export function createPlan(project: Project) {
   }
   for (const object of project.objects) {
     if (object.hidden) continue;
+    const start=plan.children.length;
+    if (object.asset) { addAsset(plan,object,object.asset); replaceParts(plan,start,object); continue; }
     if (isFurnitureModel(object.model)) {
       addFurnitureModel(plan, object, object.model, (color, glass) => glass ? materials.glass(color) : materials.solid(color, object.covering));
+      replaceParts(plan,start,object);
       continue;
     }
     const cylindrical = object.shape === 'cylinder';
@@ -249,6 +254,7 @@ export function createPlan(project: Project) {
     mesh.name = object.name;
     mesh.userData.selection = object.id;
     plan.add(mesh);
+    replaceParts(plan,start,object);
   }
   return plan;
 }

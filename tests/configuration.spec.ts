@@ -1,0 +1,73 @@
+import {expect,test} from '@playwright/test';
+
+test('model aktarımı, parça değişimi, kural düzenleme ve yeniden açma',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    localStorage.setItem('daire-planner-welcome-tour-v1','dismissed');
+    Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});
+  });
+  await page.goto('/');
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await button('Yeni Malzeme').click();
+  const data='o Base\nv 0 0 0\nv 1 0 0\nv 0 1 1\nf 1 2 3\no Top\nv 1 1 0\nf 1 2 4\n';
+  await page.getByLabel('3D model dosyası').setInputFiles({name:'Masa.obj',mimeType:'text/plain',buffer:Buffer.from(data)});
+  const panel=page.getByText('Parçalar ve kurallar',{exact:true});
+  await panel.click();
+  const part=page.getByLabel('Parça biçimi');
+  await part.selectOption('cylinder');
+  await page.getByLabel('En çok (m)').fill('2');
+  await button('Kural ekle').click();
+  await expect(button('Kuralı düzenle 1')).toBeVisible();
+  await page.getByLabel('Kural türü').selectOption('exclude');
+  await page.getByLabel('Biçim 1').selectOption('cylinder');
+  await button('Kural ekle').click();
+  await expect(page.getByText(/birlikte kullanılamaz/)).toBeVisible();
+  await page.getByLabel('Biçim 2').selectOption('rounded');
+  await button('Kural ekle').click();
+  await expect(button('Kuralı sil 2')).toBeVisible();
+  await button('Farklı Kaydet').click();
+  const download=page.waitForEvent('download');
+  await button('İndir').click();
+  const path=await (await download).path();
+  const {readFile}=await import('node:fs/promises');
+  const json=JSON.parse(await readFile(path,'utf8'));
+  expect(json.objects[0].components[0].kind).toBe('cylinder');
+  expect(json.objects[0].rules).toHaveLength(2);
+  json.labels=[[0,0,'x'.repeat(530000)]];
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'yeniden.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(json))});
+  await expect(page.getByText('Proje açıldı.',{exact:true})).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+function glb(){
+  const binary=Buffer.from(new Float32Array([0,0,0,1,0,0,0,1,1]).buffer);
+  const model={asset:{version:'2.0'},scenes:[{nodes:[0]}],scene:0,nodes:[{mesh:0,name:'Panel'}],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],buffers:[{byteLength:binary.length}],
+    bufferViews:[{buffer:0,byteLength:binary.length}],
+    accessors:[{bufferView:0,type:'VEC3',componentType:5126,count:3,min:[0,0,0],max:[1,1,1]}]};
+  const json=JSON.stringify(model),chunk=Buffer.from(json.padEnd(Math.ceil(json.length/4)*4));
+  const header=Buffer.alloc(20),tail=Buffer.alloc(8);
+  header.write('glTF');header.writeUInt32LE(2,4);header.writeUInt32LE(28+binary.length+chunk.length,8);
+  header.writeUInt32LE(chunk.length,12);header.write('JSON',16);
+  tail.writeUInt32LE(binary.length);tail.write('BIN',4);
+  return Buffer.concat([header,chunk,tail,binary]);
+}
+test('GLB ve STL dosyalarını isteğe bağlı yükler',async({page})=>{
+  const errors:string[]=[],requests:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.url().includes('model-loaders-'))requests.push(r.url());});
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const add=page.getByRole('button',{name:'Yeni Malzeme',exact:true});
+  await add.click();
+  expect(requests).toHaveLength(0);
+  const input=page.getByLabel('3D model dosyası');
+  await input.setInputFiles({name:'Panel.glb',mimeType:'model/gltf-binary',buffer:glb()});
+  await expect(page.getByRole('button',{name:'Panel · Adı düzenle'})).toBeVisible();
+  await add.click();
+  const stl='solid test\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 1\nendloop\nendfacet\nendsolid test';
+  await input.setInputFiles({name:'Test.stl',mimeType:'model/stl',buffer:Buffer.from(stl)});
+  await expect(page.getByRole('button',{name:'Test · Adı düzenle'})).toBeVisible();
+  expect(errors).toEqual([]);
+});

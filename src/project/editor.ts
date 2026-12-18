@@ -1,3 +1,4 @@
+import {configurationError} from './configuration';
 import { roundMeasurement } from './precision';
 import type { Furniture, Project } from './schema';
 import { pasteItems, type SceneClipboard } from './clipboard';
@@ -42,6 +43,7 @@ interface Snapshot {
 }
 
 export interface Editor {
+  warning?:string;
   current: Snapshot;
   past: Snapshot[];
   future: Snapshot[];
@@ -52,7 +54,7 @@ type Action =
   | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
   | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean; group?: Selection[] }
-  | { type: 'add'; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
+  | { type: 'add'; imported?: Pick<Furniture,'asset'|'name'|'color'|'w'|'d'|'h'>; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'rename'; id: Selection; name: string }
@@ -69,10 +71,16 @@ export function createEditor(project: Project): Editor {
 
 function commit(editor: Editor, current: Snapshot): Editor {
   if (editor.current.project === current.project) return editor;
+  for(const item of current.project.objects){
+    if(!item.components&&!item.rules)continue;
+    const error=configurationError(item);
+    if(error)return {...editor,warning:item.name+' · '+error};
+  }
   return { current, past: [...editor.past.slice(-99), editor.current], future: [] };
 }
 
 export function updateEditor(editor: Editor, action: Action): Editor {
+  if(editor.warning)editor={...editor,warning:undefined};
   const { project, selected, group } = editor.current;
   switch (action.type) {
     case 'open':
@@ -111,6 +119,7 @@ export function updateEditor(editor: Editor, action: Action): Editor {
         y: roundMeasurement(action.position?.y ?? (floor ? floor.y + floor.d / 2 : 0)),
         z: roundMeasurement(action.position?.z ?? floor?.z ?? 0),
         w: preset?.w ?? 1, d: preset?.d ?? (action.shape === 'cylinder' ? 1 : .6), h: preset?.h ?? .75, a: 0,
+        ...action.imported,
         ...(action.model ? { model: action.model } : {}),
         ...(action.shape ? { shape: action.shape } : {}),
       };

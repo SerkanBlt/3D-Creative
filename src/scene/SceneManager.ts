@@ -206,7 +206,7 @@ export class SceneManager {
         object instanceof Mesh && sameSelection(object.userData.selection ?? null, member)) ?? [];
       const item = this.project?.objects.find(object => object.id === member);
       const anchor = meshes[0];
-      if (item && anchor && isFurnitureModel(item.model)) {
+      if (item && anchor && (item.asset || isFurnitureModel(item.model))) {
         const bounds = new BoxGeometry(item.w, item.h, item.d);
         const outline = this.addOutline(anchor, new EdgesGeometry(bounds));
         bounds.dispose();
@@ -801,6 +801,11 @@ export class SceneManager {
     this.tints.clear();
   }
 
+  cancelPreview(){
+    if(this.pendingEdit)this.flushEdit();
+    else if(this.edit){this.edit=undefined;this.refreshShadows();this.draw();}
+  }
+
   flushEdit(){
     if(!this.pendingEdit)return;
     this.setProject(this.pendingEdit,false,false);
@@ -809,15 +814,38 @@ export class SceneManager {
 
   // The editor already owns the latest values. Only defer the expensive
   // geometry tessellation and lighting while a property is being scrubbed.
+  private openingFrame=false;
   setEditorProject(next:Project,reset:boolean){
+    if(reset && !this.openingFrame){
+      // Project, camera, selection and lighting effects run in one React commit.
+      // Submit one complete frame instead of several intermediate GPU passes.
+      this.openingFrame=true;
+      queueMicrotask(()=>{
+        if(!this.openingFrame)return;
+        this.openingFrame=false;
+        this.draw();
+      });
+    }
     const prev=this.project,id=this.selectionGroup[0];
+    // Rules affect validation only. Preserve an existing light map on rule edits.
+    if(!reset && prev && !this.pendingEdit && prev.objects.length===next.objects.length &&
+      prev.objects.some((o,i)=>o.rules!==next.objects[i].rules) &&
+      Object.keys(prev).every(k=>k==='objects'||prev[k as keyof Project]===next[k as keyof Project]) &&
+      prev.objects.every((o,i)=>{
+        const other=next.objects[i];
+        return o===other || [...Object.keys(o),...Object.keys(other)].every(k=>k==='rules'||
+          o[k as keyof typeof o]===other[k as keyof typeof other]);
+      })){
+      this.project=next;
+      return;
+    }
     if(!reset && prev && this.plan && typeof id==='number' && this.selectionGroup.length===1 &&
       !this.transforms.size && this.mode!=='flight' && this.levels.level!=='wireframe' &&
       prev.view===next.view && prev.walls===next.walls && prev.floors===next.floors &&
       prev.windows===next.windows && prev.doors===next.doors && prev.objects.length===next.objects.length){
       const before=prev.objects.find(o=>o.id===id),after=next.objects.find(o=>o.id===id);
-      const shape=({x,y,z,w,h,d,a,color,...rest}:Project['objects'][number])=>JSON.stringify(rest);
-      if(before && after && before!==after && shape(before)===shape(after) &&
+      const shape=({x,y,z,w,h,d,a,color,asset,components,...rest}:Project['objects'][number])=>JSON.stringify(rest);
+      if(before && after && before!==after && before.asset===after.asset && before.components===after.components && shape(before)===shape(after) &&
         prev.objects.every((o,i)=>o.id===id?next.objects[i]===after:o===next.objects[i])){
         if(before.color!==after.color || this.tints.size){
           for(const mesh of this.plan.children){
@@ -833,6 +861,7 @@ export class SceneManager {
               mesh.material=tint;
             }
             mesh.material.color.set(after.color).multiplyScalar(mesh.userData.shade??1);
+            if(mesh.userData.assetColor)mesh.material.color.multiply(new Color(mesh.userData.assetColor));
           }
         }
         this.pendingEdit=next;
@@ -1138,6 +1167,7 @@ export class SceneManager {
   }
 
   private draw = () => {
+    if(this.openingFrame)return;
     if((this.renderer.getContext() as WebGL2RenderingContext)?.isContextLost?.())return;
     this.camera.updateMatrix();
     this.updateResolution();
@@ -1177,6 +1207,7 @@ export class SceneManager {
   };
 
   dispose() {
+    this.openingFrame=false;
     this.clearEdit();
     this.bake?.clear();
     this.photoRevision++;

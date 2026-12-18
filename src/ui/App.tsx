@@ -1,3 +1,5 @@
+import {ConfigurationPanel} from './ConfigurationPanel';
+import {ModelImport} from './ModelImport';
 import type { BakeStatus } from '../scene/SceneBake';
 import { PhotoPanel } from './PhotoPanel';
 import { MotionTimeline } from './MotionTimeline';
@@ -33,6 +35,12 @@ import { architectureKinds, architectureNames, architectureTitle, editArchitectu
 export function App() {
   const [showTour, setShowTour] = useState(shouldShowTour);
   const [editor, send] = useReducer(updateEditor, undefined, () => createEditor(newProject()));
+  useEffect(()=>{
+    if(editor.warning){
+      scene.current?.cancelPreview();
+      resetProperties();
+    }
+  },[editor]);
   const [propertyRevision, resetProperties] = useReducer((revision: number) => revision + 1, 0);
   function dispatch(action: Parameters<typeof updateEditor>[1]) {
     if (action.type !== 'select') resetProperties();
@@ -413,6 +421,9 @@ export function App() {
             <aside id="new-material-panel" className="scene-popup" tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
               <h2>Yeni Malzeme</h2>
               <div className="actions quick-add" role="group" aria-label="Temel öğeler">
+                <ModelImport key={openRevision} full={project.objects.length>=500} add={imported=>{
+                  dispatch({type:'add',imported});setOpenPanel(null);
+                }}/>
                 {architectureKinds.map(kind => (
                   <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'} disabled={project[kind].length >= 500}
                     onClick={() => dispatch({ type: 'addArchitecture', kind })} />
@@ -444,6 +455,7 @@ export function App() {
               apply={next => dispatch({ type: 'edit', project: next })} />
           )}
           <div className="stage-messages">
+            {editor.warning&&<p className="stage-message stage-message-error" role="alert">{editor.warning}</p>}
             {files.error && <p className="stage-message stage-message-error" role="alert">{files.error}</p>}
             {fullscreenError && <p className="stage-message stage-message-error" role="alert">{fullscreenError}</p>}
             {(bake.fallback || (isBake(renderLevel) && bake.ready)) && bake.label
@@ -511,6 +523,7 @@ export function App() {
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
+          {furniture && !animating && <ConfigurationPanel key={'configuration:'+furniture.id+':'+openRevision} project={project} item={furniture} locked={locked} apply={applyProperties}/>}
           </MotionPanelContext.Provider>
         </aside>}
       </div>

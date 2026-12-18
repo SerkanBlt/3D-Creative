@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, CylinderGeometry, LatheGeometry, Mesh, Vector2, type Group, type MeshStandardNodeMaterial } from 'three/webgpu';
+import { BoxGeometry, Color, CylinderGeometry, LatheGeometry, Mesh, Vector2, Group, type MeshStandardNodeMaterial } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { FurnitureModel } from '../project/furnitureCatalog';
 import type { Furniture } from '../project/schema';
@@ -202,7 +202,7 @@ function fridgePanels(item: Furniture): FridgeLeaf[] {
 }
 
 export function addFurnitureModel(
-  plan: Group, item: Furniture, model: FurnitureModel, materialFor: (color: string, glass?: boolean) => MeshStandardNodeMaterial,
+  plan: Group, item: Furniture, model: FurnitureModel, materialFor: (color: string, glass?: boolean) => MeshStandardNodeMaterial, describe?:string[],
 ) {
   const angle = item.a * Math.PI / 180;
   const cosine = Math.cos(angle);
@@ -215,6 +215,20 @@ export function addFurnitureModel(
     const width = w * item.w;
     const height = h * item.h;
     const depth = d * item.d;
+    if(describe){
+      const n=describe.length;
+      let label='Parça '+(n+1);
+      if(model==='table')label=(item.tableType==='round'?['Tabla','Gövde','Taban']:
+        ['Ayak 1','Ayak 2','Ayak 3','Ayak 4','Tabla','Kayıt 1','Kayıt 2'])[n]??label;
+      if(model==='chair'&&item.chairType!=='office'&&n<4)label='Ayak '+(n+1);
+      if(model==='cabinet'&&n>=models.cabinet.length){
+        const index=n-models.cabinet.length;
+        label=(index%2?'Kulp ':'Kapak ')+(1+Math.floor(index/2));
+      }
+      if(n===panel)label='Ekran';
+      describe.push(label);
+      return {mesh:new Mesh(),position:()=>{}};
+    }
     const geometry = style === 'bowl'
       ? new LatheGeometry([[0, -.5], [.19, -.5], [.35, -.34], [.48, .22], [.5, .49], [.46, .5],
         [.43, .23], [.3, -.21], [.16, -.38], [0, -.38]].map(([r, y]) => new Vector2(r, y)), 36)
@@ -471,4 +485,11 @@ export function addFurnitureModel(
       apply(target);
     }
   }
+}
+
+export function describeFurniture(item:Furniture,model:FurnitureModel){
+  const labels:string[]=[];
+  const group=new Group();
+  addFurnitureModel(group,item,model,()=>{throw Error('Parça listesi oluşturulamadı.');},labels);
+  return labels;
 }

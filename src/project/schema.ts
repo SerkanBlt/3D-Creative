@@ -34,6 +34,9 @@ export interface Wall extends Footprint {
 }
 
 export interface Furniture extends Footprint {
+  components?: Record<number,import('./configuration').Component>;
+  rules?: import('./configuration').Rule[];
+  asset?: import('./modelAsset').ModelAsset;
   hidden?: boolean;
   locked?: boolean;
   id: number;

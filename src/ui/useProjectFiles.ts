@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextPaint } from './nextPaint';
-import { parseProject } from '../project/project';
+import { readProject } from '../project/readProject';
 import type { Project } from '../project/schema';
 
 interface Handle {
@@ -54,7 +54,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
 
   async function read(file: File, connection: Handle | null, ticket: number) {
     try {
-      const project = parseProject(await file.text());
+      const project = await readProject(file);
       if (ticket !== revision.current) return;
       handle.current = connection;
       remembered.current = '';

@@ -4,6 +4,15 @@ import type { Project } from '../project/schema';
 import { windowLayout, windowPanes } from '../project/windowLayout';
 import type { OpeningMotion } from './openingAnimation';
 
+// Assets and component sets are immutable. Compare references without
+// serializing their potentially large embedded vertex and texture data.
+const identities=new WeakMap<object,number>();
+let serial=0;
+function identify(value:object){
+  if(!identities.has(value))identities.set(value,++serial);
+  return identities.get(value);
+}
+
 // Only pose fields may change. In particular door.open is an angle, and
 // the layout and hinge side of a window must still invalidate the bake.
 function geometry(project:Project,ignoreItemPose=false){
@@ -16,7 +25,8 @@ function geometry(project:Project,ignoreItemPose=false){
       ...window,isOpen:undefined,
       panes:windowPanes(window).map(({row,column,side})=>({row,column,side})),
     })),
-  },(key,value)=>key==='motionTrack'?undefined:value);
+  },(key,value)=>key==='motionTrack'||key==='rules'?undefined:
+    (key==='asset'||key==='components')&&value?identify(value):value);
 }
 
 // Moving furniture changes its world matrix, but preserves triangle order
