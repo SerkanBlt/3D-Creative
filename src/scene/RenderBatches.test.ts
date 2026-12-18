@@ -73,3 +73,23 @@ it('ışık koordinatlarını korur ve taşıma sırasında özgün parçalara d
   expect(draw().visible).toBe(true);
   batches.dispose();
 });
+
+it.each([false,true])('renk önizlemesinde ortak malzemeyi ve çizim grubunu korur (bake=%s)',baked=>{
+  const {scene,plan,parts,material,batches,draw}=setup();
+  if(baked)material.lightMap=new Texture();
+  const proxy=draw();
+  batches.end();
+  const tint=new MeshStandardNodeMaterial({color:'#abcdef'});
+  parts[0].material=tint;
+  batches.begin(scene,plan,new Map([[parts[0],material]]));
+  expect(proxy.visible).toBe(false);
+  expect(parts.every(p=>p.layers.mask===1)).toBe(true);
+  expect(parts[1].material).toBe(material);
+  batches.end();
+  parts[0].material=material;
+  expect(draw()).toBe(proxy);
+  expect(proxy.visible).toBe(true);
+  expect(parts[0].layers.mask).toBe(0);
+  batches.dispose();
+  tint.dispose();
+});

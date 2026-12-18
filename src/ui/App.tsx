@@ -180,7 +180,7 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    scene.current?.setProject(displayProject, appliedRevision.current !== openRevision);
+    scene.current?.setEditorProject(displayProject, appliedRevision.current !== openRevision);
     appliedRevision.current = openRevision;
   }, [displayProject, openRevision]);
   useEffect(() => { scene.current?.setSelection(selected, group); }, [displayProject, selected, group]);

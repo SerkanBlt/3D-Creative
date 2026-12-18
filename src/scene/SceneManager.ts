@@ -1,6 +1,6 @@
 import { viewportRenderer,restoreViewport } from './viewportRenderer';
 import {
-  Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
+  MeshStandardMaterial, MeshPhysicalMaterial, Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
   EdgesGeometry, LineBasicNodeMaterial, LineSegments, Matrix4, Mesh, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3,
 } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -25,6 +25,7 @@ import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 import { canRebindBake, openingPoses } from './openingPose';
 
 import type { Pose, Target } from '../project/motion';
+import { transformTarget } from '../project/transforms';
 import { motionMatrix } from './motionMatrix';
 
 interface Drag {
@@ -143,6 +144,7 @@ export class SceneManager {
   }
 
   setProject(project: Project, resetView: boolean, animate = true) {
+    this.clearEdit();
     const sceneChanged=resetView || project!==this.project;
     if (resetView) this.stopFocus();
     this.clearDrag();
@@ -193,6 +195,7 @@ export class SceneManager {
   setSelection(id: Selection, group: Selection[] = id === null ? [] : [id]) {
     if(this.outlinedPlan===this.plan && this.selectionGroup.length===group.length &&
       group.every((member,i)=>sameSelection(member,this.selectionGroup[i])))return;
+    this.flushEdit();
     this.outlinedPlan=this.plan;
     this.selectionGroup = group;
     this.clearOutlines();
@@ -238,6 +241,7 @@ export class SceneManager {
   }
 
   setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
+    this.flushEdit();
     // Reuse the same GPU matrices and shadow casters when toggling display modes.
     if(this.bake?.hasMap)this.releaseBatches();
     else if(level!==this.levels.level)this.detailedBatches.dispose();
@@ -368,6 +372,7 @@ export class SceneManager {
   };
 
   private beginPick = (event: PointerEvent) => {
+    this.flushEdit();
     this.stopFocus();
     if (this.mode === 'plan' && event.pointerType === 'touch') {
       this.planTouches.set(event.pointerId, new Vector2(event.clientX, event.clientY));
@@ -586,6 +591,7 @@ export class SceneManager {
   }
 
   setMode(mode: 'plan' | 'orbit' | 'flight') {
+    this.flushEdit();
     this.stopNavigation();
     this.planTouches.clear();
     this.stopFocus();
@@ -773,9 +779,90 @@ export class SceneManager {
     return 2 * Math.tan(this.camera.fov * Math.PI / 360) * Math.max(.1, distance) / height;
   }
 
+  private edit?: {key:string;matrix:Matrix4};
+  private pendingEdit?:Project;
+  private editTimer=0;
+  private editFrame=0;
+  private tints=new Map<Mesh,MeshStandardMaterial>();
+
+  private clearEdit(){
+    cancelAnimationFrame(this.editFrame);
+    clearTimeout(this.editTimer);
+    this.pendingEdit=undefined;
+    this.edit=undefined;
+    for(const [mesh,original] of this.tints){
+      if(!Array.isArray(mesh.material))mesh.material.dispose();
+      mesh.material=original;
+    }
+    this.tints.clear();
+  }
+
+  flushEdit(){
+    if(!this.pendingEdit)return;
+    this.setProject(this.pendingEdit,false,false);
+    this.setSelection(this.selectionGroup[0]??null,this.selectionGroup);
+  }
+
+  // The editor already owns the latest values. Only defer the expensive
+  // geometry tessellation and lighting while a property is being scrubbed.
+  setEditorProject(next:Project,reset:boolean){
+    const prev=this.project,id=this.selectionGroup[0];
+    if(!reset && prev && this.plan && typeof id==='number' && this.selectionGroup.length===1 &&
+      !this.transforms.size && this.mode!=='flight' && this.levels.level!=='wireframe' &&
+      prev.view===next.view && prev.walls===next.walls && prev.floors===next.floors &&
+      prev.windows===next.windows && prev.doors===next.doors && prev.objects.length===next.objects.length){
+      const before=prev.objects.find(o=>o.id===id),after=next.objects.find(o=>o.id===id);
+      const shape=({x,y,z,w,h,d,a,color,...rest}:Project['objects'][number])=>JSON.stringify(rest);
+      if(before && after && before!==after && shape(before)===shape(after) &&
+        prev.objects.every((o,i)=>o.id===id?next.objects[i]===after:o===next.objects[i])){
+        if(before.color!==after.color || this.tints.size){
+          for(const mesh of this.plan.children){
+            if(!(mesh instanceof Mesh) || mesh.userData.selection!==id || !mesh.material.isMeshStandardMaterial)continue;
+            if(!this.tints.has(mesh)){
+              // Materials may be shared by other chairs. Preserve PBR fields
+              // that NodeMaterial.clone() alone does not copy.
+              const source=mesh.material;
+              const tint=source.clone();
+              const proto=source.isMeshPhysicalMaterial?MeshPhysicalMaterial.prototype:MeshStandardMaterial.prototype;
+              proto.copy.call(tint,source);
+              this.tints.set(mesh,source);
+              mesh.material=tint;
+            }
+            mesh.material.color.set(after.color).multiplyScalar(mesh.userData.shade??1);
+          }
+        }
+        this.pendingEdit=next;
+        clearTimeout(this.editTimer);
+        cancelAnimationFrame(this.editFrame);
+        this.previewTransform(next,id);
+        // First use of a new material may compile a GPU pipeline. Start
+        // measuring inactivity only after the preview has reached a frame.
+        this.editFrame=requestAnimationFrame(()=>{
+          this.editTimer=window.setTimeout(()=>this.flushEdit(),300);
+        });
+        return;
+      }
+    }
+    this.setProject(next,reset);
+  }
+
   previewTransform(project: Project, selection: Selection) {
-    this.setProject(project, false, false);
-    this.setSelection(selection);
+    const a=this.project && transformTarget(this.project,selection);
+    const b=transformTarget(project,selection);
+    if(!a || !b || !a.w || !a.d || !a.h){
+      this.setProject(project,false,false);
+      this.setSelection(selection);
+      return;
+    }
+    const rad=Math.PI/180;
+    const matrix=new Matrix4().makeTranslation(b.x,b.z,b.y)
+      .multiply(new Matrix4().makeRotationY(-b.a*rad))
+      .scale(new Vector3(b.w/a.w,b.h/a.h,b.d/a.d))
+      .multiply(new Matrix4().makeRotationY(a.a*rad))
+      .multiply(new Matrix4().makeTranslation(-a.x,-a.z,-a.y));
+    this.edit=project===this.project?undefined:{key:this.motionId(selection),matrix};
+    this.refreshShadows();
+    this.draw();
   }
 
   private aspect() {
@@ -953,6 +1040,7 @@ export class SceneManager {
 
   private contextLost = (event:Event) => {
     event.preventDefault();
+    this.clearEdit();
     if(this.levels.level==='webgpu'){
       this.bake?.recover();
       this.levels.resetTargets();
@@ -1011,8 +1099,9 @@ export class SceneManager {
     this.updateResolution();
     // Compose with current door/leaf poses without modifying design transforms.
     const changed = [];
-    if(this.transforms.size) for(const mesh of this.plan?.children ?? []) {
-      const matrix=this.transforms.get(this.motionId(mesh.userData.selection));
+    if(this.edit || this.transforms.size) for(const mesh of this.plan?.children ?? []) {
+      const key=this.motionId(mesh.userData.selection);
+      const matrix=this.edit?.key===key?this.edit.matrix:this.transforms.get(key);
       if(!matrix || !mesh.matrixAutoUpdate) continue;
       mesh.updateMatrix();
       mesh.matrix.premultiply(matrix);
@@ -1020,7 +1109,7 @@ export class SceneManager {
       changed.push(mesh);
     }
     try{
-      if(this.plan && this.levels.level!=='wireframe')this.batches.begin(this.scene,this.plan);
+      if(this.plan && this.levels.level!=='wireframe')this.batches.begin(this.scene,this.plan,this.tints);
       if (this.mode === 'flight' && this.flight.roomLens > 0) {
         this.roomLens ??= new RoomLens();
         this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
@@ -1044,6 +1133,7 @@ export class SceneManager {
   };
 
   dispose() {
+    this.clearEdit();
     this.bake?.clear();
     this.photoRevision++;
     this.photo?.dispose();

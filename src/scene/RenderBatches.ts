@@ -107,10 +107,14 @@ export class RenderBatches {
 
   // Only substitute the meshes during drawing. Picking, exports and the
   // light-map builder always see the original scene in its original order.
-  begin(scene:Scene,plan:Group){
+  begin(scene:Scene,plan:Group,overrides?:ReadonlyMap<Mesh,unknown>){
     if(this.plan!==plan || this.materials.length!==plan.children.length ||
-      plan.children.some((p,i)=>p instanceof Mesh && this.materials[i]!==p.material))this.build(plan);
+      plan.children.some((p,i)=>p instanceof Mesh && this.materials[i]!==p.material && !overrides?.has(p)))this.build(plan);
     for(const {proxy,parts,previous} of this.batches){
+      // A local tint must not force unrelated batches to be rebuilt.
+      proxy.visible=!overrides?.size || !parts.some(part=>overrides.has(part));
+      if(!proxy.visible)continue;
+      for(const part of parts)part.layers.mask=0;
       let dirty=false;
       for(let i=0;i<parts.length;i++){
         const part=parts[i];
@@ -126,13 +130,12 @@ export class RenderBatches {
       }
     }
     // Mask only the mesh, keeping its selection outline children visible.
-    for(const source of this.sources)source.layers.mask=0;
     for(const {proxy,parts,matrices} of this.fixed){
       // A drag, opening or animation can move a part independently.
       // Render the original group until its saved pose is restored.
       proxy.visible=parts.every((part,i)=>{
         if(part.matrixAutoUpdate)part.updateMatrix();
-        return part.matrix.equals(matrices[i]);
+        return !overrides?.has(part) && part.matrix.equals(matrices[i]);
       });
       if(proxy.visible)for(const part of parts)part.layers.mask=0;
     }

@@ -227,6 +227,7 @@ export function addFurnitureModel(
     if (style === 'round' || style === 'disc' || style === 'bowl' || style === 'quadrant') geometry.scale(width, height, depth);
     const material = materialFor('#' + base.clone().multiplyScalar(shade).getHexString(), style === 'glass');
     const mesh = new Mesh(geometry, material);
+    mesh.userData.shade = shade;
     mesh.userData.model = model;
     mesh.userData.displayPanel = partNumber===panel;
     mesh.userData.displayCase = partNumber===panel-1;

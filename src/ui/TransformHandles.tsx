@@ -36,7 +36,7 @@ interface Drag {
   selection: Selection;
   origin?: { x: number; y: number };
   meters: number;
-  lastDraw: number;
+  frame?: number;
 }
 
 export function TransformHandles({ scene, project, selection, snap, onlyRotation, apply }: Props) {
@@ -85,6 +85,7 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
       const drag = active.current;
       active.current = null;
       preview.current = null;
+      if (drag?.frame) cancelAnimationFrame(drag.frame);
       if (drag) scene.previewTransform(drag.project, drag.selection);
     }
 
@@ -112,11 +113,12 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
     }
     const target = transformTarget(project, selection);
     if (!target || event.button !== 0 || active.current) return;
+    scene.flushEdit();
     const plane = target.z + target.h / 2;
     const origin = scene.planPointAt(event.clientX, event.clientY, plane);
     active.current = {
       id: event.pointerId, handle, target, x: event.clientX, y: event.clientY, project, selection, origin,
-      meters: scene.planMetersPerPixel(target.x, target.y, plane), lastDraw: 0,
+      meters: scene.planMetersPerPixel(target.x, target.y, plane),
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -144,17 +146,22 @@ export function TransformHandles({ scene, project, selection, snap, onlyRotation
 
   function move(event: PointerEvent<HTMLButtonElement>) {
     const drag = active.current;
-    if (!drag || drag.id !== event.pointerId || performance.now() - drag.lastDraw < 32) return;
-    drag.lastDraw = performance.now();
-    const next = result(drag, event);
-    if (next === drag.project && !preview.current) return;
-    preview.current = next;
-    scene.previewTransform(next, drag.selection);
+    if (!drag || drag.id !== event.pointerId) return;
+    if (drag.frame) cancelAnimationFrame(drag.frame);
+    drag.frame = requestAnimationFrame(() => {
+      drag.frame = undefined;
+      if (active.current !== drag) return;
+      const next = result(drag, event);
+      if (next === drag.project && !preview.current) return;
+      preview.current = next;
+      scene.previewTransform(next, drag.selection);
+    });
   }
 
   function end(event: PointerEvent<HTMLButtonElement>, cancelled = false) {
     const drag = active.current;
     if (!drag || drag.id !== event.pointerId) return;
+    if (drag.frame) cancelAnimationFrame(drag.frame);
     active.current = null;
     preview.current = null;
     const next = cancelled ? drag.project : result(drag, event);
