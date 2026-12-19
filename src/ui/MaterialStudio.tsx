@@ -1,3 +1,5 @@
+import {SurfaceTools,tools} from './SurfaceTools';
+import type {Action,Options} from '../scene/polyEdit';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {members,operate,type Operation} from '../project/studioParts';
 import type {TransformControlsMode} from 'three/addons/controls/TransformControls.js';
@@ -72,15 +74,15 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     window.addEventListener('keydown',shortcut,true);
     return ()=>window.removeEventListener('keydown',shortcut,true);
   });
-  async function fullscreen(){
-    const host=dialog.current?.parentElement;
-    if(!host)return;
-    expand(!full);
-    try{
-      if(full&&document.fullscreenElement===host)await document.exitFullscreen();
-      else if(!full&&!document.fullscreenElement)await host.requestFullscreen();
-    }catch{ /* Keep the viewport-sized layout when native fullscreen is unavailable. */ }
+  function fullscreen(){expand(v=>!v);}
+  const [action,activate]=useState<Action>();
+  const [picks,mark]=useState<string[]>([]);
+  const execute=useRef<((o:Options,all:boolean)=>Component)|null>(null);
+  function startTool(next?:Action){
+    if(next)dialog.current?.querySelector('.studio-fields')?.scrollTo(0,0);
+    activate(next);mark([]);notify('');
   }
+  useEffect(()=>{mark([]);},[draft.components,draft.studioParts,ids]);
   const [angle,setAngle]=useState<StudioView>('orbit');
   const index=ids[0];
   const [mode,tool]=useState<TransformControlsMode>('translate');
@@ -107,18 +109,11 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   const part:Component=draft.components?.[index]??{kind:'original'};
   const label=slots(draft)[index]??'Parça seçin';
   const edge=part.edge??(part.kind==='original'?base?.edge:part.kind==='rounded'?.18:0)??0;
-  const supportsEdge=part.kind==='original'?!!base?.profile:part.kind!=='custom';
+  const supportsEdge=!part.mesh&&(part.kind==='original'?!!base?.profile:part.kind!=='custom');
   useEffect(()=>{
     const el=dialog.current!;
     el.showModal();
-    const host=el.parentElement;
-    const changed=()=>expand(document.fullscreenElement===host);
-    document.addEventListener('fullscreenchange',changed);
-    return ()=>{
-      document.removeEventListener('fullscreenchange',changed);
-      el.close();
-      if(host&&document.fullscreenElement===host)void document.exitFullscreen().catch(()=>{});
-    };
+    return ()=>el.close();
   },[]);
   function change(value:Component|undefined){
     const components={...draft.components};
@@ -171,7 +166,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           <IconButton icon="groupParts" label="Parçaları grupla" disabled={ids.length<2} onClick={()=>run('group')}/>
           <IconButton icon="ungroupParts" label="Grubu çöz" disabled={!ids.some(i=>draft.studioParts?.[i].group)} onClick={()=>run('ungroup')}/>
           {(['translate','rotate','scale'] as const).map((key,i)=><IconButton key={key} icon={(['move','rotate','dimensions'] as const)[i]}
-            label={['Parçaları taşı','Parçaları döndür','Parçaları ölçekle'][i]} aria-pressed={mode===key} onClick={()=>tool(key)}/>)}
+            label={['Parçaları taşı','Parçaları döndür','Parçaları ölçekle'][i]} aria-pressed={!action&&mode===key} onClick={()=>{startTool();tool(key);}}/>)}
         </div>
         <div className="studio-camera">
           <div className="actions studio-angles" role="group" aria-label="Görünüşler">
@@ -179,10 +174,23 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               icon={(['viewOrbit','viewTop','viewFront','viewSide'] as const)[i]} aria-pressed={angle===v}
               label={['Perspektif görünüş','Üst görünüş','Ön görünüş','Sağ yan görünüş'][i]} onClick={()=>setAngle(v)}/>)}
           </div>
-        <StudioPreview angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <div className="mesh-buttons actions">
+          {(Object.keys(tools) as Action[]).map(k=><IconButton key={k} icon={k} label={tools[k]} aria-pressed={action===k}
+            disabled={!ids.length} onClick={()=>startTool(k===action?undefined:k)}/>)}
+        </div>
+        <StudioPreview action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
         </div>
       </div>
       <div className="studio-fields">
+        {action&&ids.length>0&&<SurfaceTools key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
+            const {scale,rotation,offset,edge,mesh}=part.beforeBevel!;
+            change({...part,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
+          }:undefined} close={()=>startTool()}
+          apply={(o,all)=>{
+            try{
+              if(execute.current)change(execute.current(o,all));
+            }catch(err){notify(err instanceof Error?err.message:'İşlem uygulanamadı.');}
+          }}/>}
         {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={e=>{
           if(draft===item||confirm('Yeni model açılırken kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))pick(e.target.value);
         }}><option value="box">Kutu</option>{Object.entries(furnitureCatalog).map(([key,v])=><option value={key} key={key}>{v.label}</option>)}</select></label>}
@@ -197,7 +205,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               const values=part[key]??(k?[0,0,0]:[1,1,1]);
               return <div key={key}><h3>{['Boyutlar (m)','Merkezden kaydırma (m)','Dönüş (°)'][k]}</h3>
                 <div className="studio-triple">{[0,2,1].map(i=>{
-                  const unit=k?1:base.size[i];
+                  const unit=k?1:part.mesh?.dims[i]??base.size[i];
                   return <label key={i}>{(k?['X','Z','Y']:['Genişlik','Yükseklik','Derinlik'])[i]}
                     <Numeric min={k===0?.0001:k===1?-20:-360} max={k===0?20:k===1?20:360} step={k===2?1:.001}
                       disabled={!unit} value={Number((unit*values[i]).toFixed(5))}
@@ -213,7 +221,11 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               <small>{edge?Math.round(edge*100)+'%':'Keskin'}</small>
             </div>
             <label className="property-row">Yuvarlatma<input type="range" min={0} max={.5} step={.01} value={edge}
-              onChange={e=>change({...part,edge:+e.target.value})}/></label></>:<small>Bu geometri için kenar ayarı yok. Kutu veya silindir biçimi seçebilirsin.</small>}
+              onChange={e=>change({...part,edge:+e.target.value})}/></label></>:<div className="actions">
+              <IconButton icon="edgeRound" label="Kenarları ovalleştir" onClick={()=>startTool('bevel')}/>
+              <IconButton icon="edgeSharp" label="Kenarları keskinleştir" onClick={()=>startTool('sharp')}/>
+              <small>Tek kenar veya tüm ortak kenarlar</small>
+            </div>}
             <h3>Yüzey</h3>
             <label className="property-row">Parça rengi<input type="color" value={part.color??base.color} onChange={e=>change({...part,color:e.target.value})}/></label>
             {(['roughness','metalness','opacity'] as const).map((key,i)=><label key={key} className="property-row">

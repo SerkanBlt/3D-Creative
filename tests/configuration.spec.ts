@@ -213,3 +213,36 @@ test('Stüdyo görünüşleri, kenar ayarı, boş seçim ve Cling çizgileri',as
   await expect(studio.locator('.studio-guides line')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('Studio paneli içinde büyütme, yüz ve kenar modelleme',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await button('Yeni Malzeme').click();
+  await button('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  await studio.getByRole('button',{name:'Tam ekran'}).click();
+  expect(await page.evaluate(()=>document.fullscreenElement)).toBeNull();
+  await button('Ön görünüş').click();
+  const canvas=studio.locator('canvas');
+  const rect=(await canvas.boundingBox())!;
+  for(const tool of ['Extrude Region','Inset Faces','Bevel','Loop Cut','Kenar keskinleştir']){
+    await button(tool).click();
+    await expect(studio.locator('.mesh-overlay')).toHaveAttribute('data-ready','true');
+    await canvas.click({position:{x:rect.width/2+32,y:rect.height/2+10}});
+    await expect(button('İşlemi uygula')).toBeEnabled();
+    await button('İşlemi uygula').click();
+    await expect(button('İşlemi uygula')).toBeDisabled();
+    if(tool==='bevel'){
+      await button('Kenar keskinleştir').click();
+      await button('Son pahı kaldır').click();
+    }else await studio.getByRole('button',{name:'Geri al',exact:true}).click();
+  }
+  await button('Modelleme aracını kapat').click();
+  await button('Tam ekrandan çık').click();
+  page.once('dialog',d=>d.accept());
+  await button('Stüdyoyu kapat').click();
+  expect(errors).toEqual([]);
+});

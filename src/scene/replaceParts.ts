@@ -70,7 +70,7 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
     const {x:w,y:h,z:d}=old.boundingBox.getSize(new Vector3()).max(new Vector3(.001,.001,.001));
     const profile=choice.kind==='original'?edgeProfile(old)?.shape:choice.kind==='custom'?undefined:choice.kind==='cylinder'?'cylinder':'box';
     const r=(choice.edge??0)*Math.min(w,h,d);
-    const g=choice.edge!==undefined&&profile==='box'?(r?new RoundedBoxGeometry(w,h,d,3,r):new BoxGeometry(w,h,d)):
+    const g=choice.mesh?assetPart(choice.mesh,choice.mesh.dims[0]/mesh.scale.x,choice.mesh.dims[1]/mesh.scale.y,choice.mesh.dims[2]/mesh.scale.z):choice.edge!==undefined&&profile==='box'?(r?new RoundedBoxGeometry(w,h,d,3,r):new BoxGeometry(w,h,d)):
       choice.edge!==undefined&&profile==='cylinder'&&r?roundedCylinder(w,h,d,r):
       choice.kind==='original'?old.translate(-center.x,-center.y,-center.z):choice.kind==='custom'?assetPart(choice.source!,w,h,d):
       choice.kind==='rounded'?new RoundedBoxGeometry(w,h,d,2,.18*Math.min(w,h,d)):

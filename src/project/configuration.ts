@@ -5,7 +5,7 @@ import {validateAsset,type ModelPart} from './modelAsset';
 
 export const choices={original:'Özgün',box:'Düz kenarlı',rounded:'Yuvarlatılmış',cylinder:'Silindirik',custom:'Model parçası'};
 export type Kind=keyof typeof choices;
-export type Component={kind:Kind;edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
+export type Component={kind:Kind;beforeBevel?:Pick<Component,'mesh'|'scale'|'offset'|'rotation'|'edge'>;mesh?:ModelPart & {counts:number[];dims:number[]};edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
 export const dimensions={w:'Genişlik',d:'Derinlik',h:'Yükseklik'};
 export type Rule={type:'range';axis:keyof typeof dimensions;min:number;max:number}|
   {type:'exclude';a:number;first:Kind;b:number;second:Kind};
@@ -47,6 +47,21 @@ export function configurationError(item:Furniture):string|undefined{
       const max=key==='rotation'?360:key==='scale'?10000:20;
       if(v!==undefined&&(!Array.isArray(v)||v.length!==3||!v.every(n=>Number.isFinite(n)&&n>=(key==='scale'?.00001:-max)&&n<=max)))
         return 'Parça dönüşümü geçersiz.';
+    }
+    if(part.beforeBevel!==undefined){
+      if(!part.mesh||!part.beforeBevel||typeof part.beforeBevel!=='object')return 'Geçersiz pah kaydı.';
+      const {mesh,scale,rotation,offset,edge}=part.beforeBevel;
+      const issue=configurationError({...item,rules:undefined,components:{[+id]:{kind:'original' as const,mesh,scale,rotation,offset,edge}}});
+      if(issue)return issue;
+    }
+    if(part.mesh!==undefined){
+      try{
+        validateAsset({parts:[part.mesh]});
+        const {counts,dims,data}=part.mesh;
+        if(!Array.isArray(dims)||dims.length!==3||!dims.every(n=>Number.isFinite(n)&&n>=0&&n<1e6)||
+          !Array.isArray(counts)||!counts.every(n=>Number.isSafeInteger(n)&&n>0)||counts.reduce((sum,n)=>sum+n,0)*128!==data.length)
+          return 'Geçersiz yüz verisi.';
+      }catch{return 'Geçersiz parça geometrisi.';}
     }
     if(part.edge!==undefined&&(!Number.isFinite(part.edge)||part.edge<0||part.edge>.5))return 'Geçersiz kenar yarıçapı.';
     if(part.color!==undefined&&(typeof part.color!=='string'||!/^#[0-9a-f]{6}$/i.test(part.color)))return 'Geçersiz parça rengi.';

@@ -1,20 +1,24 @@
+import {edges,editSurface,topology,type Options,type Action,type Topology,type Corner} from '../scene/polyEdit';
+import type {Component} from '../project/configuration';
+import type {Mesh} from 'three/webgpu';
 import {alignMove,dragBounds,snapScale} from '../scene/studioAlignment';
 import {useEffect,useRef,useState} from 'react';
 import {TransformControls,type TransformControlsMode} from 'three/addons/controls/TransformControls.js';
 import {transformed} from '../scene/studioTransform';
-import {OrthographicCamera,MOUSE,Box3,Vector3,Euler,Matrix4,Object3D,Quaternion,BoxHelper,DirectionalLight,HemisphereLight,PerspectiveCamera,Raycaster,Scene,Vector2,WebGPURenderer,type Group} from 'three/webgpu';
+import {LineSegments,LineBasicNodeMaterial,BufferGeometry,OrthographicCamera,MOUSE,Box3,Vector3,Euler,Matrix4,Object3D,Quaternion,BoxHelper,DirectionalLight,HemisphereLight,PerspectiveCamera,Raycaster,Scene,Vector2,WebGPURenderer,type Group} from 'three/webgpu';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {studioPlan} from '../scene/studioModel';
 import {disposePlan} from '../scene/geometry';
 import type {Furniture} from '../project/schema';
 
 export type StudioView='orbit'|'top'|'front'|'side';
-interface Props {angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
+interface Props {action?:Action;picks:string[];pick:(ids:string[])=>void;execute:React.MutableRefObject<((options:Options,all:boolean)=>Component)|null>;angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
 export function StudioPreview(props:Props){
   const {item,ids,mode,angle}=props;
   const latest=useRef(props);
   latest.current=props;
   const canvas=useRef<HTMLCanvasElement>(null);
+  const surface=useRef<SVGSVGElement>(null);
   const overlay=useRef<SVGSVGElement>(null);
   const [failed,fail]=useState(false);
   const view=useRef<{update:(item:Furniture,ids:number[],mode:TransformControlsMode,angle:StudioView)=>void}|null>(null);
@@ -33,9 +37,70 @@ export function StudioPreview(props:Props){
     light.position.set(3,5,4);
     scene.add(light,new HemisphereLight(0xffffff,0xb0b8bb,1.8));
     let plan:Group|undefined,outlines:BoxHelper[]=[],prev:Furniture|undefined,ready=false,closed=false,frame=0;
+    let active:Mesh|undefined,poly:Topology|undefined;
+    // Upload the wire overlay once per topology change. Orbiting only
+    // projects selected elements into the SVG highlight layer.
+    const wire=new LineSegments(new BufferGeometry(),new LineBasicNodeMaterial({
+      color:0xbde6d2,transparent:true,opacity:.62,depthWrite:false
+    }));
+    wire.renderOrder=50;
+    scene.add(wire);
+    function rebuildWire(){
+      wire.visible=!!active;
+      wire.geometry.dispose();
+      const points:Vector3[]=[];
+      if(poly&&active){
+        const seen=new Set<string>();
+        for(const face of poly.faces)for(const {a,b,id} of edges(face)){
+          if(seen.has(id))continue;
+          seen.add(id);points.push(a.p,b.p);
+        }
+        wire.position.copy(active.position);wire.quaternion.copy(active.quaternion);
+      }
+      wire.geometry=new BufferGeometry().setFromPoints(points);
+      if(surface.current)surface.current.dataset.ready=String(!!active);
+    }
+    wire.visible=false;
+    function screen(v:Corner){
+      const p=v.p.clone().applyQuaternion(active!.quaternion).add(active!.position).project(camera);
+      return new Vector2((1+p.x)*el.clientWidth/2,(1-p.y)*el.clientHeight/2);
+    }
+    function highlight(){
+      const svg=surface.current;
+      if(!svg)return;
+      svg.replaceChildren();
+      const {action,picks}=latest.current;
+      if(!active||!poly||!action)return;
+      const faceMode=action==='extrude'||action==='inset';
+      const paths=['','',''];
+      for(const id of picks){
+        if(faceMode){
+          const f=poly.faces[Number(id)];
+          if(f)paths[2]+='M'+f.map(screen).map(p=>p.x+','+p.y).join('L')+'Z';
+        }else{
+          const i=poly.links.get(id)?.[0];
+          if(i===undefined)continue;
+          const edge=edges(poly.faces[i]).find(e=>e.id===id);
+          if(!edge)continue;
+          const a=screen(edge.a),b=screen(edge.b);
+          paths[1]+='M'+a.x+','+a.y+'L'+b.x+','+b.y;
+        }
+      }
+      for(const [i,d] of paths.entries())if(d){
+        const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+        path.setAttribute('d',d);path.setAttribute('class','mesh-path-'+i);svg.append(path);
+      }
+    }
+    latest.current.execute.current=(o,all)=>{
+      if(!poly||!active)throw Error('Bir parça seçin.');
+      const {item,ids,picks}=latest.current;
+      const part=item.components?.[ids[0]]??{kind:'original'};
+      const keys=all?[...poly.links].filter(([,v])=>v.length===2).map(([k])=>k):picks;
+      return editSurface(active,part,poly,keys,o);
+    };
     const draw=()=>{
       if(!ready||closed||frame)return;
-      frame=requestAnimationFrame(()=>{frame=0;renderer.render(scene,camera);});
+      frame=requestAnimationFrame(()=>{frame=0;renderer.render(scene,camera);highlight();});
     };
     function projection(){
       const aspect=el.clientWidth/(el.clientHeight||1)||1;
@@ -167,6 +232,36 @@ export function StudioPreview(props:Props){
       const rect=el.getBoundingClientRect(),ray=new Raycaster();
       ray.setFromCamera(new Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
       const hit=ray.intersectObjects(plan.children,false)[0];
+      const {action,picks,pick:mark}=latest.current;
+      if(action&&active&&poly&&hit?.object===active&&hit.faceIndex!=null){
+        const i=poly.lookup[hit.faceIndex],f=poly.faces[i];
+        if(!f)return;
+        let target=String(i);
+        if(action!=='extrude'&&action!=='inset'){
+          const point=new Vector2(e.clientX-rect.left,e.clientY-rect.top);
+          let distance=Infinity;
+          for(const {a,b,id} of edges(f)){
+            const u=screen(a),v=screen(b).sub(u);
+            const t=Math.min(1,Math.max(0,point.clone().sub(u).dot(v)/(v.lengthSq()||1)));
+            const d=point.distanceTo(u.addScaledVector(v,t));
+            if(d<distance){distance=d;target=id;}
+          }
+        }
+        mark((e.shiftKey||e.ctrlKey||e.metaKey)&&action!=='loop'?
+          picks.includes(target)?picks.filter(k=>k!==target):[...picks,target]:[target]);
+        return;
+      }
+      if(!hit&&action&&active&&poly&&action!=='inset'&&action!=='extrude'){
+        const point=new Vector2(e.clientX-rect.left,e.clientY-rect.top);
+        let distance=9,target='';
+        for(const f of poly.faces)for(const {a,b,id} of edges(f)){
+          const u=screen(a),v=screen(b).sub(u);
+          const t=Math.min(1,Math.max(0,point.clone().sub(u).dot(v)/(v.lengthSq()||1)));
+          const d=point.distanceTo(u.addScaledVector(v,t));
+          if(d<distance){distance=d;target=id;}
+        }
+        if(target){mark(e.shiftKey&&action!=='loop'?[...new Set([...picks,target])]:[target]);return;}
+      }
       if(!hit&&e.button===0)latest.current.select(-1,false);
       if(hit)latest.current.select(plan.children.indexOf(hit.object),e.shiftKey||e.ctrlKey||e.metaKey);
     }
@@ -195,6 +290,13 @@ export function StudioPreview(props:Props){
       switchView(angle);
       prev=next;
       for(const o of outlines){scene.remove(o);o.dispose();}
+      const current=latest.current.action&&ids.length?plan.children[ids[0]] as Mesh:undefined;
+      if(active!==current){
+        active=current;
+        poly=active?topology(active,next.components?.[ids[0]]?.mesh?.counts):undefined;
+        rebuildWire();
+      }
+      if(active){tool.detach();outlines=[];draw();return;}
       const bounds=new Box3();
       outlines=ids.map(i=>{
         const mesh=plan!.children[i];
@@ -215,16 +317,18 @@ export function StudioPreview(props:Props){
       draw();
     }};
     return ()=>{
-      closed=true;view.current=null;cancelAnimationFrame(frame);resize.disconnect();
+      latest.current.execute.current=null;closed=true;view.current=null;cancelAnimationFrame(frame);resize.disconnect();
       el.removeEventListener('pointermove',modifiers,true);
       el.removeEventListener('pointerdown',modifiers,true);
       el.removeEventListener('pointercancel',cancel);
       el.removeEventListener('pointerdown',down);el.removeEventListener('pointerup',pick);
+      wire.geometry.dispose();wire.material.dispose();
       tool.dispose();controls.dispose();outlines.forEach(o=>o.dispose());if(plan)disposePlan(plan);if(ready)renderer.dispose();
     };
   },[]);
-  useEffect(()=>view.current?.update(item,ids,mode,angle),[item,ids,mode,angle]);
+  useEffect(()=>view.current?.update(item,ids,mode,angle),[item,ids,mode,angle,props.action,props.picks]);
   return <div className="studio-stage"><canvas ref={canvas} aria-label="Malzeme önizlemesi"/>
+    <svg className="mesh-overlay" ref={surface} aria-hidden="true"/>
     <svg className="studio-guides" ref={overlay} aria-hidden="true"/>
     <small>{failed?'Önizleme açılamadı.':angle!=='orbit'?'Boşlukta sürükleyerek kaydır · Tekerlekle yakınlaş':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
 }
