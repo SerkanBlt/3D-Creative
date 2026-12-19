@@ -292,3 +292,47 @@ test('Modelleme sürüklemesi anlık çizilir, Esc ile iptal edilir ve tek adım
   }
   expect(errors).toEqual([]);
 });
+
+test('Vertex, Edge ve Face vurgusu, seçim, taşıma ve çoklu seçim',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.setViewportSize({width:1150,height:740});
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const b=(name:string)=>page.getByRole('button',{name,exact:true});
+  await b('Yeni Malzeme').click();
+  await b('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  const canvas=studio.locator('canvas'),hover=studio.locator('.hover-element');
+  await b('Ön görünüş').click();
+  const r=(await canvas.boundingBox())!,x=r.x+r.width/2,y=r.y+r.height/2;
+  const factor=r.height/(.75*1.36);
+  for(const name of ['Vertex','Edge','Face']){
+    await b(name).click();
+    const px=x+(name==='Face'?0:factor/2),py=y-(name==='Vertex'?factor*.375:0);
+    const tx=px-(name==='Face'?0:9),ty=py+(name==='Vertex'?9:0);
+    await page.mouse.move(tx,ty);
+    await expect(hover).toBeAttached();
+    await page.mouse.click(tx,ty);
+    await expect(studio.getByText(name+' · 1 seçili')).toBeVisible();
+    await page.mouse.move(px+44,py);
+    await page.mouse.down();
+    await page.mouse.move(px+78,py,{steps:6});
+    await page.mouse.up();
+    const undo=studio.getByRole('button',{name:'Geri al',exact:true});
+    await expect(undo).toBeEnabled();
+    await expect(studio.getByText(name+' · 1 seçili')).toBeVisible();
+    await undo.click();
+    await expect(undo).toBeDisabled();
+  }
+  await b('Vertex').click();
+  await page.mouse.click(x+factor*.48,y-factor*.35);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(x-factor*.48,y-factor*.35);
+  await page.keyboard.up('Shift');
+  await expect(studio.locator('.selected-vertex')).toHaveCount(2);
+  await b('Parçaları döndür').click();
+  await b('Parçaları ölçekle').click();
+  await expect(studio.locator('.selected-vertex')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});

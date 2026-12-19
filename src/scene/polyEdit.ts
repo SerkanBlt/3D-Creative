@@ -72,7 +72,9 @@ export function topology(mesh:Mesh,counts?:number[]){
       lookup[id]=faces.length;faces.push(triangles[id]);
     }
   }
-  return {faces,lookup,links:indexed(faces)};
+  const vertices=new Map<string,Corner>();
+  for(const f of faces)for(const v of f)vertices.set(vertexKey(v.p),v);
+  return {faces,lookup,links:indexed(faces),vertices};
 }
 export type Topology=ReturnType<typeof topology>;
 
@@ -229,7 +231,10 @@ export function editedFaces(t:Topology,selected:string[],o:Options){
 }
 
 export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[],o:Options):Component{
-  const faces=editedFaces(t,selected,o);
+  return packSurface(part,t,editedFaces(t,selected,o),o.action==='bevel');
+}
+
+export function packSurface(part:Component,t:Topology,faces:Face[],bevel=false):Component{
   const bounds=new Box3(),before=new Box3();
   for(const f of t.faces)for(const v of f)before.expandByPoint(v.p);
   for(const f of faces)for(const v of f)bounds.expandByPoint(v.p);
@@ -247,7 +252,7 @@ export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[
   }
   const packed=pack(new Uint8Array(new Float32Array(data).buffer));
   const {mesh:previous,scale,rotation,offset:priorOffset,edge}=part;
-  const beforeBevel=o.action==='bevel'?{mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
+  const beforeBevel=bevel?{mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
   return {...part,beforeBevel,edge:undefined,scale:undefined,rotation:undefined,offset,mesh:{
     name:'Studio',dims,counts,data:packed,color:'#ffffff',roughness:.7,metalness:0,opacity:1}};
 }

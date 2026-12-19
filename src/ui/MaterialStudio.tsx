@@ -1,3 +1,4 @@
+import type {ElementMode} from '../scene/elementTransform';
 import {SurfaceTools,tools,type ToolSettings} from './SurfaceTools';
 import type {Action,Options} from '../scene/polyEdit';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -42,6 +43,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   const past=useRef<Entry[]>([]),future=useRef<Entry[]>([]);
   const editing=useRef<Element|null>(null);
   function set(next:Furniture){
+    if(next.components!==draft.components||next.studioParts!==draft.studioParts)mark([]);
     const input=document.activeElement;
     const merge=input instanceof HTMLInputElement&&input===editing.current;
     if(!merge){
@@ -57,7 +59,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     if(!entry)return;
     (redo?past:future).current.push({draft,ids});
     editing.current=null;
-    update(entry.draft);choose(entry.ids);notify('');toggle(false);
+    mark([]);update(entry.draft);choose(entry.ids);notify('');toggle(false);
   }
   // A disabled history button can leave focus on body. Own shortcuts for
   // the entire modal lifetime so they never reach the project history.
@@ -75,21 +77,34 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     return ()=>window.removeEventListener('keydown',shortcut,true);
   });
   function fullscreen(){expand(v=>!v);}
+  const [element,chooseElement]=useState<ElementMode>('part');
+  const elements={part:'Parça',vertex:'Vertex',edge:'Edge',face:'Face'};
+  function switchElement(next:ElementMode){
+    if(next!==element)mark([]);
+    chooseElement(next);activate(undefined);notify('');
+  }
   const [action,activate]=useState<Action>();
   const [picks,mark]=useState<string[]>([]);
   const settings=useRef<ToolSettings|null>(null);
   const execute=useRef<((o:Options,all:boolean)=>Component)|null>(null);
   function startTool(next?:Action){
     if(next)dialog.current?.querySelector('.studio-fields')?.scrollTo(0,0);
-    activate(next);mark([]);notify('');
+    if(next){
+      const type=next==='inset'||next==='extrude'?'face':'edge';
+      if(type!==element)mark([]);
+      else if(next==='loop')mark(picks.slice(0,1));
+      chooseElement(type);
+    }
+    activate(next);notify('');
   }
-  useEffect(()=>{mark([]);},[draft.components,draft.studioParts,ids]);
+
   const [angle,setAngle]=useState<StudioView>('orbit');
   const index=ids[0];
   const [mode,tool]=useState<TransformControlsMode>('translate');
   const [multi,toggle]=useState(false);
   const base=useMemo(()=>measureParts({...item,studioParts:draft.studioParts}),[item,draft.studioParts])[index];
   function select(i:number,extend=false){
+    mark([]);
     if(i<0){choose([]);notify('');return;}
     const group=members(draft,i);
     const next=extend||multi?(ids.includes(i)?ids.filter(j=>!group.includes(j)):[...group,...ids]):[i,...group.filter(j=>j!==i)];
@@ -102,6 +117,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     if(!error){set(next);choose(selection);}
   }
   function run(action:Operation){
+    switchElement("part");
     try{
       const {next,selection}=operate(draft,ids,action);
       commit(next,selection);toggle(false);
@@ -175,14 +191,22 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               icon={(['viewOrbit','viewTop','viewFront','viewSide'] as const)[i]} aria-pressed={angle===v}
               label={['Perspektif görünüş','Üst görünüş','Ön görünüş','Sağ yan görünüş'][i]} onClick={()=>setAngle(v)}/>)}
           </div>
+        <div className="element-buttons actions" role="group" aria-label="Seçim modu">
+          {(Object.keys(elements) as ElementMode[]).map((k,i)=><IconButton key={k} icon={k==='part'?'cube':k}
+            label={elements[k]} title={['Parça','Vertex · Köşe','Edge · Kenar','Face · Yüz'][i]}
+            aria-pressed={element===k} onClick={()=>switchElement(k)}/>)}
+        </div>
         <div className="mesh-buttons actions">
           {(Object.keys(tools) as Action[]).map(k=><IconButton key={k} icon={k} label={tools[k]} aria-pressed={action===k}
             disabled={!ids.length} onClick={()=>startTool(k===action?undefined:k)}/>)}
         </div>
-        <StudioPreview settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <StudioPreview element={element} multiple={multi} settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
         </div>
       </div>
       <div className="studio-fields">
+        {!action&&element!=='part'&&<div className="surface-tools"><strong>{elements[element]} · {picks.length} seçili</strong>
+          <small>{!picks.length?'Seçmek için tıkla · Shift ile çoklu seçim':element==='vertex'&&picks.length===1&&mode!=='translate'?'Dönüşüm merkezi parçanın merkezidir.':'Taşımak, döndürmek veya ölçeklemek için tutamaçları sürükle.'}</small>
+        </div>}
         {action&&ids.length>0&&<SurfaceTools settings={settings} key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
             const {scale,rotation,offset,edge,mesh}=part.beforeBevel!;
             change({...part,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();

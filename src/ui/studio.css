@@ -47,3 +47,14 @@
 @media(max-width:700px){.mesh-buttons{flex-direction:column;max-height:100%;flex-wrap:wrap}}
 
 .drag-value{position:absolute;z-index:2;pointer-events:none;bottom:3rem;left:50%;transform:translateX(-50%);background:#101711ee;color:#ffcb74;border:1px solid #725c36;border-radius:.5rem;padding:.4rem .8rem;font-variant-numeric:tabular-nums}
+
+.element-buttons{position:absolute;top:.6rem;left:.6rem;z-index:1;padding:.25rem;background:#18201cde;border-radius:.6rem}
+.element-buttons button[aria-pressed=true]{color:var(--accent);background:#314237;border-color:#629371}
+.mesh-buttons{top:3.6rem}
+.mesh-overlay .hover-element{stroke:#7cf5fc;stroke-width:3;fill:#64e6ff33}
+.mesh-overlay circle{stroke:#3b2511;stroke-width:1;fill:#ffbd54}
+.mesh-overlay circle.hover-element{fill:#7cf5fc;stroke:#173638;stroke-width:1}
+@media(max-width:700px){.element-buttons{flex-direction:column}.mesh-buttons{top:.6rem;left:4rem}.studio-angles{flex-direction:column}}
+
+.mesh-overlay .vertex-dots{stroke:#bcdfc8;stroke-width:5;stroke-linecap:round}
+@media(min-width:701px){.mesh-buttons{top:.6rem;left:11rem}}

@@ -64,8 +64,8 @@ export function liveSurface(mesh:Mesh,t:Topology,keys:string[]){
     return result;
   }
   return {
-    update(options:Options){
-      const faces=editedFaces(t,keys,options);
+    update(options:Options|Topology['faces']){
+      const faces=Array.isArray(options)?options:editedFaces(t,keys,options);
       let vertexCount=0,lineCount=0;
       for(const f of faces){
         vertexCount+=describe(f).tri.length*3;
