@@ -246,3 +246,49 @@ test('Studio paneli içinde büyütme, yüz ve kenar modelleme',async({page})=>{
   await button('Stüdyoyu kapat').click();
   expect(errors).toEqual([]);
 });
+
+test('Modelleme sürüklemesi anlık çizilir, Esc ile iptal edilir ve tek adımda geri alınır',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await button('Yeni Malzeme').click();
+  await button('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  const undo=studio.getByRole('button',{name:'Geri al',exact:true});
+  const canvas=studio.locator('canvas'),badge=studio.locator('.drag-value');
+  await button('Ön görünüş').click();
+  const rect=(await canvas.boundingBox())!;
+  const x=rect.x+rect.width/2+60,y=rect.y+rect.height/2;
+  for(const name of ['Extrude Region','Inset Faces','Bevel','Loop Cut']){
+    await button(name).click();
+    await expect(studio.locator('.mesh-overlay')).toHaveAttribute('data-ready','true');
+    await page.mouse.move(x,y);
+    const initial=await canvas.screenshot();
+    await page.mouse.down();
+    await page.mouse.move(x,y-18,{steps:6});
+    await expect(badge).toBeVisible();
+    await expect(undo).toBeDisabled();
+    await page.mouse.move(x,y-38,{steps:4});
+    if(name==='Loop Cut'||name==='Bevel'){
+      await page.mouse.wheel(0,-100);
+      await expect(badge).toContainText(name==='Loop Cut'?'2 kesit':'5 segment');
+    }
+    expect((await canvas.screenshot()).equals(initial)).toBe(false);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(badge).toBeHidden();
+    await expect(undo).toBeDisabled();
+    await expect(studio).toBeVisible();
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x,y-25,{steps:6});
+    await expect(badge).toBeVisible();
+    await page.mouse.up();
+    await expect(undo).toBeEnabled();
+    await undo.click();
+    await expect(undo).toBeDisabled();
+  }
+  expect(errors).toEqual([]);
+});

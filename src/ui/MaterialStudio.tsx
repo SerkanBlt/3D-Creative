@@ -1,4 +1,4 @@
-import {SurfaceTools,tools} from './SurfaceTools';
+import {SurfaceTools,tools,type ToolSettings} from './SurfaceTools';
 import type {Action,Options} from '../scene/polyEdit';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {members,operate,type Operation} from '../project/studioParts';
@@ -77,6 +77,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   function fullscreen(){expand(v=>!v);}
   const [action,activate]=useState<Action>();
   const [picks,mark]=useState<string[]>([]);
+  const settings=useRef<ToolSettings|null>(null);
   const execute=useRef<((o:Options,all:boolean)=>Component)|null>(null);
   function startTool(next?:Action){
     if(next)dialog.current?.querySelector('.studio-fields')?.scrollTo(0,0);
@@ -178,11 +179,11 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           {(Object.keys(tools) as Action[]).map(k=><IconButton key={k} icon={k} label={tools[k]} aria-pressed={action===k}
             disabled={!ids.length} onClick={()=>startTool(k===action?undefined:k)}/>)}
         </div>
-        <StudioPreview action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <StudioPreview settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
         </div>
       </div>
       <div className="studio-fields">
-        {action&&ids.length>0&&<SurfaceTools key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
+        {action&&ids.length>0&&<SurfaceTools settings={settings} key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
             const {scale,rotation,offset,edge,mesh}=part.beforeBevel!;
             change({...part,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
           }:undefined} close={()=>startTool()}

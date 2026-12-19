@@ -1,24 +1,34 @@
-import {useState} from 'react';
+import {useState,useImperativeHandle,type MutableRefObject} from 'react';
 import type {Action,Options} from '../scene/polyEdit';
 import {IconButton} from './IconButton';
 
 export const tools={extrude:'Extrude Region',inset:'Inset Faces',bevel:'Bevel',loop:'Loop Cut',sharp:'Kenar keskinleştir'};
-export function SurfaceTools({action,count,apply,close,restore}:{action:Action;count:number;apply:(o:Options,all:boolean)=>void;close:()=>void;restore?:()=>void}){
+export interface ToolSettings {options:Options;all:boolean;show:(value:Options,dragCount:number)=>void}
+export function SurfaceTools({action,count,apply,close,restore,settings}:{settings:MutableRefObject<ToolSettings|null>;action:Action;count:number;apply:(o:Options,all:boolean)=>void;close:()=>void;restore?:()=>void}){
   const [amount,setAmount]=useState(action==='extrude'?5:1);
   const [segments,setSegments]=useState(action==='loop'?1:4);
   const [individual,separate]=useState(false);
   const [axis,direction]=useState<Options['axis']>('normal');
   const [slide,shift]=useState(0);
+  const [dragCount,display]=useState(0);
   const [all,every]=useState(false);
+  const options={action,amount:amount/100,segments,slide:slide/100,individual,axis};
+  useImperativeHandle(settings,()=>({options,all,show(value,n){
+    display(n);
+    setAmount(Number((value.amount*100).toFixed(3)));
+    shift(Math.round(value.slide*100));
+    setSegments(value.segments);
+  }}));
   const face=action==='extrude'||action==='inset';
   return <form className="surface-tools" onSubmit={e=>{
-    e.preventDefault();apply({action,amount:amount/100,segments,slide:slide/100,individual,axis},all);
+    e.preventDefault();apply(options,all);
   }}>
     <div className="actions"><strong>{tools[action]}</strong>
       <IconButton icon="apply" type="submit" label="İşlemi uygula" disabled={!all&&!count}/>
       <IconButton icon="close" label="Modelleme aracını kapat" onClick={close}/></div>
-    <small>{all?'Tüm ortak kenarlar':count?count+(face?' yüz':' kenar')+' seçili':face?'Bir yüz seçin.':'Bir kenar seçin.'}
-      {!all&&action!=='loop'?' Shift + tık ile çoklu seçim.':''}</small>
+    <small>{dragCount?dragCount+(face?' yüz':' kenar')+' düzenleniyor':all?'Tüm ortak kenarlar':count?count+(face?' yüz':' kenar')+' seçili':face?'Bir yüz seçin.':'Bir kenar seçin.'}
+      {!dragCount&&!all&&action!=='loop'?' Shift + tık ile çoklu seçim.':''}</small>
+    {action!=='sharp'&&<small>{face?'Yüzü':'Kenarı'} sürükle · Esc ile iptal{action==='bevel'||action==='loop'?' · Tekerlekle sayı değiştir':''}</small>}
     {action==='extrude'&&<label className="property-row">Yön<select value={axis} onChange={e=>direction(e.target.value as Options['axis'])}>
       <option value="normal">Yüz normali</option><option value="x">X</option><option value="z">Y</option><option value="y">Z</option></select></label>}
     {action!=='sharp'&&action!=='loop'&&<label className="property-row">{action==='bevel'?'Genişlik (cm)':'Mesafe (cm)'}

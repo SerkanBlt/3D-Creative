@@ -8,11 +8,11 @@ export type Corner={p:Vector3;uv:Vector2;n?:Vector3};
 type Face=Corner[];
 const vec=()=>new Vector3();
 const corner=(p:Vector3,uv=new Vector2(),n?:Vector3):Corner=>({p,uv,n});
-const key=(p:Vector3)=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)).join(',');
-export const edgeId=(a:Corner,b:Corner)=>[key(a.p),key(b.p)].sort().join('/');
+export const vertexKey=(p:Vector3)=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)).join(',');
+export const edgeId=(a:Corner,b:Corner)=>[vertexKey(a.p),vertexKey(b.p)].sort().join('/');
 const blend=(a:Corner,b:Corner,t:number)=>corner(a.p.clone().lerp(b.p,t),a.uv.clone().lerp(b.uv,t));
 export const edges=(f:Face)=>f.map((a,i)=>({a,b:f[(i+1)%f.length],id:edgeId(a,f[(i+1)%f.length]),i}));
-const normal=(f:Face)=>edges(f).reduce((v,{a,b})=>v.add(vec().crossVectors(a.p,b.p)),vec()).normalize();
+export const normal=(f:Face)=>edges(f).reduce((v,{a,b})=>v.add(vec().crossVectors(a.p,b.p)),vec()).normalize();
 function indexed(faces:Face[]){
   const map=new Map<string,number[]>();
   faces.forEach((f,i)=>edges(f).forEach(({id})=>{
@@ -28,13 +28,13 @@ function boundary(group:Face[]){
   for(const f of group)for(const e of edges(f)){
     if(!remaining.delete(e.id))remaining.set(e.id,e);
   }
-  const next=new Map([...remaining.values()].map(e=>[key(e.a.p),e]));
+  const next=new Map([...remaining.values()].map(e=>[vertexKey(e.a.p),e]));
   if(next.size!==remaining.size||next.size<3)return;
   const start=next.keys().next().value!;
   let k=start;
   const loop:Face=[];
   while(next.has(k)){
-    const {a,b}=next.get(k)!;loop.push(a);next.delete(k);k=key(b.p);
+    const {a,b}=next.get(k)!;loop.push(a);next.delete(k);k=vertexKey(b.p);
   }
   if(!next.size&&k===start)return loop;
 }
@@ -122,7 +122,7 @@ function cut(t:Topology,id:string,o:Options){
     if(f.length!==4||splits.has(i))continue;
     const e=edges(f).find(e=>e.id===step.id)!;
     const a=e.a,b=e.b,c=f[(e.i+2)%4],d=f[(e.i+3)%4];
-    const reverse=(key(a.p)>key(b.p))!==step.reverse;
+    const reverse=(vertexKey(a.p)>vertexKey(b.p))!==step.reverse;
     const strips:Face[]=[];
     let left=a,right=d;
     for(let k=1;k<=o.segments+1;k++){
@@ -131,7 +131,7 @@ function cut(t:Topology,id:string,o:Options){
       strips.push([left,l,r,right]);left=l;right=r;
     }
     splits.set(i,strips);
-    queue.push({id:edgeId(d,c),reverse:(key(d.p)>key(c.p))!==reverse});
+    queue.push({id:edgeId(d,c),reverse:(vertexKey(d.p)>vertexKey(c.p))!==reverse});
   }
   if(!splits.size)throw Error('Loop Cut için dörtgen yüzün bir kenarını seçin.');
   return t.faces.flatMap((f,i)=>splits.get(i)??[f]);
@@ -151,7 +151,7 @@ function bevel(t:Topology,selection:Set<string>,o:Options){
   });
   const ends=new Map<string,Face[]>();
   const end=(v:Corner,path:Face)=>{
-    const k=key(v.p);
+    const k=vertexKey(v.p);
     if(!ends.has(k))ends.set(k,[]);
     ends.get(k)!.push(path);
   };
@@ -160,7 +160,7 @@ function bevel(t:Topology,selection:Set<string>,o:Options){
     const {a,b,i:k}=edges(faces[i]).find(e=>e.id===id)!;
     const na=normal(faces[i]),nb=normal(faces[j]);
     const arc=(v:Corner,l:number)=>{
-      const from=out[i][l],to=out[j][faces[j].findIndex(p=>key(p.p)===key(v.p))];
+      const from=out[i][l],to=out[j][faces[j].findIndex(p=>vertexKey(p.p)===vertexKey(v.p))];
       const path:Face=[];
       for(let n=0;n<=o.segments;n++){
         const u=n/o.segments;
@@ -177,22 +177,22 @@ function bevel(t:Topology,selection:Set<string>,o:Options){
   for(const [id,paths] of ends){
     const path=paths[0].slice(),rest=paths.slice(1);
     while(rest.length){
-      const idx=rest.findIndex(p=>key(p[0].p)===key(path.at(-1)!.p));
+      const idx=rest.findIndex(p=>vertexKey(p[0].p)===vertexKey(path.at(-1)!.p));
       if(idx>=0)path.push(...rest.splice(idx,1)[0].slice(1));
       else{
-        const j=rest.findIndex(p=>key(p.at(-1)!.p)===key(path[0].p));
+        const j=rest.findIndex(p=>vertexKey(p.at(-1)!.p)===vertexKey(path[0].p));
         if(j<0)break;
         path.unshift(...rest.splice(j,1)[0].slice(0,-1));
       }
     }
     if(rest.length)throw Error('Bu köşede bitişik kenarları birlikte seçin.');
     // Two perpendicular bevels can already share a complete miter arc.
-    if(path.every((v,i)=>key(v.p)===key(path[path.length-1-i].p)))continue;
-    if(key(path[0].p)===key(path.at(-1)!.p))path.pop();
+    if(path.every((v,i)=>vertexKey(v.p)===vertexKey(path[path.length-1-i].p)))continue;
+    if(vertexKey(path[0].p)===vertexKey(path.at(-1)!.p))path.pop();
     else{
       let inserted=false;
       for(let i=0;i<faces.length;i++){
-        const k=out[i].findIndex(v=>key(v.p)===id);
+        const k=out[i].findIndex(v=>vertexKey(v.p)===id);
         if(k<0)continue;
         const f=out[i],axis=normal(f);
         if(path.some(v=>Math.abs(axis.dot(vec().subVectors(v.p,f[k].p)))>1e-5))continue;
@@ -215,7 +215,7 @@ export function triangles(f:Face){
   return ShapeUtils.triangulateShape(f.map(({p})=>new Vector2(p.dot(u),p.dot(v))),[]);
 }
 
-export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[],o:Options):Component{
+export function editedFaces(t:Topology,selected:string[],o:Options){
   if(!selected.length)throw Error('Önce bir yüz veya kenar seçin.');
   if(!Number.isFinite(o.amount)||!Number.isInteger(o.segments)||o.segments<1||o.segments>32||Math.abs(o.slide)>=1)
     throw Error('Geçersiz araç ayarları.');
@@ -225,6 +225,11 @@ export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[
   const faces=o.action==='bevel'?bevel(t,new Set(selected),o):o.action==='loop'?cut(t,selected[0],o):
     o.action==='sharp'?t.faces.map((f,i)=>sharpen.has(i)?f.map(v=>corner(v.p,v.uv)):f):
     region(t.faces,selected.map(Number),o);
+  return faces;
+}
+
+export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[],o:Options):Component{
+  const faces=editedFaces(t,selected,o);
   const bounds=new Box3(),before=new Box3();
   for(const f of t.faces)for(const v of f)before.expandByPoint(v.p);
   for(const f of faces)for(const v of f)bounds.expandByPoint(v.p);

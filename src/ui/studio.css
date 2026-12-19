@@ -45,3 +45,5 @@
 .surface-tools strong{color:var(--accent);margin-right:auto}
 .surface-tools input[type=checkbox]{width:auto}
 @media(max-width:700px){.mesh-buttons{flex-direction:column;max-height:100%;flex-wrap:wrap}}
+
+.drag-value{position:absolute;z-index:2;pointer-events:none;bottom:3rem;left:50%;transform:translateX(-50%);background:#101711ee;color:#ffcb74;border:1px solid #725c36;border-radius:.5rem;padding:.4rem .8rem;font-variant-numeric:tabular-nums}
