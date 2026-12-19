@@ -26,6 +26,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
       const source=sources[Number(value.slice(6))].part;
       components[index]={...current,kind:'custom',source:{...source,image:undefined}};
     }else components[index]={...current,source:undefined,kind:value as Component['kind']};
+    delete components[index].edge;
     save({...item,components:Object.keys(components).length?components:undefined});
   }
   const options=labels.map((label,i)=><option key={i} value={i}>{label}</option>);

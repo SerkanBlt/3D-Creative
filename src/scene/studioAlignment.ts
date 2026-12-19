@@ -10,6 +10,7 @@ export function dragBounds(plan:Group,ids:number[]){
   return {moving,others};
 }
 export function alignMove(position:Vector3,start:Vector3,axis:string,{moving,others}:ReturnType<typeof dragBounds>,snap:boolean,cling:boolean){
+  const guides:{axis:typeof axes[number];value:number;target:Box3}[]=[];
   const raw=position.clone().sub(start);
   for(const k of axes){
     if(!axis.includes(k.toUpperCase()))continue;
@@ -18,13 +19,18 @@ export function alignMove(position:Vector3,start:Vector3,axis:string,{moving,oth
     if(cling)for(const box of others){
       if(axes.some(a=>a!==k&&(moving.max[a]+raw[a]<box.min[a]-.13||moving.min[a]+raw[a]>box.max[a]+.13)))continue;
       const a=box.min[k],b=box.max[k];
-      for(const d of [a-max,b-min,a-min,b-max,(a+b-min-max)/2]){
-        if(Math.abs(d)<=.03&&Math.abs(d)<Math.abs(correction))correction=d;
+      for(const [d,value] of [[a-max,a],[b-min,b],[a-min,a],[b-max,b],[(a+b-min-max)/2,(a+b)/2]]){
+        if(Math.abs(d)<=.03&&Math.abs(d)<Math.abs(correction)){
+          if(Number.isFinite(correction))guides.pop();
+          correction=d;
+          guides.push({axis:k,value,target:box});
+        }
       }
     }
     if(Number.isFinite(correction))position[k]+=correction;
     else if(snap)position[k]=Math.round(position[k]*20)/20;
   }
+  return guides;
 }
 export function snapScale(scale:Vector3,size:Vector3,uniform:boolean){
   if(uniform){

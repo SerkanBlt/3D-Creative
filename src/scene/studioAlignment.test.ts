@@ -5,7 +5,9 @@ const box=(x:number,y=0)=>new Box3(new Vector3(x-.1,y-.1,-.1),new Vector3(x+.1,y
 it('Cling önceliği, yakın kenar ve merkez hizası, kilitli eksen',()=>{
   const p=new Vector3(.31,.01,0);
   const data={moving:box(0),others:[box(.525)]};
-  alignMove(p,new Vector3(),'X',data,true,true);
+  const guides=alignMove(p,new Vector3(),'X',data,true,true);
+  expect(guides).toHaveLength(1);
+  expect(guides[0].value).toBeCloseTo(.425);
   expect(p.x).toBeCloseTo(.325);
   expect(p.y).toBe(.01);
   p.x=.51;

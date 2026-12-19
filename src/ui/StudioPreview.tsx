@@ -2,29 +2,33 @@ import {alignMove,dragBounds,snapScale} from '../scene/studioAlignment';
 import {useEffect,useRef,useState} from 'react';
 import {TransformControls,type TransformControlsMode} from 'three/addons/controls/TransformControls.js';
 import {transformed} from '../scene/studioTransform';
-import {Box3,Vector3,Euler,Matrix4,Object3D,Quaternion,BoxHelper,DirectionalLight,HemisphereLight,PerspectiveCamera,Raycaster,Scene,Vector2,WebGPURenderer,type Group} from 'three/webgpu';
+import {OrthographicCamera,MOUSE,Box3,Vector3,Euler,Matrix4,Object3D,Quaternion,BoxHelper,DirectionalLight,HemisphereLight,PerspectiveCamera,Raycaster,Scene,Vector2,WebGPURenderer,type Group} from 'three/webgpu';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {studioPlan} from '../scene/studioModel';
 import {disposePlan} from '../scene/geometry';
 import type {Furniture} from '../project/schema';
 
-interface Props {snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
+export type StudioView='orbit'|'top'|'front'|'side';
+interface Props {angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
 export function StudioPreview(props:Props){
-  const {item,ids,mode}=props;
+  const {item,ids,mode,angle}=props;
   const latest=useRef(props);
   latest.current=props;
   const canvas=useRef<HTMLCanvasElement>(null);
+  const overlay=useRef<SVGSVGElement>(null);
   const [failed,fail]=useState(false);
-  const view=useRef<{update:(item:Furniture,ids:number[],mode:TransformControlsMode)=>void}|null>(null);
+  const view=useRef<{update:(item:Furniture,ids:number[],mode:TransformControlsMode,angle:StudioView)=>void}|null>(null);
   useEffect(()=>{
     const el=canvas.current!;
-    const scene=new Scene(),camera=new PerspectiveCamera(38,1,.001,500);
+    const scene=new Scene(),orbit=new PerspectiveCamera(38,1,.001,500),flat=new OrthographicCamera(-1,1,1,-1,.001,500);
+    let camera:PerspectiveCamera|OrthographicCamera=orbit,angle:StudioView='orbit';
+    const orbitTarget=new Vector3(),extent=new Vector3();
     const renderer=new WebGPURenderer({canvas:el,antialias:true,alpha:true,forceWebGL:true});
     renderer.setPixelRatio(Math.min(2,devicePixelRatio));
     const pivot=new Object3D(),tool=new TransformControls(camera,el);
     tool.setSize(.8);
     scene.add(pivot,tool.getHelper());
-    const controls=new OrbitControls(camera,el);
+    let controls=new OrbitControls(camera,el);
     const light=new DirectionalLight(0xffeee0,2);
     light.position.set(3,5,4);
     scene.add(light,new HemisphereLight(0xffffff,0xb0b8bb,1.8));
@@ -33,11 +37,42 @@ export function StudioPreview(props:Props){
       if(!ready||closed||frame)return;
       frame=requestAnimationFrame(()=>{frame=0;renderer.render(scene,camera);});
     };
+    function projection(){
+      const aspect=el.clientWidth/(el.clientHeight||1)||1;
+      orbit.aspect=aspect;
+      orbit.updateProjectionMatrix();
+      const radius=.68*Math.max(.05,angle==='top'?extent.z:extent.y,(angle==='side'?extent.z:extent.x)/aspect);
+      flat.top=radius;flat.bottom=-radius;flat.left=-radius*aspect;flat.right=radius*aspect;
+      flat.updateProjectionMatrix();
+    }
+    function switchView(next:StudioView){
+      if(next===angle||!plan)return;
+      if(angle==='orbit')orbitTarget.copy(controls.target);
+      controls.dispose();
+      angle=next;
+      camera=angle==='orbit'?orbit:flat;
+      tool.camera=camera;
+      const center=new Box3().setFromObject(plan);
+      center.getSize(extent);
+      const target=center.getCenter(new Vector3());
+      if(camera===flat){
+        flat.up.set(0,angle==='top'?0:1,angle==='top'?-1:0);
+        flat.zoom=1;
+        flat.position.set(angle==='side'?1:0,angle==='top'?1:0,angle==='front'?1:0).multiplyScalar(extent.length()+2).add(target);
+        flat.lookAt(target);
+      }
+      projection();
+      controls=new OrbitControls(camera,el);
+      controls.enableRotate=camera===orbit;
+      if(camera===flat)controls.mouseButtons.LEFT=MOUSE.PAN;
+      controls.target.copy(camera===orbit?orbitTarget:target);
+      controls.addEventListener('change',draw);
+      controls.update();camera.updateMatrixWorld();
+    }
     const resize=new ResizeObserver(()=>{
       if(!el.clientHeight||!el.clientWidth)return;
       renderer.setSize(el.clientWidth,el.clientHeight,false);
-      camera.aspect=el.clientWidth/el.clientHeight;
-      camera.updateProjectionMatrix();
+      projection();
       draw();
     });
     resize.observe(el);
@@ -53,7 +88,30 @@ export function StudioPreview(props:Props){
     el.addEventListener('pointermove',modifiers,true);
     el.addEventListener('pointerdown',modifiers,true);
     const inverse=new Matrix4(),delta=new Matrix4();
+    function showGuides(matches:ReturnType<typeof alignMove>){
+      const svg=overlay.current;
+      if(!svg)return;
+      svg.replaceChildren();
+      if(!matches.length)return;
+      const moving=bounds.moving.clone().translate(pivot.position.clone().sub(origin));
+      for(const {axis,value,target} of matches){
+        const span=moving.clone().union(target).expandByScalar(.06);
+        for(const k of ['x','y','z'] as const){
+          if(k===axis)continue;
+          const a=span.getCenter(new Vector3());a[axis]=value;
+          const b=a.clone();a[k]=span.min[k];b[k]=span.max[k];
+          a.project(camera);b.project(camera);
+          const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+          line.setAttribute('x1',String((1+a.x)*el.clientWidth/2));
+          line.setAttribute('x2',String((1+b.x)*el.clientWidth/2));
+          line.setAttribute('y1',String((1-a.y)*el.clientHeight/2));
+          line.setAttribute('y2',String((1-b.y)*el.clientHeight/2));
+          svg.append(line);
+        }
+      }
+    }
     function reset(){
+      showGuides([]);
       if(!plan)return;
       for(const i of selected){
         const m=plan.children[i];m.matrixAutoUpdate=true;m.updateMatrix();
@@ -77,7 +135,7 @@ export function StudioPreview(props:Props){
     });
     tool.addEventListener('objectChange',()=>{
       if(!dragging||!plan)return;
-      if(!free&&tool.mode==='translate')alignMove(pivot.position,origin,tool.axis??'',bounds,latest.current.snap,latest.current.cling);
+      if(tool.mode==='translate')showGuides(free?[]:alignMove(pivot.position,origin,tool.axis??'',bounds,latest.current.snap,latest.current.cling));
       if(tool.mode==='scale'){
         const s=pivot.scale;
         if(selected.length>1){
@@ -109,6 +167,7 @@ export function StudioPreview(props:Props){
       const rect=el.getBoundingClientRect(),ray=new Raycaster();
       ray.setFromCamera(new Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
       const hit=ray.intersectObjects(plan.children,false)[0];
+      if(!hit&&e.button===0)latest.current.select(-1,false);
       if(hit)latest.current.select(plan.children.indexOf(hit.object),e.shiftKey||e.ctrlKey||e.metaKey);
     }
     function cancel(){
@@ -119,7 +178,7 @@ export function StudioPreview(props:Props){
     el.addEventListener('pointercancel',cancel);
     el.addEventListener('pointerdown',down);
     el.addEventListener('pointerup',pick);
-    view.current={update(next,ids,mode){
+    view.current={update(next,ids,mode,angle){
       if(dragging)return;
       selected=ids;
       if(!prev){
@@ -133,6 +192,7 @@ export function StudioPreview(props:Props){
         plan=studioPlan(next);
         scene.add(plan);
       }
+      switchView(angle);
       prev=next;
       for(const o of outlines){scene.remove(o);o.dispose();}
       const bounds=new Box3();
@@ -144,6 +204,7 @@ export function StudioPreview(props:Props){
         outline.renderOrder=100;scene.add(outline);
         return outline;
       });
+      if(!ids.length){tool.detach();draw();return;}
       bounds.getCenter(pivot.position);
       pivot.scale.setScalar(1);pivot.quaternion.identity();
       if(mode==='scale'&&ids.length===1){
@@ -162,7 +223,8 @@ export function StudioPreview(props:Props){
       tool.dispose();controls.dispose();outlines.forEach(o=>o.dispose());if(plan)disposePlan(plan);if(ready)renderer.dispose();
     };
   },[]);
-  useEffect(()=>view.current?.update(item,ids,mode),[item,ids,mode]);
+  useEffect(()=>view.current?.update(item,ids,mode,angle),[item,ids,mode,angle]);
   return <div className="studio-stage"><canvas ref={canvas} aria-label="Malzeme önizlemesi"/>
-    <small>{failed?'Önizleme açılamadı.':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
+    <svg className="studio-guides" ref={overlay} aria-hidden="true"/>
+    <small>{failed?'Önizleme açılamadı.':angle!=='orbit'?'Boşlukta sürükleyerek kaydır · Tekerlekle yakınlaş':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
 }

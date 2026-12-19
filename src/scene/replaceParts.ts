@@ -1,7 +1,25 @@
-import {BoxGeometry,CylinderGeometry,Mesh,MeshStandardMaterial,MeshStandardNodeMaterial,Vector3,type Group} from 'three/webgpu';
+import {LatheGeometry,Vector2,BoxGeometry,CylinderGeometry,Mesh,MeshStandardMaterial,MeshStandardNodeMaterial,Vector3,type Group} from 'three/webgpu';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {Furniture} from '../project/schema';
 import {assetPart} from './assetGeometry';
+
+export function edgeProfile(g:Mesh['geometry']){
+  if(g instanceof BoxGeometry)return {shape:'box',radius:g instanceof RoundedBoxGeometry?Number(Reflect.get(g.parameters,'radius')):0};
+  if(g instanceof CylinderGeometry&&g.parameters.thetaLength===2*Math.PI&&g.parameters.radiusTop===g.parameters.radiusBottom){
+    const normal=g.getAttribute('normal');
+    if(Math.abs(normal.getY(0))<.001&&Math.abs(normal.getZ(0))>.99)return {shape:'cylinder',radius:0};
+  }
+}
+function roundedCylinder(w:number,h:number,d:number,r:number){
+  const radius=Math.min(w,d)/2;
+  const profile=[new Vector2(0,-h/2)];
+  for(const sign of [-1,1])for(let i=0;i<=6;i++){
+    const angle=(i/6+(sign<0?-1:0))*Math.PI/2;
+    profile.push(new Vector2(radius-r+r*Math.cos(angle),sign*(h/2-r)+r*Math.sin(angle)));
+  }
+  profile.push(new Vector2(0,h/2));
+  return new LatheGeometry(profile,64).scale(w/(radius*2),1,d/(radius*2));
+}
 
 // Keep the original mesh: hinge closures, selection IDs and animation use its identity.
 export function replaceParts(plan:Group,start:number,item:Furniture){
@@ -50,7 +68,11 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
     old.computeBoundingBox();
     const center=old.boundingBox.getCenter(new Vector3());
     const {x:w,y:h,z:d}=old.boundingBox.getSize(new Vector3()).max(new Vector3(.001,.001,.001));
-    const g=choice.kind==='original'?old.translate(-center.x,-center.y,-center.z):choice.kind==='custom'?assetPart(choice.source!,w,h,d):
+    const profile=choice.kind==='original'?edgeProfile(old)?.shape:choice.kind==='custom'?undefined:choice.kind==='cylinder'?'cylinder':'box';
+    const r=(choice.edge??0)*Math.min(w,h,d);
+    const g=choice.edge!==undefined&&profile==='box'?(r?new RoundedBoxGeometry(w,h,d,3,r):new BoxGeometry(w,h,d)):
+      choice.edge!==undefined&&profile==='cylinder'&&r?roundedCylinder(w,h,d,r):
+      choice.kind==='original'?old.translate(-center.x,-center.y,-center.z):choice.kind==='custom'?assetPart(choice.source!,w,h,d):
       choice.kind==='rounded'?new RoundedBoxGeometry(w,h,d,2,.18*Math.min(w,h,d)):
       choice.kind==='cylinder'?new CylinderGeometry(.5,.5,h,64).scale(w,1,d):
       new BoxGeometry(w,h,d);

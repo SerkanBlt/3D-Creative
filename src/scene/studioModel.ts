@@ -1,3 +1,4 @@
+import {edgeProfile} from './replaceParts';
 import {Mesh,Vector3,type MeshStandardNodeMaterial} from 'three/webgpu';
 import {createPlan,disposePlan} from './geometry';
 import {pack,validateAsset} from '../project/modelAsset';
@@ -13,7 +14,9 @@ export function measureParts(item:Furniture){
       const mesh=child as Mesh,mat=mesh.material as MeshStandardNodeMaterial;
       mesh.geometry.computeBoundingBox();
       const size=mesh.geometry.boundingBox!.getSize(new Vector3()).multiply(mesh.scale);
-      return {size:size.toArray(),color:'#'+mat.color.getHexString(),roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity};
+      const profile=edgeProfile(mesh.geometry);
+      const dims=mesh.geometry.boundingBox!.getSize(new Vector3());
+      return {profile:profile?.shape,edge:(profile?.radius??0)/(Math.min(dims.x,dims.y,dims.z)||1),size:size.toArray(),color:'#'+mat.color.getHexString(),roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity};
     });
   }finally{disposePlan(plan);}
 }

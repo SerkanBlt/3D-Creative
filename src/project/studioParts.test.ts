@@ -42,3 +42,18 @@ it('yeni parçaları farklı konumlara yerleştirir',()=>{
   const second=operate(first,[1],'cylinder').next;
   expect(second.components?.[1].offset).not.toEqual(second.components?.[2].offset);
 });
+
+it.each(['box','cylinder'] as const)('%s kenar yuvarlatması ölçüyü değiştirmeden kaydedilir',base=>{
+  const draft=operate(item,[0],base).next;
+  draft.components![1].edge=.2;
+  const saved=parseProject(serializeProject({...newProject(),objects:[draft]})).objects[0];
+  const rounded=studioPlan(saved);
+  const g=(rounded.children[1] as Mesh).geometry;
+  expect(g.type).toBe(base==='box'?'RoundedBoxGeometry':'LatheGeometry');
+  g.computeBoundingBox();
+  for(const n of g.boundingBox!.getSize(new Vector3()).toArray())expect(n).toBeCloseTo(.2);
+  saved.components![1].edge=0;
+  const sharp=studioPlan(saved);
+  expect((sharp.children[1] as Mesh).geometry.type).toBe(base==='box'?'BoxGeometry':'CylinderGeometry');
+  disposePlan(rounded);disposePlan(sharp);
+});

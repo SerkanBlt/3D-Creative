@@ -7,7 +7,7 @@ import {configurationError,slots,type Component} from '../project/configuration'
 import {catalogNames,storeModel} from '../project/studioCatalog';
 import {extractPart,measureParts} from '../scene/studioModel';
 import {ConfigurationPanel} from './ConfigurationPanel';
-import {StudioPreview} from './StudioPreview';
+import {StudioPreview,type StudioView} from './StudioPreview';
 import {Icon,IconButton} from './IconButton';
 import './studio.css';
 
@@ -81,11 +81,13 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
       else if(!full&&!document.fullscreenElement)await host.requestFullscreen();
     }catch{ /* Keep the viewport-sized layout when native fullscreen is unavailable. */ }
   }
+  const [angle,setAngle]=useState<StudioView>('orbit');
   const index=ids[0];
   const [mode,tool]=useState<TransformControlsMode>('translate');
   const [multi,toggle]=useState(false);
   const base=useMemo(()=>measureParts({...item,studioParts:draft.studioParts}),[item,draft.studioParts])[index];
   function select(i:number,extend=false){
+    if(i<0){choose([]);notify('');return;}
     const group=members(draft,i);
     const next=extend||multi?(ids.includes(i)?ids.filter(j=>!group.includes(j)):[...group,...ids]):[i,...group.filter(j=>j!==i)];
     if(next.length)choose(next);
@@ -103,7 +105,9 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     }catch(error){notify((error as Error).message);}
   }
   const part:Component=draft.components?.[index]??{kind:'original'};
-  const label=slots(draft)[index];
+  const label=slots(draft)[index]??'Parça seçin';
+  const edge=part.edge??(part.kind==='original'?base?.edge:part.kind==='rounded'?.18:0)??0;
+  const supportsEdge=part.kind==='original'?!!base?.profile:part.kind!=='custom';
   useEffect(()=>{
     const el=dialog.current!;
     el.showModal();
@@ -150,7 +154,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
       <IconButton icon="redo" label="Yinele" disabled={!future.current.length} onClick={()=>travel(true)}/>
       <IconButton icon={full?'exitFullscreen':'fullscreen'} label={full?'Tam ekrandan çık':'Tam ekran'} onClick={fullscreen}/>
       <IconButton icon="saveAs" label="Malzemeyi kataloğa kaydet" disabled={busy||!draft.name.trim()} onClick={()=>save(false)}/>
-      <IconButton icon="cube" label="Seçili parçayı kataloğa kaydet" disabled={busy} onClick={()=>save(true)}/>
+      <IconButton icon="cube" label="Seçili parçayı kataloğa kaydet" disabled={busy||!ids.length} onClick={()=>save(true)}/>
       {apply&&<IconButton icon="save" label="Sahneye uygula" disabled={busy||!draft.name.trim()} onClick={()=>apply({...draft,name:draft.name.trim()})}/>}
       <IconButton icon="close" label="Stüdyoyu kapat" disabled={busy} onClick={cancel}/>
     </div>
@@ -161,23 +165,32 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           <IconButton icon="cling" label="Cling" title="Cling · Kenar ve merkez hizalama" aria-pressed={cling} onClick={()=>setCling(!cling)}/>
           <IconButton icon="cube" label="Kutu parça ekle" onClick={()=>run('box')}/>
           <IconButton icon="cylinder" label="Silindir parça ekle" onClick={()=>run('cylinder')}/>
-          <IconButton icon="copy" label="Parçaları çoğalt" onClick={()=>run('copy')}/>
-          <IconButton icon="trash" label="Parçaları sil" disabled={ids.length===slots(draft).length} onClick={()=>run('delete')}/>
+          <IconButton icon="copy" label="Parçaları çoğalt" disabled={!ids.length} onClick={()=>run('copy')}/>
+          <IconButton icon="trash" label="Parçaları sil" disabled={!ids.length||ids.length===slots(draft).length} onClick={()=>run('delete')}/>
           <IconButton icon="multiPart" label="Çoklu seçim" aria-pressed={multi} onClick={()=>toggle(!multi)}/>
           <IconButton icon="groupParts" label="Parçaları grupla" disabled={ids.length<2} onClick={()=>run('group')}/>
           <IconButton icon="ungroupParts" label="Grubu çöz" disabled={!ids.some(i=>draft.studioParts?.[i].group)} onClick={()=>run('ungroup')}/>
           {(['translate','rotate','scale'] as const).map((key,i)=><IconButton key={key} icon={(['move','rotate','dimensions'] as const)[i]}
             label={['Parçaları taşı','Parçaları döndür','Parçaları ölçekle'][i]} aria-pressed={mode===key} onClick={()=>tool(key)}/>)}
         </div>
-        <StudioPreview snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <div className="studio-camera">
+          <div className="actions studio-angles" role="group" aria-label="Görünüşler">
+            {(['orbit','top','front','side'] as const).map((v,i)=><IconButton key={v}
+              icon={(['viewOrbit','viewTop','viewFront','viewSide'] as const)[i]} aria-pressed={angle===v}
+              label={['Perspektif görünüş','Üst görünüş','Ön görünüş','Sağ yan görünüş'][i]} onClick={()=>setAngle(v)}/>)}
+          </div>
+        <StudioPreview angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        </div>
       </div>
       <div className="studio-fields">
         {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={e=>{
           if(draft===item||confirm('Yeni model açılırken kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))pick(e.target.value);
         }}><option value="box">Kutu</option>{Object.entries(furnitureCatalog).map(([key,v])=><option value={key} key={key}>{v.label}</option>)}</select></label>}
-        <div className="actions"><strong>Parçalar ve kurallar</strong><IconButton icon="undo" label="Parçayı sıfırla" onClick={()=>change(undefined)}/></div>
+        <div className="actions"><strong>Parçalar ve kurallar</strong><IconButton icon="undo" label="Parçayı sıfırla" disabled={!ids.length} onClick={()=>change(undefined)}/></div>
         {ids.length>1&&<small>{ids.length} parça seçili · Tutamaçlar seçime, alanlar etkin parçaya uygulanır.</small>}
-        <ConfigurationPanel key={slots(draft).length} item={draft} project={project} locked={false} slot={index} select={select}
+        {!ids.length?<label className="property-row">Ürün parçası<select value="" onChange={e=>select(+e.target.value)}>
+          <option value="" disabled>Parça seçin</option>{slots(draft).map((name,i)=><option key={i} value={i}>{name}</option>)}
+        </select></label>:<ConfigurationPanel key={slots(draft).length} item={draft} project={project} locked={false} slot={index} select={select}
           apply={next=>{set(next);notify('');}}>
           <div key={index}>
             {(['scale','offset','rotation'] as const).map((key,k)=>{
@@ -193,6 +206,14 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
                       }}/></label>;
                 })}</div></div>;
             })}
+            <h3>Kenarlar</h3>
+            {supportsEdge?<><div className="actions">
+              <IconButton icon="edgeRound" label="Kenarları ovalleştir" onClick={()=>change({...part,edge:edge||.18})}/>
+              <IconButton icon="edgeSharp" label="Kenarları keskinleştir" onClick={()=>change({...part,edge:0})}/>
+              <small>{edge?Math.round(edge*100)+'%':'Keskin'}</small>
+            </div>
+            <label className="property-row">Yuvarlatma<input type="range" min={0} max={.5} step={.01} value={edge}
+              onChange={e=>change({...part,edge:+e.target.value})}/></label></>:<small>Bu geometri için kenar ayarı yok. Kutu veya silindir biçimi seçebilirsin.</small>}
             <h3>Yüzey</h3>
             <label className="property-row">Parça rengi<input type="color" value={part.color??base.color} onChange={e=>change({...part,color:e.target.value})}/></label>
             {(['roughness','metalness','opacity'] as const).map((key,i)=><label key={key} className="property-row">
@@ -200,7 +221,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               <input type="range" min={0} max={1} step={.01} value={part[key]??base[key]} onChange={e=>change({...part,[key]:+e.target.value})}/>
             </label>)}
           </div>
-        </ConfigurationPanel>
+        </ConfigurationPanel>}
       </div>
     </div>
     <div className="studio-status" role="status">{message||label+' · '+(apply?'Sahneye uygulayana kadar yalnızca önizleme değişir.':'Katalog düzenlemesi')}</div>

@@ -178,3 +178,38 @@ test('Stüdyo hizalama, bağımsız geçmiş, tam ekran ve sahneye dönüş',asy
   await b('Yeni Malzeme').click();
   expect(errors).toEqual([]);
 });
+
+test('Stüdyo görünüşleri, kenar ayarı, boş seçim ve Cling çizgileri',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.setViewportSize({width:1150,height:740});
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const b=(name:string)=>page.getByRole('button',{name,exact:true});
+  await b('Yeni Malzeme').click();
+  await b('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  const canvas=studio.locator('canvas');
+  await b('Kenarları ovalleştir').click();
+  await expect(studio.getByLabel('Yuvarlatma',{exact:true})).toHaveValue('0.18');
+  await b('Kenarları keskinleştir').click();
+  await expect(studio.getByLabel('Yuvarlatma',{exact:true})).toHaveValue('0');
+  await canvas.click({position:{x:15,y:50}});
+  await expect(b('Parçaları çoğalt')).toBeDisabled();
+  await studio.getByLabel('Ürün parçası').selectOption('0');
+  await b('Kutu parça ekle').click();
+  for(const name of ['Üst görünüş','Sağ yan görünüş','Perspektif görünüş','Ön görünüş']){
+    await b(name).click();
+    await expect(b(name)).toHaveAttribute('aria-pressed','true');
+  }
+  await b('Cling').click();
+  const rect=(await canvas.boundingBox())!;
+  const x=rect.x+rect.width/2,y=rect.y+rect.height/2-.375*rect.height/(.95*1.36);
+  await page.mouse.move(x+42,y);
+  await page.mouse.down();
+  await page.mouse.move(x+49,y,{steps:4});
+  await expect(studio.locator('.studio-guides line').first()).toBeAttached({timeout:2000});
+  await page.mouse.up();
+  await expect(studio.locator('.studio-guides line')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

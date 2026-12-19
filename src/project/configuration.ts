@@ -5,7 +5,7 @@ import {validateAsset,type ModelPart} from './modelAsset';
 
 export const choices={original:'Özgün',box:'Düz kenarlı',rounded:'Yuvarlatılmış',cylinder:'Silindirik',custom:'Model parçası'};
 export type Kind=keyof typeof choices;
-export type Component={kind:Kind;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
+export type Component={kind:Kind;edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
 export const dimensions={w:'Genişlik',d:'Derinlik',h:'Yükseklik'};
 export type Rule={type:'range';axis:keyof typeof dimensions;min:number;max:number}|
   {type:'exclude';a:number;first:Kind;b:number;second:Kind};
@@ -48,6 +48,7 @@ export function configurationError(item:Furniture):string|undefined{
       if(v!==undefined&&(!Array.isArray(v)||v.length!==3||!v.every(n=>Number.isFinite(n)&&n>=(key==='scale'?.00001:-max)&&n<=max)))
         return 'Parça dönüşümü geçersiz.';
     }
+    if(part.edge!==undefined&&(!Number.isFinite(part.edge)||part.edge<0||part.edge>.5))return 'Geçersiz kenar yarıçapı.';
     if(part.color!==undefined&&(typeof part.color!=='string'||!/^#[0-9a-f]{6}$/i.test(part.color)))return 'Geçersiz parça rengi.';
     for(const v of [part.roughness,part.metalness,part.opacity])
       if(v!==undefined&&(!Number.isFinite(v)||v<0||v>1))return 'Geçersiz yüzey değeri.';
