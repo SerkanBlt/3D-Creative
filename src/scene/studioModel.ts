@@ -34,8 +34,9 @@ export function extractPart(item:Furniture,index:number,name:string):Furniture{
       const j=g.index?.getX(i)??i;
       data.set([p.getX(j),p.getY(j),p.getZ(j),n.getX(j),n.getY(j),n.getZ(j),uv?.getX(j)??0,uv?.getY(j)??0],i*8);
     }
+    const source=item.studioParts?.[index].base??index;
     const asset={parts:[{name,data:pack(new Uint8Array(data.buffer)),color:'#'+mat.color.getHexString(),
-      roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity,image:item.asset?.parts[index]?.image}]};
+      roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity,image:typeof source==='number'?item.asset?.parts[source]?.image:undefined}]};
     validateAsset(asset);
     const dims=size.toArray().map(v=>Math.min(10,Math.max(.05,v)));
     const scale=size.toArray().map((v,i)=>v?v/dims[i]:1);

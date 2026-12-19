@@ -16,11 +16,23 @@ export function slots(item:Furniture){
   if(!labels){
     labels=item.asset?item.asset.parts.map((p,i)=>(i+1)+' · '+p.name):
       isFurnitureModel(item.model)?describeFurniture(item,item.model):['Gövde'];
+    if(item.studioParts){
+      const original=labels;
+      labels=item.studioParts.map(({base,group},i)=>
+        (group?'G'+group+' · ':'')+(i+1)+' · '+(typeof base==='number'?original[base]:base==='box'?'Kutu':'Silindir'));
+    }
     names.set(item,labels);
   }
   return labels;
 }
 export function configurationError(item:Furniture):string|undefined{
+  if(item.studioParts!==undefined){
+    const list=item.studioParts;
+    const count=slots({...item,studioParts:undefined}).length;
+    if(!Array.isArray(list)||!list.length||list.length>500||list.some(p=>!p||
+      (p.base!=='box'&&p.base!=='cylinder'&&(!Number.isInteger(p.base)||p.base<0||p.base>=count))||
+      (p.group!==undefined&&(!Number.isSafeInteger(p.group)||p.group<1))))return 'Parça listesi geçersiz. 1–500 parça kullanılabilir.';
+  }
   if(item.components===undefined && item.rules===undefined)return;
   const parts=item.components??{},rules=item.rules??[];
   if(!Array.isArray(rules)||rules.length>100||typeof parts!=='object'||Array.isArray(parts)||item.components===null||item.rules===null)

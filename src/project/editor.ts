@@ -72,7 +72,7 @@ export function createEditor(project: Project): Editor {
 function commit(editor: Editor, current: Snapshot): Editor {
   if (editor.current.project === current.project) return editor;
   for(const item of current.project.objects){
-    if(!item.components&&!item.rules)continue;
+    if(!item.studioParts&&!item.components&&!item.rules)continue;
     const error=configurationError(item);
     if(error)return {...editor,warning:item.name+' · '+error};
   }

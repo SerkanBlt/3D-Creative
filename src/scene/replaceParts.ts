@@ -1,10 +1,47 @@
-import {BoxGeometry,CylinderGeometry,Mesh,MeshStandardMaterial,Vector3,type Group} from 'three/webgpu';
+import {BoxGeometry,CylinderGeometry,Mesh,MeshStandardMaterial,MeshStandardNodeMaterial,Vector3,type Group} from 'three/webgpu';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type {Furniture} from '../project/schema';
 import {assetPart} from './assetGeometry';
 
 // Keep the original mesh: hinge closures, selection IDs and animation use its identity.
 export function replaceParts(plan:Group,start:number,item:Furniture){
+  if(item.studioParts){
+    const original=plan.children.slice(start) as Mesh<BoxGeometry,MeshStandardNodeMaterial>[];
+    const used=new Set<number>();
+    plan.remove(...original);
+    for(const {base} of item.studioParts){
+      if(typeof base==='number'){
+        const source=original[base];
+        if(!used.has(base))plan.add(source);
+        else{
+          // Never share mutable geometry or copy hinge callbacks.
+          const copy=new Mesh(source.geometry.clone(),source.material);
+          copy.position.copy(source.position);copy.quaternion.copy(source.quaternion);copy.scale.copy(source.scale);
+          copy.castShadow=source.castShadow;copy.receiveShadow=source.receiveShadow;
+          copy.userData={...source.userData};
+          delete copy.userData.opening;
+          delete copy.userData.furnitureLeaf;
+          plan.add(copy);
+        }
+        used.add(base);
+      }else{
+        const mesh=new Mesh(base==='box'?new BoxGeometry(.2,.2,.2):new CylinderGeometry(.1,.1,.2,64),
+          new MeshStandardNodeMaterial({color:item.color,roughness:.7}));
+        mesh.position.set(item.x,item.z+item.h/2,item.y);
+        mesh.rotation.y=-item.a*Math.PI/180;
+        mesh.castShadow=mesh.receiveShadow=true;
+        mesh.userData.selection=item.id;
+        plan.add(mesh);
+      }
+    }
+    original.forEach((m,i)=>{
+      if(used.has(i))return;
+      m.geometry.dispose();
+      if(!plan.children.some(o=>o instanceof Mesh&&o.material===m.material)){
+        m.material.map?.dispose();m.material.dispose();
+      }
+    });
+  }
   if(!item.components)return;
   for(const [index,choice] of Object.entries(item.components)){
     const mesh=plan.children[start+Number(index)];

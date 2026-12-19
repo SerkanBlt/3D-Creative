@@ -17,3 +17,10 @@
 .studio input,.studio select{background:#191e1b;border:1px solid var(--line);border-radius:5px;padding:.36rem;color:inherit}
 .studio-fields .property-row{margin:.3rem 0}
 @media(max-width:700px){.studio-body{grid-template-columns:1fr;grid-template-rows:38% minmax(0,1fr)}.studio-top strong{display:none}.studio-top{padding:.4rem}.studio-stage small{font-size:.72rem}}
+
+.studio-view{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0}
+.studio-tools{padding:.45rem;background:#19201b;flex-wrap:nowrap;overflow-x:auto}
+.studio-tools button{flex-shrink:0}
+.studio-tools button:is(:nth-child(5),:nth-child(8)){margin-left:.6rem}
+.studio-tools button[aria-pressed=true]{color:var(--accent);background:#314237;border-color:#629371}
+.studio-stage small{pointer-events:none}

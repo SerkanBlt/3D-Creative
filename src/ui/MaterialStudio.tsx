@@ -1,4 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
+import {members,operate,type Operation} from '../project/studioParts';
+import type {TransformControlsMode} from 'three/addons/controls/TransformControls.js';
 import {furnitureCatalog,isFurnitureModel} from '../project/furnitureCatalog';
 import type {Furniture,Project} from '../project/schema';
 import {configurationError,slots,type Component} from '../project/configuration';
@@ -30,11 +32,31 @@ export default function MaterialStudio(props:Props){
 }
 function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props&{preset:string;pick:(value:string)=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  const [draft,set]=useState(item),[index,select]=useState(0),[message,notify]=useState('');
+  const [draft,set]=useState(item),[ids,choose]=useState(()=>members(item,0)),[message,notify]=useState('');
   const [busy,wait]=useState(false);
-  const base=useMemo(()=>measureParts(item),[item])[index];
+  const index=ids[0];
+  const [mode,tool]=useState<TransformControlsMode>('translate');
+  const [multi,toggle]=useState(false);
+  const base=useMemo(()=>measureParts({...item,studioParts:draft.studioParts}),[item,draft.studioParts])[index];
+  function select(i:number,extend=false){
+    const group=members(draft,i);
+    const next=extend||multi?(ids.includes(i)?ids.filter(j=>!group.includes(j)):[...group,...ids]):[i,...group.filter(j=>j!==i)];
+    if(next.length)choose(next);
+    notify('');
+  }
+  function commit(next:Furniture,selection=ids){
+    const error=configurationError(next);
+    notify(error??'');
+    if(!error){set(next);choose(selection);}
+  }
+  function run(action:Operation){
+    try{
+      const {next,selection}=operate(draft,ids,action);
+      commit(next,selection);toggle(false);
+    }catch(error){notify((error as Error).message);}
+  }
   const part:Component=draft.components?.[index]??{kind:'original'};
-  const label=slots(item)[index];
+  const label=slots(draft)[index];
   useEffect(()=>{
     const el=dialog.current!;
     el.showModal();
@@ -76,13 +98,27 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
       <IconButton icon="close" label="Stüdyoyu kapat" disabled={busy} onClick={cancel}/>
     </div>
     <div className="studio-body">
-      <StudioPreview item={draft} index={index} select={select}/>
+      <div className="studio-view">
+        <div className="actions studio-tools" role="toolbar" aria-label="Parça araçları">
+          <IconButton icon="cube" label="Kutu parça ekle" onClick={()=>run('box')}/>
+          <IconButton icon="cylinder" label="Silindir parça ekle" onClick={()=>run('cylinder')}/>
+          <IconButton icon="copy" label="Parçaları çoğalt" onClick={()=>run('copy')}/>
+          <IconButton icon="trash" label="Parçaları sil" disabled={ids.length===slots(draft).length} onClick={()=>run('delete')}/>
+          <IconButton icon="multiPart" label="Çoklu seçim" aria-pressed={multi} onClick={()=>toggle(!multi)}/>
+          <IconButton icon="groupParts" label="Parçaları grupla" disabled={ids.length<2} onClick={()=>run('group')}/>
+          <IconButton icon="ungroupParts" label="Grubu çöz" disabled={!ids.some(i=>draft.studioParts?.[i].group)} onClick={()=>run('ungroup')}/>
+          {(['translate','rotate','scale'] as const).map((key,i)=><IconButton key={key} icon={(['move','rotate','dimensions'] as const)[i]}
+            label={['Parçaları taşı','Parçaları döndür','Parçaları ölçekle'][i]} aria-pressed={mode===key} onClick={()=>tool(key)}/>)}
+        </div>
+        <StudioPreview item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+      </div>
       <div className="studio-fields">
         {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={e=>{
           if(draft===item||confirm('Yeni model açılırken kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))pick(e.target.value);
         }}><option value="box">Kutu</option>{Object.entries(furnitureCatalog).map(([key,v])=><option value={key} key={key}>{v.label}</option>)}</select></label>}
         <div className="actions"><strong>Parçalar ve kurallar</strong><IconButton icon="undo" label="Parçayı sıfırla" onClick={()=>change(undefined)}/></div>
-        <ConfigurationPanel item={draft} project={project} locked={false} slot={index} select={select}
+        {ids.length>1&&<small>{ids.length} parça seçili · Tutamaçlar seçime, alanlar etkin parçaya uygulanır.</small>}
+        <ConfigurationPanel key={slots(draft).length} item={draft} project={project} locked={false} slot={index} select={select}
           apply={next=>{set(next);notify('');}}>
           <div key={index}>
             {(['scale','offset','rotation'] as const).map((key,k)=>{

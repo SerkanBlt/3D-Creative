@@ -34,6 +34,7 @@ export interface Wall extends Footprint {
 }
 
 export interface Furniture extends Footprint {
+  studioParts?: {base:number | "box" | "cylinder";group?:number}[];
   components?: Record<number,import('./configuration').Component>;
   rules?: import('./configuration').Rule[];
   asset?: import('./modelAsset').ModelAsset;
