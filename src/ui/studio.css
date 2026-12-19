@@ -24,3 +24,8 @@
 .studio-tools button:is(:nth-child(5),:nth-child(8)){margin-left:.6rem}
 .studio-tools button[aria-pressed=true]{color:var(--accent);background:#314237;border-color:#629371}
 .studio-stage small{pointer-events:none}
+
+.studio-host:not(:fullscreen){position:fixed;inset:0;pointer-events:none}
+.studio-host .studio{pointer-events:auto}
+.studio.studio-full{inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0}
+.studio-top{flex-wrap:wrap}

@@ -262,6 +262,21 @@ export class BakeSurfaces {
     mesh.material=m;
   }
 
+  detach(removed:Set<Mesh>){
+    const retained=new Set([...this.bindings.keys()].filter(m=>!removed.has(m)).map(m=>m.material));
+    const unused=new Set<MeshStandardNodeMaterial>();
+    for(const [mesh,original] of this.bindings){
+      if(!removed.has(mesh))continue;
+      if(!retained.has(mesh.material))unused.add(mesh.material);
+      mesh.material=original;
+      this.bindings.delete(mesh);
+    }
+    for(const [key,m] of this.finishes)if(unused.has(m)){
+      this.finishes.delete(key);m.dispose();
+    }
+    return new Set(this.bindings.values());
+  }
+
   restore(keepDetailUV=false){
     for(const [mesh,material] of this.bindings){
       mesh.material=material;

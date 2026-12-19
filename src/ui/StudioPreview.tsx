@@ -1,13 +1,14 @@
+import {alignMove,dragBounds,snapScale} from '../scene/studioAlignment';
 import {useEffect,useRef,useState} from 'react';
 import {TransformControls,type TransformControlsMode} from 'three/addons/controls/TransformControls.js';
 import {transformed} from '../scene/studioTransform';
-import {Box3,Euler,Matrix4,Object3D,Quaternion,BoxHelper,DirectionalLight,HemisphereLight,PerspectiveCamera,Raycaster,Scene,Vector2,WebGPURenderer,type Group} from 'three/webgpu';
+import {Box3,Vector3,Euler,Matrix4,Object3D,Quaternion,BoxHelper,DirectionalLight,HemisphereLight,PerspectiveCamera,Raycaster,Scene,Vector2,WebGPURenderer,type Group} from 'three/webgpu';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {studioPlan} from '../scene/studioModel';
 import {disposePlan} from '../scene/geometry';
 import type {Furniture} from '../project/schema';
 
-interface Props {item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
+interface Props {snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
 export function StudioPreview(props:Props){
   const {item,ids,mode}=props;
   const latest=useRef(props);
@@ -43,6 +44,14 @@ export function StudioPreview(props:Props){
     renderer.init().then(()=>{if(closed)renderer.dispose();else{ready=true;draw();}}).catch(()=>{if(!closed)fail(true);});
     controls.addEventListener('change',draw);
     let dragging=false,handled=false,selected:number[]=[];
+    let bounds:ReturnType<typeof dragBounds>,free=false;
+    const origin=new Vector3(),size=new Vector3();
+    const modifiers=(e:PointerEvent)=>{
+      free=e.ctrlKey||e.metaKey;
+      tool.setRotationSnap(!free&&latest.current.snap?Math.PI/12:null);
+    };
+    el.addEventListener('pointermove',modifiers,true);
+    el.addEventListener('pointerdown',modifiers,true);
     const inverse=new Matrix4(),delta=new Matrix4();
     function reset(){
       if(!plan)return;
@@ -53,17 +62,29 @@ export function StudioPreview(props:Props){
     }
     tool.addEventListener('change',draw);
     tool.addEventListener('mouseDown',()=>{
+      bounds=dragBounds(plan!,selected);
+      origin.copy(pivot.position);
+      bounds.moving.getSize(size);
+      if(selected.length===1&&tool.mode==='scale'){
+        const mesh=plan!.children[selected[0]] as import('three/webgpu').Mesh;
+        const geometry=mesh.geometry.clone();
+        geometry.applyQuaternion(pivot.quaternion.clone().invert().multiply(mesh.quaternion));
+        geometry.computeBoundingBox();geometry.boundingBox!.getSize(size).multiply(mesh.scale);
+        geometry.dispose();
+      }
       dragging=true;handled=true;controls.enabled=false;
       pivot.updateMatrix();inverse.copy(pivot.matrix).invert();delta.identity();
     });
     tool.addEventListener('objectChange',()=>{
       if(!dragging||!plan)return;
+      if(!free&&tool.mode==='translate')alignMove(pivot.position,origin,tool.axis??'',bounds,latest.current.snap,latest.current.cling);
       if(tool.mode==='scale'){
         const s=pivot.scale;
         if(selected.length>1){
           const value=[s.x,s.y,s.z].find(v=>v!==1)??1;
           s.setScalar(Math.max(.01,value));
         }else s.clampScalar(.01,100);
+        if(!free&&latest.current.snap)snapScale(s,size,selected.length>1||tool.axis==='XYZ');
       }
       pivot.updateMatrix();delta.multiplyMatrices(pivot.matrix,inverse);
       for(const i of selected){
@@ -92,7 +113,7 @@ export function StudioPreview(props:Props){
     }
     function cancel(){
       if(!dragging)return;
-      tool.reset();
+      free=true;tool.reset();delta.identity();
       tool.pointerUp(null);
     }
     el.addEventListener('pointercancel',cancel);
@@ -134,6 +155,8 @@ export function StudioPreview(props:Props){
     }};
     return ()=>{
       closed=true;view.current=null;cancelAnimationFrame(frame);resize.disconnect();
+      el.removeEventListener('pointermove',modifiers,true);
+      el.removeEventListener('pointerdown',modifiers,true);
       el.removeEventListener('pointercancel',cancel);
       el.removeEventListener('pointerdown',down);el.removeEventListener('pointerup',pick);
       tool.dispose();controls.dispose();outlines.forEach(o=>o.dispose());if(plan)disposePlan(plan);if(ready)renderer.dispose();

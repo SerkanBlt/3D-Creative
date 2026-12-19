@@ -86,13 +86,17 @@ export class SceneBake {
         old.dispose();
       }
       const end=offset+mesh.geometry.getAttribute('position').count*2;
-      mesh.geometry.setAttribute('uv1',new Float32BufferAttribute(this.uv.slice(offset,end),2));
+      const attr=mesh.geometry.getAttribute('uv1');
+      if(attr instanceof Float32BufferAttribute&&attr.array.length===end-offset){
+        attr.array.set(this.uv.slice(offset,end));attr.needsUpdate=true;
+      }else mesh.geometry.setAttribute('uv1',new Float32BufferAttribute(this.uv.slice(offset,end),2));
       offset=end;
       const m=mesh.material;
+      const alreadyLit=m.lightMap===this.map;
       m.lightMap=this.map;
       // Three divides diffuse irradiance by PI. The light map already includes that factor.
       m.lightMapIntensity=Math.PI*.93;
-      m.needsUpdate=true;
+      if(!alreadyLit)m.needsUpdate=true;
       this.materials.add(m);
     }
     this.sky.visible=false;
@@ -105,8 +109,15 @@ export class SceneBake {
     }
   }
 
-  async start(getPlan:()=>Group|undefined){
-    this.clear();
+  // Keep the previous light map on unchanged surfaces until replacement UVs arrive.
+  async start(getPlan:()=>Group|undefined,refresh=false){
+    const replacing=refresh&&this.hybrid&&!!this.map;
+    if(replacing){
+      window.clearTimeout(this.watchdog);
+      this.revision++;
+      this.controller?.abort();
+      this.uv=[];
+    }else this.clear();
     const plan=getPlan();
     if(!plan || !surfaces(plan).length)return this.report({label:'Önce bir sahne açın.'});
     const id=this.revision;
@@ -120,9 +131,11 @@ export class SceneBake {
         map.colorSpace=NoColorSpace;
         map.minFilter=map.magFilter=LinearFilter;
         map.generateMipmaps=false;
+        const previous=this.map;
         this.map=map;
         this.uv=uv;
         this.apply(current);
+        previous?.dispose();
         this.draw();
       };
       const {signal}=this.controller=new AbortController();
@@ -142,7 +155,12 @@ export class SceneBake {
       const {webGpuBake}=await import('./WebGpuBake');
       const update=({pixels,size,uv}:Awaited<ReturnType<typeof webGpuBake>>)=>{
         if(id!==this.revision)return;
-        if(this.map){
+        if(replacing&&this.map?.image.width===size){
+          this.map.image.data=pixels;
+          this.map.needsUpdate=true;
+          const current=getPlan();
+          if(current){this.uv=uv;this.apply(current);this.draw();}
+        }else if(this.map&&!replacing){
           this.map.image.data=pixels;
           this.map.needsUpdate=true;
           this.draw();

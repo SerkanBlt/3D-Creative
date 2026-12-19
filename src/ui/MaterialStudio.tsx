@@ -32,8 +32,55 @@ export default function MaterialStudio(props:Props){
 }
 function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props&{preset:string;pick:(value:string)=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
-  const [draft,set]=useState(item),[ids,choose]=useState(()=>members(item,0)),[message,notify]=useState('');
+  const [draft,update]=useState(item),[ids,choose]=useState(()=>members(item,0)),[message,notify]=useState('');
   const [busy,wait]=useState(false);
+  const [snap,setSnap]=useState(project.view.snap??true),[cling,setCling]=useState(project.view.cling??false);
+  const [full,expand]=useState(false);
+  type Entry={draft:Furniture;ids:number[]};
+  const past=useRef<Entry[]>([]),future=useRef<Entry[]>([]);
+  const editing=useRef<Element|null>(null);
+  function set(next:Furniture){
+    const input=document.activeElement;
+    const merge=input instanceof HTMLInputElement&&input===editing.current;
+    if(!merge){
+      past.current.push({draft,ids});
+      if(past.current.length>100)past.current.shift();
+    }
+    editing.current=input instanceof HTMLInputElement?input:null;
+    future.current=[];
+    update(next);
+  }
+  function travel(redo:boolean){
+    const entry=(redo?future:past).current.pop();
+    if(!entry)return;
+    (redo?past:future).current.push({draft,ids});
+    editing.current=null;
+    update(entry.draft);choose(entry.ids);notify('');toggle(false);
+  }
+  // A disabled history button can leave focus on body. Own shortcuts for
+  // the entire modal lifetime so they never reach the project history.
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent){
+      if(!e.ctrlKey&&!e.metaKey)return;
+      const k=e.key.toLowerCase();
+      if(!['s','z','y'].includes(k))return;
+      e.preventDefault();e.stopImmediatePropagation();
+      if(k==='s')return;
+      if(e.target instanceof HTMLInputElement)e.target.blur();
+      travel(k==='y'||e.shiftKey);
+    }
+    window.addEventListener('keydown',shortcut,true);
+    return ()=>window.removeEventListener('keydown',shortcut,true);
+  });
+  async function fullscreen(){
+    const host=dialog.current?.parentElement;
+    if(!host)return;
+    expand(!full);
+    try{
+      if(full&&document.fullscreenElement===host)await document.exitFullscreen();
+      else if(!full&&!document.fullscreenElement)await host.requestFullscreen();
+    }catch{ /* Keep the viewport-sized layout when native fullscreen is unavailable. */ }
+  }
   const index=ids[0];
   const [mode,tool]=useState<TransformControlsMode>('translate');
   const [multi,toggle]=useState(false);
@@ -60,7 +107,14 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   useEffect(()=>{
     const el=dialog.current!;
     el.showModal();
-    return ()=>el.close();
+    const host=el.parentElement;
+    const changed=()=>expand(document.fullscreenElement===host);
+    document.addEventListener('fullscreenchange',changed);
+    return ()=>{
+      document.removeEventListener('fullscreenchange',changed);
+      el.close();
+      if(host&&document.fullscreenElement===host)void document.exitFullscreen().catch(()=>{});
+    };
   },[]);
   function change(value:Component|undefined){
     const components={...draft.components};
@@ -87,11 +141,14 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   function cancel(){
     if(!busy&&(draft===item||window.confirm('Sahneye uygulanmayan değişiklikler kapatılacak. Katalog kayıtları korunur. Devam edilsin mi?')))close();
   }
-  return <dialog ref={dialog} className="studio" aria-label="Material Studio" onCancel={e=>{e.preventDefault();cancel();}}
-    onKeyDown={e=>{e.stopPropagation();if((e.ctrlKey||e.metaKey)&&e.key==='s')e.preventDefault();}} onKeyUp={e=>e.stopPropagation()}>
+  return <div className="studio-host"><dialog ref={dialog} className={'studio'+(full?' studio-full':'')} onBlur={()=>{editing.current=null;}} aria-label="Material Studio" onCancel={e=>{e.preventDefault();if(full)void fullscreen();else cancel();}}
+    onKeyDown={e=>e.stopPropagation()} onKeyUp={e=>e.stopPropagation()}>
     <div className="studio-top actions">
       <Icon name="studio"/><strong>Material Studio</strong>
       <input aria-label="Malzeme adı" value={draft.name} maxLength={100} onChange={e=>set({...draft,name:e.target.value})}/>
+      <IconButton icon="undo" label="Geri al" disabled={!past.current.length} onClick={()=>travel(false)}/>
+      <IconButton icon="redo" label="Yinele" disabled={!future.current.length} onClick={()=>travel(true)}/>
+      <IconButton icon={full?'exitFullscreen':'fullscreen'} label={full?'Tam ekrandan çık':'Tam ekran'} onClick={fullscreen}/>
       <IconButton icon="saveAs" label="Malzemeyi kataloğa kaydet" disabled={busy||!draft.name.trim()} onClick={()=>save(false)}/>
       <IconButton icon="cube" label="Seçili parçayı kataloğa kaydet" disabled={busy} onClick={()=>save(true)}/>
       {apply&&<IconButton icon="save" label="Sahneye uygula" disabled={busy||!draft.name.trim()} onClick={()=>apply({...draft,name:draft.name.trim()})}/>}
@@ -100,6 +157,8 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     <div className="studio-body">
       <div className="studio-view">
         <div className="actions studio-tools" role="toolbar" aria-label="Parça araçları">
+          <IconButton icon="snap" label="Snap · 5 cm" aria-pressed={snap} onClick={()=>setSnap(!snap)}/>
+          <IconButton icon="cling" label="Cling" title="Cling · Kenar ve merkez hizalama" aria-pressed={cling} onClick={()=>setCling(!cling)}/>
           <IconButton icon="cube" label="Kutu parça ekle" onClick={()=>run('box')}/>
           <IconButton icon="cylinder" label="Silindir parça ekle" onClick={()=>run('cylinder')}/>
           <IconButton icon="copy" label="Parçaları çoğalt" onClick={()=>run('copy')}/>
@@ -110,7 +169,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           {(['translate','rotate','scale'] as const).map((key,i)=><IconButton key={key} icon={(['move','rotate','dimensions'] as const)[i]}
             label={['Parçaları taşı','Parçaları döndür','Parçaları ölçekle'][i]} aria-pressed={mode===key} onClick={()=>tool(key)}/>)}
         </div>
-        <StudioPreview item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <StudioPreview snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
       </div>
       <div className="studio-fields">
         {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={e=>{
@@ -145,5 +204,5 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
       </div>
     </div>
     <div className="studio-status" role="status">{message||label+' · '+(apply?'Sahneye uygulayana kadar yalnızca önizleme değişir.':'Katalog düzenlemesi')}</div>
-  </dialog>;
+  </dialog></div>;
 }

@@ -85,6 +85,8 @@ export class RenderLevels {
     }
   }
 
+  detach(removed:Set<Mesh>){return this.surfaces.detach(removed);}
+
   restore(){
     // Three caches shadow attributes until the geometry is disposed.
     this.surfaces.restore(true);

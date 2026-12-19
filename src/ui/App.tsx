@@ -336,10 +336,12 @@ export function App() {
 
   return (
     <main className="workspace">
-      {studio&&<Suspense fallback={<p role="status">Material Studio açılıyor…</p>}>
+      {studio&&<Suspense fallback={<p role="status" style={{position:"fixed",inset:"45% auto auto 45%",zIndex:10}}>Material Studio açılıyor…</p>}>
         <MaterialStudio blank={studio.blank} project={project} item={studio.item} close={()=>openStudio(undefined)} refresh={refreshCatalog}
           apply={studio.scene?next=>{
-            dispatch({type:'edit',project:{...project,objects:project.objects.map(o=>o.id===next.id?next:o)}});
+            if(next.name!==studio.item.name||next.components!==studio.item.components||
+              next.studioParts!==studio.item.studioParts||next.rules!==studio.item.rules)
+              dispatch({type:'edit',project:{...project,objects:project.objects.map(o=>o.id===next.id?next:o)}});
             openStudio(undefined);
           }:undefined}/>
       </Suspense>}

@@ -815,6 +815,38 @@ export class SceneManager {
   // The editor already owns the latest values. Only defer the expensive
   // geometry tessellation and lighting while a property is being scrubbed.
   private openingFrame=false;
+  private replaceStudioObject(next:Project,item:Project['objects'][number]){
+    const plan=this.plan!;
+    const removed=new Set(plan.children.filter((o):o is Mesh=>o instanceof Mesh&&o.userData.selection===item.id));
+    if(!removed.size)return false;
+    const replacement=createPlan({...next,objects:[item],walls:[],floors:[],windows:[],doors:[]});
+    this.clearOutlines();
+    this.outlinedPlan=undefined;
+    this.releaseBatches();
+    const retained=this.levels.detach(removed);
+    const materials=new Set([...removed].map(m=>m.material as MeshStandardMaterial));
+    const index=plan.children.indexOf([...removed][0]);
+    for(const m of removed){plan.remove(m);m.geometry.dispose();}
+    // The original plan can share a material or texture across multiple items.
+    const live=new Set([...retained,...plan.children.flatMap(o=>o instanceof Mesh?[o.material]:[])]);
+    const maps=new Set([...live].map(m=>m.map));
+    for(const m of materials)if(!live.has(m)){
+      if(m.map&&!maps.has(m.map))m.map.dispose();
+      m.dispose();
+    }
+    this.levels.apply(replacement);
+    const children=[...replacement.children];
+    for(const child of children)plan.add(child);
+    plan.children.splice(index,0,...plan.children.splice(plan.children.length-children.length));
+    this.project=next;
+    this.bounds.setFromObject(plan);
+    this.fitLight(this.bounds);
+    this.refreshShadows();
+    this.openings.apply(plan.children.flatMap(m=>m.userData.opening?[m.userData.opening as OpeningMotion]:[]),false);
+    if(this.bake)void this.bake.start(()=>this.plan,true);
+    return true;
+  }
+
   setEditorProject(next:Project,reset:boolean){
     if(reset && !this.openingFrame){
       // Project, camera, selection and lighting effects run in one React commit.
@@ -844,6 +876,10 @@ export class SceneManager {
       prev.view===next.view && prev.walls===next.walls && prev.floors===next.floors &&
       prev.windows===next.windows && prev.doors===next.doors && prev.objects.length===next.objects.length){
       const before=prev.objects.find(o=>o.id===id),after=next.objects.find(o=>o.id===id);
+      if(before&&after&&!after.hidden&&!this.pendingEdit&&this.levels.level!=='webgpu'&&
+        (!this.bake||this.bake.hasMap)&&(before.components!==after.components||before.studioParts!==after.studioParts)&&
+        prev.objects.every((o,i)=>o===before?next.objects[i]===after:o===next.objects[i])&&
+        this.replaceStudioObject(next,after))return;
       const shape=({x,y,z,w,h,d,a,color,asset,components,...rest}:Project['objects'][number])=>JSON.stringify(rest);
       if(before && after && before!==after && before.asset===after.asset && before.components===after.components && shape(before)===shape(after) &&
         prev.objects.every((o,i)=>o.id===id?next.objects[i]===after:o===next.objects[i])){
