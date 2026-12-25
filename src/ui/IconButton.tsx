@@ -17,6 +17,7 @@ const paths = {
   save: 'M5 3h12l4 4v14H3V3h2Zm2 0v6h9V3M7 21v-7h10v7',
   multiPart:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zm11 3 3 3 5-6',
   groupParts:'M3 3h18v18H3zM6 6h7v7H6zm5 7v5h7v-7h-5',
+  separateParts:'M2 5h7v14H2zM15 5h7v14h-7zM12 2v3m0 3v3m0 3v3m0 3v2',
   ungroupParts:'M3 3h8v8H3zm10 10h8v8h-8zM15 3h6v6M3 15v6h6',
   viewOrbit:'M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10',
   viewTop:'M3 7l9-5 9 5-9 5ZM3 7v10l9 5 9-5V7M8 7h8m-4-2v4',

@@ -100,6 +100,7 @@ export interface Door extends Aperture {
   hostId?: number;
   offset?: number;
   motion?: 'hinged' | 'sliding';
+  openingDirection?: 'in' | 'out';
   openingSide?: 'left' | 'right';
   z?: number;
   h?: number;

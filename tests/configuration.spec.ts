@@ -388,3 +388,41 @@ test('Kutu seçimi ve 1/2/3 kısayolları',async({page})=>{
   await expect(input).toHaveValue('123');
   await expect(b('Face')).toHaveAttribute('aria-pressed','true');
 });
+
+test('Yüzü renklendirir, ayırır ve katalogdan geri yükler',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const b=(name:string)=>page.getByRole('button',{name,exact:true});
+  await b('Yeni Malzeme').click();
+  await b('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  await studio.getByLabel('Malzeme adı').fill('Renkli kutu');
+  await b('Ön görünüş').click();
+  await b('Face').click();
+  await studio.locator('canvas').click();
+  await studio.getByLabel('Yüz rengi',{exact:true}).fill('#ee1122');
+  await expect(b('Yüz rengini sıfırla')).toBeEnabled();
+  await b('Seçili yüzleri ayır').click();
+  await expect(studio.getByLabel('Ürün parçası').locator('option')).toHaveCount(2);
+  await b('Malzemeyi kataloğa kaydet').click();
+  await expect(studio.getByRole('status')).toContainText('kataloğa kaydedildi');
+  await page.reload();
+  await b('Yeni Malzeme').click();
+  await b('Renkli kutu düzenle').click();
+  await studio.getByLabel('Ürün parçası').selectOption({index:1});
+  await b('Ön görünüş').click();
+  await b('Face').click();
+  await studio.locator('canvas').click();
+  await expect(studio.getByLabel('Yüz rengi',{exact:true})).toHaveValue('#ee1122');
+});
+
+test('Menteşeli kapı açılma yönünü değiştirir',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  await page.getByRole('button',{name:'Yeni Malzeme',exact:true}).click();
+  await page.getByRole('button',{name:'Kapı ekle',exact:true}).click();
+  await page.getByLabel('Açılma biçimi').selectOption('hinged');
+  await page.getByLabel('Açılma yönü').selectOption('out');
+  await page.getByRole('button',{name:'Kapıyı aç',exact:true}).click();
+  await expect(page.getByLabel('Açılma yönü')).toHaveValue('out');
+});

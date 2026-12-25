@@ -139,7 +139,7 @@ export class BakeSurfaces {
       if(source.transparent && mesh.userData.selection?.kind!=='windows')continue;
       let mat=materials.get(source);
       if(!mat){
-        mat=source.transparent?daylight:new MeshBasicNodeMaterial({color:source.color,map:source.map,
+        mat=source.transparent?daylight:new MeshBasicNodeMaterial({color:source.color,map:source.map,vertexColors:source.vertexColors,
           lightMap:source.lightMap,lightMapIntensity:Math.PI});
         materials.set(source,mat);
       }
@@ -258,6 +258,7 @@ export class BakeSurfaces {
         }
       }
     }
+    m.vertexColors=original.vertexColors;
     this.bindings.set(mesh,original);
     mesh.material=m;
   }

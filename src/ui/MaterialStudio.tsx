@@ -8,7 +8,7 @@ import {furnitureCatalog,isFurnitureModel} from '../project/furnitureCatalog';
 import type {Furniture,Project} from '../project/schema';
 import {configurationError,slots,type Component} from '../project/configuration';
 import {catalogNames,storeModel} from '../project/studioCatalog';
-import {extractPart,measureParts} from '../scene/studioModel';
+import {extractPart,measureParts,separatePart} from '../scene/studioModel';
 import {ConfigurationPanel} from './ConfigurationPanel';
 import {StudioPreview,type StudioView} from './StudioPreview';
 import {Icon,IconButton} from './IconButton';
@@ -147,6 +147,14 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     notify(err??'');
     if(!err)set(next);
   }
+  function paint(color?:string){
+    const faceColors={...part.faceColors};
+    for(const id of picks){
+      if(color)faceColors[+id]=color;else delete faceColors[+id];
+    }
+    change({...part,faceColors:Object.keys(faceColors).length?faceColors:undefined});
+    mark(picks);
+  }
   async function save(single:boolean){
     const name=single?window.prompt('Parça adı',draft.name.trim()+' · '+label)?.trim():draft.name.trim();
     if(!name)return;
@@ -212,11 +220,16 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
       </div>
       <div className="studio-fields">
         {!action&&element!=='part'&&<div className="surface-tools"><strong>{elements[element]} · {picks.length} seçili</strong>
+          {element==='face'&&picks.length>0&&base&&<div className="actions">
+            <label className="property-row">Yüz rengi<input type="color"
+              value={part.faceColors?.[+picks[0]]??part.color??base.color} onChange={e=>paint(e.target.value)}/></label>
+            <IconButton icon="undo" label="Yüz rengini sıfırla" disabled={!picks.some(id=>part.faceColors?.[+id])} onClick={()=>paint()}/>
+          </div>}
           <small>{!picks.length?'Seçmek için tıkla · Shift ile çoklu seçim':element==='vertex'&&picks.length===1&&mode!=='translate'?'Dönüşüm merkezi parçanın merkezidir.':'Taşımak, döndürmek veya ölçeklemek için tutamaçları sürükle.'}</small>
         </div>}
         {action&&ids.length>0&&<SurfaceTools settings={settings} key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
-            const {scale,rotation,offset,edge,mesh}=part.beforeBevel!;
-            change({...part,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
+            const {faceColors,scale,rotation,offset,edge,mesh}=part.beforeBevel!;
+            change({...part,faceColors,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
           }:undefined} close={()=>startTool()}
           apply={(o,all)=>{
             try{
@@ -226,7 +239,16 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
         {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={e=>{
           if(draft===item||confirm('Yeni model açılırken kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))pick(e.target.value);
         }}><option value="box">Kutu</option>{Object.entries(furnitureCatalog).map(([key,v])=><option value={key} key={key}>{v.label}</option>)}</select></label>}
-        <div className="actions"><strong>Parçalar ve kurallar</strong><IconButton icon="undo" label="Parçayı sıfırla" disabled={!ids.length} onClick={()=>change(undefined)}/></div>
+        <div className="actions"><strong>Parçalar ve kurallar</strong>
+          {(draft.asset||part.kind==='custom'||element==='face'&&picks.length>0)&&<IconButton icon="separateParts"
+            label={element==='face'&&picks.length?'Seçili yüzleri ayır':'Bağımsız parçalara ayır'} disabled={!ids.length||!!action}
+            onClick={()=>{
+              try{
+                const next=separatePart(draft,index,element==='face'?picks:[]);
+                switchElement('part');toggle(false);commit(next,[slots(draft).length]);
+              }catch(err){notify((err as Error).message);}
+            }}/>}
+          <IconButton icon="undo" label="Parçayı sıfırla" disabled={!ids.length} onClick={()=>change(undefined)}/></div>
         {ids.length>1&&<small>{ids.length} parça seçili · Tutamaçlar seçime, alanlar etkin parçaya uygulanır.</small>}
         {!ids.length?<label className="property-row">Ürün parçası<select value="" onChange={e=>select(+e.target.value)}>
           <option value="" disabled>Parça seçin</option>{slots(draft).map((name,i)=><option key={i} value={i}>{name}</option>)}

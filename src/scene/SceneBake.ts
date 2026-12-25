@@ -22,7 +22,14 @@ export function bakeInput(plan:Group, sun:DirectionalLight) {
       point.fromBufferAttribute(position,g.index?.getX(i)??i).applyMatrix4(mesh.matrixWorld);
       vertices.push(point.x,point.y,point.z);
     }
-    return {vertices,wall:mesh.userData.selection?.kind==='walls',color:mesh.material.color.toArray()};
+    const colors=mesh.material.vertexColors&&g.getAttribute('color');
+    // Studio paints whole triangles. A single RGB sample per triangle is sufficient.
+    const samples:number[]=[];
+    if(colors)for(let i=0;i<vertices.length/3;i+=3){
+      const j=g.index?.getX(i)??i;
+      samples.push(colors.getX(j),colors.getY(j),colors.getZ(j));
+    }
+    return {vertices,...(colors?{triangleColors:samples}:{}),wall:mesh.userData.selection?.kind==='walls',color:mesh.material.color.toArray()};
   });
   return {parts,sun:sun.color.toArray(),energy:sun.intensity*bounceSunShare,
     direction:sun.position.clone().sub(sun.target.position).normalize().toArray()};

@@ -10,7 +10,7 @@ export function doorPose(door: Door, open: boolean, progress?: number) {
     return { x: door.x + Math.cos(closed) * shift, y: door.y + Math.sin(closed) * shift, angle: closed, sign: 1 };
   }
   const pivot = right ? door.len : 0;
-  const swing = (door.open - door.closed) * Math.PI / 180 * amount * (right ? -1 : 1);
+  const swing = (door.open - door.closed) * Math.PI / 180 * amount * (right ? -1 : 1) * (door.openingDirection === 'out' ? -1 : 1);
   return { x: door.x + Math.cos(closed) * pivot, y: door.y + Math.sin(closed) * pivot,
     angle: closed + swing, sign: right ? -1 : 1 };
 }

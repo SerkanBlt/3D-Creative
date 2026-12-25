@@ -51,9 +51,9 @@ export function FurnitureCatalog({ active,revision,useModel,full, addWithKeyboar
       {error&&<p role="alert">{error}</p>}
       {custom.length>0&&<details className="catalog" open>
         <summary><Icon name="studio"/><span>Malzemelerim</span><Icon name="chevron"/></summary>
-        {custom.map(name=><div className="actions" key={name}>
-          <button style={{flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}} title={name+' ekle'} disabled={full}
-            onClick={()=>useModel(name,false).catch(()=>warn('Malzeme yüklenemedi.'))}>{name}</button>
+        {custom.map(name=><div className="catalog-models studio-model-row" key={name}>
+          <button title={name+' ekle'} disabled={full}
+            onClick={()=>useModel(name,false).catch(()=>warn('Malzeme yüklenemedi.'))}><span className="item-title">{name}</span></button>
           <IconButton icon="studio" label={name+' düzenle'} onClick={()=>useModel(name,true).catch(()=>warn('Malzeme açılamadı.'))}/>
           <IconButton icon="trash" label={name+' sil'} onClick={async()=>{
             if(!confirm(name+' katalogdan silinsin mi?'))return;

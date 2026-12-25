@@ -12,7 +12,7 @@ export function bakeAtlas(input:BakeInput){
   const bounds:Box3[]=[];
   const tiles:{id:number;size:number;x:number;y:number;detail:boolean}[]=[];
   const occluders:number[]=[];
-  for(const {vertices,color,wall} of input.parts){
+  for(const {vertices,color,wall,triangleColors} of input.parts){
     for(let i=0;i<vertices.length;i+=9){
       const id=tiles.length;
       const a=new Vector3().fromArray(vertices,i);
@@ -26,7 +26,8 @@ export function bakeAtlas(input:BakeInput){
       const detail=!wall && area<.004;
       if(!detail || area>=.001)occluders.push(id);
       tiles.push({id,size:Math.max(8,size),x:0,y:0,detail});
-      faces.set([...a,0,...b,0,...c,0,...color,Number(wall)],id*16);
+      const tint=triangleColors?triangleColors.slice(i/3,i/3+3):color;
+      faces.set([...a,0,...b,0,...c,0,...tint,Number(wall)],id*16);
     }
   }
 

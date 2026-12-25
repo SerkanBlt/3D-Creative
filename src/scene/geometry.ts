@@ -225,11 +225,11 @@ export function createPlan(project: Project) {
       for (const scale of [.22, .78]) {
         const hinge = new Mesh(new CylinderGeometry(.018, .018, Math.min(.095, height / 4), 10), hardware);
         hinge.userData.selection = selection;
-        place(hinge, 0, height * scale, .027, closed);
+        place(hinge, 0, height * scale, door.openingDirection === 'out' ? -.027 : .027, closed);
         plan.add(hinge);
       }
     }
-    mesh.userData.opening = { key: ['door', door.id, door.motion, door.openingSide].join(':'), target, apply, duration: 1150 } satisfies OpeningMotion;
+    mesh.userData.opening = { key: ['door', door.id, door.motion, door.openingSide, door.openingDirection].join(':'), target, apply, duration: 1150 } satisfies OpeningMotion;
     apply(target);
     mesh.userData.selection = selection;
     plan.add(mesh);

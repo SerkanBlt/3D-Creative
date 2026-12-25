@@ -523,10 +523,10 @@ export function App() {
               project={project} selection={architecture} locked={locked}
               itemActions={itemActions}
               rename={name => send({ type: 'rename', id: architecture, name })}
-              apply={(fields, material, covering, motion, grid, side, panes, floor) => {
+              apply={(fields, material, covering, motion, grid, side, panes, floor, direction) => {
                 let edited = editArchitecture(project, architecture, fields, snap, material);
                 if (floor && architecture.kind === 'floors') edited = editFloorAppearance(edited, architecture.index, floor);
-                applyProperties(applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side), architecture, motion, grid, panes));
+                applyProperties(applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side, direction), architecture, motion, grid, panes));
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: architecture })}
               remove={() => dispatch({ type: 'delete' })}
@@ -546,7 +546,7 @@ export function App() {
               remove={() => dispatch({ type: 'delete' })}
             />
           )}
-          {furniture && !animating && <div className="actions"><IconButton icon="studio" label="Material Studio"
+          {furniture && !animating && <div className="actions studio-launch"><IconButton icon="studio" label="Material Studio"
             disabled={locked} onClick={()=>openStudio({item:furniture,scene:true})}/></div>}
           </MotionPanelContext.Provider>
         </aside>}

@@ -605,7 +605,10 @@ export function StudioPreview(props:Props){
           new Box3().setFromObject(active).getCenter(pivot.position);
         }else elements.bounds.getCenter(pivot.position);
         pivot.scale.setScalar(1);pivot.quaternion.identity();
-        tool.setMode(mode);tool.attach(pivot);draw();return;
+        tool.setMode(mode);tool.attach(pivot);
+        // Picking can happen before the next render after an element selection.
+        pivot.updateMatrixWorld(true);tool.getHelper().updateMatrixWorld(true);
+        draw();return;
       }
       const bounds=new Box3();
       outlines=ids.map(i=>{

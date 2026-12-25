@@ -450,3 +450,9 @@ aside li svg { color: var(--muted); }
 .flight-mode-control { position: relative; }
 .flight-mode-options { position: absolute; top: 100%; left: 0; z-index: 1; padding: .2rem 0 0; }
 .toolbar:has(.flight-mode-options) { opacity: 1; }
+
+.studio-model-row.catalog-models { grid-template-columns:minmax(0,1fr) auto auto; align-items:center; padding-block:.1rem }
+.studio-model-row.catalog-models button {cursor:pointer}
+.studio-model-row.catalog-models .icon-button {border:0;background:transparent;box-shadow:none;width:1.85rem;padding:.3rem;justify-content:center}
+.studio-model-row.catalog-models .icon-button:hover {background:var(--line)}
+.actions.studio-launch {margin-top:.75rem}

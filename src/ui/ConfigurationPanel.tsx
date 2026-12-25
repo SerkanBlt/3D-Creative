@@ -28,6 +28,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
     }else components[index]={...current,source:undefined,kind:value as Component['kind']};
     delete components[index].edge;
     delete components[index].mesh;
+    delete components[index].faceColors;
     delete components[index].beforeBevel;
     save({...item,components:Object.keys(components).length?components:undefined});
   }

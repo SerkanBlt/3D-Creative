@@ -151,11 +151,12 @@ export function applyFurnitureOptions(project: Project, id: number, options: Fur
   return next === item ? project : { ...project, objects: project.objects.map(entry => entry.id === id ? next : entry) };
 }
 
-export function applyDoorMotion(project: Project, selection: Selection, motion: string | undefined, side?: string): Project {
+export function applyDoorMotion(project: Project, selection: Selection, motion: string | undefined, side?: string, direction?: string): Project {
   if (typeof selection !== 'object' || selection?.kind !== 'doors' || (motion !== 'hinged' && motion !== 'sliding')) return project;
   const door = project.doors[selection.index];
   if (!door) return project;
+  const openingDirection = direction === 'in' || direction === 'out' ? direction : door.openingDirection;
   const openingSide = side === 'left' || side === 'right' ? side : door.openingSide;
-  if ((door.motion ?? 'hinged') === motion && openingSide === door.openingSide) return project;
-  return { ...project, doors: project.doors.map((item, index) => index === selection.index ? { ...item, motion, openingSide } : item) };
+  if ((door.motion ?? 'hinged') === motion && openingSide === door.openingSide && openingDirection === door.openingDirection) return project;
+  return { ...project, doors: project.doors.map((item, index) => index === selection.index ? { ...item, motion, openingSide, openingDirection } : item) };
 }

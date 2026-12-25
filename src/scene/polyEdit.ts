@@ -6,6 +6,7 @@ export type Action='extrude'|'inset'|'bevel'|'loop'|'sharp';
 export interface Options {action:Action;amount:number;segments:number;individual:boolean;axis:'normal'|'x'|'y'|'z';slide:number}
 export type Corner={p:Vector3;uv:Vector2;n?:Vector3};
 type Face=Corner[];
+const parentFace=new WeakMap<Face,Face>();
 const vec=()=>new Vector3();
 const corner=(p:Vector3,uv=new Vector2(),n?:Vector3):Corner=>({p,uv,n});
 export const vertexKey=(p:Vector3)=>[p.x,p.y,p.z].map(x=>Math.round(x*1e6)).join(',');
@@ -106,6 +107,7 @@ function region(faces:Face[],ids:number[],o:Options){
       const top=o.action==='inset'?ring(f,f.map(()=>o.amount)):f.map(v=>corner(v.p.clone().addScaledVector(axis,o.amount),v.uv));
       if(o.action==='inset'&&edges(f).some(({a,b,i})=>vec().subVectors(b.p,a.p).dot(vec().subVectors(top[(i+1)%f.length].p,top[i].p))<=0))
         throw Error('İç mesafeyi küçültün.');
+      parentFace.set(top,o.action==='inset'?group[0]:f);
       out.push(top);
       for(const {a,b,id,i} of edges(f)){
         if(links.get(id)?.length!==1)continue;
@@ -132,6 +134,7 @@ function cut(t:Topology,id:string,o:Options){
       const l=blend(a,b,s),r=blend(d,c,s);
       strips.push([left,l,r,right]);left=l;right=r;
     }
+    for(const strip of strips)parentFace.set(strip,f);
     splits.set(i,strips);
     queue.push({id:edgeId(d,c),reverse:(vertexKey(d.p)>vertexKey(c.p))!==reverse});
   }
@@ -231,7 +234,18 @@ export function editedFaces(t:Topology,selected:string[],o:Options){
 }
 
 export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[],o:Options):Component{
-  return packSurface(part,t,editedFaces(t,selected,o),o.action==='bevel');
+  const faces=editedFaces(t,selected,o);
+  const next=packSurface(part,t,faces,o.action==='bevel');
+  if(part.faceColors&&(o.action==='loop'||o.action==='inset'||o.action==='extrude')){
+    const indices=new Map(t.faces.map((f,i)=>[f,i]));
+    const colors:Record<number,string>={};
+    faces.forEach((f,i)=>{
+      const id=indices.get(f)??indices.get(parentFace.get(f)!);
+      if(id!==undefined&&part.faceColors?.[id])colors[i]=part.faceColors[id];
+    });
+    next.faceColors=Object.keys(colors).length?colors:undefined;
+  }
+  return next;
 }
 
 export function packSurface(part:Component,t:Topology,faces:Face[],bevel=false):Component{
@@ -252,7 +266,7 @@ export function packSurface(part:Component,t:Topology,faces:Face[],bevel=false):
   }
   const packed=pack(new Uint8Array(new Float32Array(data).buffer));
   const {mesh:previous,scale,rotation,offset:priorOffset,edge}=part;
-  const beforeBevel=bevel?{mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
+  const beforeBevel=bevel?{faceColors:part.faceColors,mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
   return {...part,beforeBevel,edge:undefined,scale:undefined,rotation:undefined,offset,mesh:{
     name:'Studio',dims,counts,data:packed,color:'#ffffff',roughness:.7,metalness:0,opacity:1}};
 }

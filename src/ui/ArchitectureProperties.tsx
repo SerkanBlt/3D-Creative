@@ -26,7 +26,7 @@ interface Props {
   rename: (name: string) => void;
   itemActions: ReactNode;
   selection: ArchitectureSelection;
-  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[], floor?: { color?: string | null; variant?: string }) => void;
+  apply: (fields: Record<string, number>, material?: string, covering?: string, motion?: string, grid?: WindowLayout, side?: string, panes?: WindowPane[], floor?: { color?: string | null; variant?: string }, direction?: string) => void;
   toggleOpening: () => void;
   remove: () => void;
 }
@@ -84,7 +84,11 @@ export function ArchitectureProperties({ project, selection, locked, rename, ite
           defaultValue={project.doors[selection.index].openingSide ?? (motion === 'sliding' ? 'right' : 'left')}>
           <option value="left">Sol</option><option value="right">Sağ</option>
         </select>
-      </label></>}
+      </label>{motion==='hinged'&&<label className="property-row"><span>Açılma yönü</span>
+        <select name="openingDirection" defaultValue={project.doors[selection.index].openingDirection??'in'}>
+          <option value="out">Dışa</option><option value="in">İçeri</option>
+        </select>
+      </label>}</>}
       apply={(fields, data, field) => {
         const value = data.get('material');
         const covering = data.get('covering');
@@ -92,7 +96,7 @@ export function ArchitectureProperties({ project, selection, locked, rename, ite
         const side = data.get('openingSide');
         apply(fields, typeof value === 'string' ? value : undefined, typeof covering === 'string' ? covering : undefined,
           typeof nextMotion === 'string' ? nextMotion : undefined, kind === 'windows' ? readWindowGrid(data) : undefined, typeof side === 'string' ? side : undefined,
-          kind === 'windows' ? readWindowPanes(data) : undefined, floor ? { color: field === 'floorColor' ? String(data.get('floorColor')) : undefined, variant: field === 'floorVariant' ? String(data.get('floorVariant')) : undefined } : undefined);
+          kind === 'windows' ? readWindowPanes(data) : undefined, floor ? { color: field === 'floorColor' ? String(data.get('floorColor')) : undefined, variant: field === 'floorVariant' ? String(data.get('floorVariant')) : undefined } : undefined, data.get('openingDirection')?.toString());
       }}
     />
   );

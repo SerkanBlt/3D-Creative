@@ -5,7 +5,7 @@ import {validateAsset,type ModelPart} from './modelAsset';
 
 export const choices={original:'Özgün',box:'Düz kenarlı',rounded:'Yuvarlatılmış',cylinder:'Silindirik',custom:'Model parçası'};
 export type Kind=keyof typeof choices;
-export type Component={kind:Kind;beforeBevel?:Pick<Component,'mesh'|'scale'|'offset'|'rotation'|'edge'>;mesh?:ModelPart & {counts:number[];dims:number[]};edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
+export type Component={kind:Kind;faceColors?:Record<number,string>;beforeBevel?:Pick<Component,'faceColors'|'mesh'|'scale'|'offset'|'rotation'|'edge'>;mesh?:ModelPart & {counts:number[];dims:number[]};edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
 export const dimensions={w:'Genişlik',d:'Derinlik',h:'Yükseklik'};
 export type Rule={type:'range';axis:keyof typeof dimensions;min:number;max:number}|
   {type:'exclude';a:number;first:Kind;b:number;second:Kind};
@@ -48,10 +48,13 @@ export function configurationError(item:Furniture):string|undefined{
       if(v!==undefined&&(!Array.isArray(v)||v.length!==3||!v.every(n=>Number.isFinite(n)&&n>=(key==='scale'?.00001:-max)&&n<=max)))
         return 'Parça dönüşümü geçersiz.';
     }
+    if(part.faceColors!==undefined&&(!part.faceColors||typeof part.faceColors!=='object'||Array.isArray(part.faceColors)||
+      Object.entries(part.faceColors).some(([i,c])=>!Number.isSafeInteger(+i)||+i<0||String(+i)!==i||typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c))))
+      return 'Geçersiz yüz rengi.';
     if(part.beforeBevel!==undefined){
       if(!part.mesh||!part.beforeBevel||typeof part.beforeBevel!=='object')return 'Geçersiz pah kaydı.';
-      const {mesh,scale,rotation,offset,edge}=part.beforeBevel;
-      const issue=configurationError({...item,rules:undefined,components:{[+id]:{kind:'original' as const,mesh,scale,rotation,offset,edge}}});
+      const {faceColors,mesh,scale,rotation,offset,edge}=part.beforeBevel;
+      const issue=configurationError({...item,rules:undefined,components:{[+id]:{kind:'original' as const,faceColors,mesh,scale,rotation,offset,edge}}});
       if(issue)return issue;
     }
     if(part.mesh!==undefined){
