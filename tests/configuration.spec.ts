@@ -426,3 +426,51 @@ test('Menteşeli kapı açılma yönünü değiştirir',async({page})=>{
   await page.getByRole('button',{name:'Kapıyı aç',exact:true}).click();
   await expect(page.getByLabel('Açılma yönü')).toHaveValue('out');
 });
+
+test('Yüz kaplamasının ölçeği, yönü ve konumu katalogda korunur',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(/GPUValidationError|while validating|error while parsing/i.test(m.text())||m.type()==='error'&&/shader|texture|WebGL|TSL/i.test(m.text()))errors.push(m.text().slice(0,500));});
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const b=(name:string)=>page.getByRole('button',{name,exact:true});
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  const field=(name:string)=>studio.getByLabel(name,{exact:true});
+  await b('Yeni Malzeme').click();
+  await b('Yeni Material Studio tasarımı').click();
+  await field('Malzeme adı').fill('Kaplamalı panel');
+  const front=async()=>{
+    await b('Ön görünüş').click();
+    await b('Face').click();
+    await studio.locator('canvas').click();
+  };
+  await front();
+  await field('Yüz kaplaması').selectOption('brick');
+  const values={'Genişlik (cm)':'65','Yükseklik (cm)':'85','Yatay (cm)':'-8','Dikey (cm)':'7'};
+  for(const [k,v] of Object.entries(values))await field(k).fill(v);
+  const shot=async()=>{
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    return studio.locator('canvas').screenshot();
+  };
+  const first=await shot();
+  await field('Dönüş (°)').fill('45');
+  expect((await shot()).equals(first)).toBe(false);
+  await b('Malzemeyi kataloğa kaydet').click();
+  await expect(studio.getByRole('status')).toContainText('kataloğa kaydedildi');
+  await page.reload();
+  await b('Yeni Malzeme').click();
+  await b('Kaplamalı panel').click();
+  await b('3D Orbit').click();
+  await page.locator('.viewport canvas').screenshot();
+  await b('Material Studio').click();
+  await front();
+  await expect(field('Yüz kaplaması')).toHaveValue('brick');
+  for(const [k,v] of Object.entries(values))await expect(field(k)).toHaveValue(v);
+  await expect(field('Dönüş (°)')).toHaveValue('45');
+  await b('Kaplama yerleşimini sıfırla').click();
+  await expect(field('Dönüş (°)')).toHaveValue('0');
+  await field('Yüz kaplaması').selectOption('');
+  await expect(field('Dönüş (°)')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

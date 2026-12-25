@@ -1,3 +1,4 @@
+import {defaultPlacement,facePatterns,type FaceCovering,type FacePattern} from '../project/faceCoverings';
 import type {ElementMode} from '../scene/elementTransform';
 import {SurfaceTools,tools,type ToolSettings} from './SurfaceTools';
 import type {Action,Options} from '../scene/polyEdit';
@@ -14,7 +15,7 @@ import {StudioPreview,type StudioView} from './StudioPreview';
 import {Icon,IconButton} from './IconButton';
 import './studio.css';
 
-function Numeric({value,onValue,...props}:React.InputHTMLAttributes<HTMLInputElement>&{value:number;onValue:(n:number)=>void}){
+function Numeric({value,onValue,...props}:React.InputHTMLAttributes<HTMLInputElement>&{value:number|'';onValue:(n:number)=>void}){
   const [text,write]=useState<string>();
   return <input {...props} type="number" value={text??value}
     onChange={e=>{
@@ -155,6 +156,17 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     change({...part,faceColors:Object.keys(faceColors).length?faceColors:undefined});
     mark(picks);
   }
+  const covering=part.faceCoverings?.[+picks[0]];
+  const mixed=picks.some(id=>part.faceCoverings?.[+id]?.pattern!==covering?.pattern);
+  function cover(patch?:Partial<FaceCovering>){
+    const faceCoverings={...part.faceCoverings};
+    for(const id of picks){
+      if(!patch)delete faceCoverings[+id];
+      else faceCoverings[+id]={...defaultPlacement,...faceCoverings[+id],...patch};
+    }
+    change({...part,faceCoverings:Object.keys(faceCoverings).length?faceCoverings:undefined});
+    mark(picks);
+  }
   async function save(single:boolean){
     const name=single?window.prompt('Parça adı',draft.name.trim()+' · '+label)?.trim():draft.name.trim();
     if(!name)return;
@@ -225,11 +237,35 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               value={part.faceColors?.[+picks[0]]??part.color??base.color} onChange={e=>paint(e.target.value)}/></label>
             <IconButton icon="undo" label="Yüz rengini sıfırla" disabled={!picks.some(id=>part.faceColors?.[+id])} onClick={()=>paint()}/>
           </div>}
+          {element==='face'&&picks.length>0&&base&&<>
+            <label className="property-row"><span>Yüz kaplaması</span>
+              <select aria-label="Yüz kaplaması" value={mixed?'mixed':covering?.pattern??''}
+                onChange={e=>cover(e.target.value?{pattern:e.target.value as FacePattern}:undefined)}>
+                {mixed&&<option disabled value="mixed">Farklı kaplamalar</option>}
+                <option value="">Parçadan devral</option>
+                {Object.entries(facePatterns).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            {picks.every(id=>part.faceCoverings?.[+id]&&part.faceCoverings[+id].pattern!=='smooth')&&covering&&<>
+              <div className="actions"><small>Desen boyutu ve konumu</small>
+                <IconButton icon="undo" label="Kaplama yerleşimini sıfırla" onClick={()=>cover(defaultPlacement)}/>
+              </div>
+              <div className="studio-triple face-placement">
+                {(['width','height','angle','x','y'] as const).map((k,i)=>{
+                  const different=picks.some(id=>part.faceCoverings?.[+id]?.[k]!==covering[k]);
+                  return <label key={k}>{['Genişlik (cm)','Yükseklik (cm)','Dönüş (°)','Yatay (cm)','Dikey (cm)'][i]}
+                    <Numeric min={i<2?.1:i===2?-360:-10000} max={i===2?360:10000} step={1}
+                      value={different?'':covering[k]} placeholder="Farklı" onValue={n=>cover({[k]:n})}/>
+                  </label>;
+                })}
+              </div>
+            </>}
+          </>}
           <small>{!picks.length?'Seçmek için tıkla · Shift ile çoklu seçim':element==='vertex'&&picks.length===1&&mode!=='translate'?'Dönüşüm merkezi parçanın merkezidir.':'Taşımak, döndürmek veya ölçeklemek için tutamaçları sürükle.'}</small>
         </div>}
         {action&&ids.length>0&&<SurfaceTools settings={settings} key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
-            const {faceColors,scale,rotation,offset,edge,mesh}=part.beforeBevel!;
-            change({...part,faceColors,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
+            const {faceCoverings,faceColors,scale,rotation,offset,edge,mesh}=part.beforeBevel!;
+            change({...part,faceCoverings,faceColors,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
           }:undefined} close={()=>startTool()}
           apply={(o,all)=>{
             try{

@@ -1,3 +1,4 @@
+import {remapFaces} from '../project/faceCoverings';
 import {Box3,Mesh,ShapeUtils,Vector2,Vector3} from 'three/webgpu';
 import {pack} from '../project/modelAsset';
 import type {Component} from '../project/configuration';
@@ -236,14 +237,11 @@ export function editedFaces(t:Topology,selected:string[],o:Options){
 export function editSurface(mesh:Mesh,part:Component,t:Topology,selected:string[],o:Options):Component{
   const faces=editedFaces(t,selected,o);
   const next=packSurface(part,t,faces,o.action==='bevel');
-  if(part.faceColors&&(o.action==='loop'||o.action==='inset'||o.action==='extrude')){
+  if((part.faceColors||part.faceCoverings)&&(o.action==='loop'||o.action==='inset'||o.action==='extrude')){
     const indices=new Map(t.faces.map((f,i)=>[f,i]));
-    const colors:Record<number,string>={};
-    faces.forEach((f,i)=>{
-      const id=indices.get(f)??indices.get(parentFace.get(f)!);
-      if(id!==undefined&&part.faceColors?.[id])colors[i]=part.faceColors[id];
-    });
-    next.faceColors=Object.keys(colors).length?colors:undefined;
+    const ids=faces.map(f=>indices.get(f)??indices.get(parentFace.get(f)!));
+    next.faceColors=remapFaces(part.faceColors,ids);
+    next.faceCoverings=remapFaces(part.faceCoverings,ids);
   }
   return next;
 }
@@ -266,7 +264,7 @@ export function packSurface(part:Component,t:Topology,faces:Face[],bevel=false):
   }
   const packed=pack(new Uint8Array(new Float32Array(data).buffer));
   const {mesh:previous,scale,rotation,offset:priorOffset,edge}=part;
-  const beforeBevel=bevel?{faceColors:part.faceColors,mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
+  const beforeBevel=bevel?{faceCoverings:part.faceCoverings,faceColors:part.faceColors,mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
   return {...part,beforeBevel,edge:undefined,scale:undefined,rotation:undefined,offset,mesh:{
     name:'Studio',dims,counts,data:packed,color:'#ffffff',roughness:.7,metalness:0,opacity:1}};
 }

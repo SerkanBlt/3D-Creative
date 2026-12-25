@@ -1,3 +1,4 @@
+import {applyFaceCoverings} from './faceCoverings';
 import {topology} from './polyEdit';
 import {Color,Float32BufferAttribute,LatheGeometry,Vector2,BoxGeometry,CylinderGeometry,Mesh,MeshStandardMaterial,MeshStandardNodeMaterial,Vector3,type Group} from 'three/webgpu';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -82,7 +83,7 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
     const [rx,ry,rz]=choice.rotation??[0,0,0],rad=Math.PI/180;
     g.scale(sx,sy,sz).rotateX(rx*rad).rotateY(ry*rad).rotateZ(rz*rad);
     g.translate(center.x+x/mesh.scale.x,center.y+y/mesh.scale.y,center.z+z/mesh.scale.z);
-    if(choice.faceColors||choice.color||choice.roughness!==undefined||choice.metalness!==undefined||choice.opacity!==undefined){
+    if(choice.faceCoverings||choice.faceColors||choice.color||choice.roughness!==undefined||choice.metalness!==undefined||choice.opacity!==undefined){
       const original=mesh.material,m=original.clone();
       MeshStandardMaterial.prototype.copy.call(m,original);
       if(choice.color){m.color.set(choice.color);mesh.userData.partColor=choice.color;}
@@ -94,14 +95,14 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
     }
     mesh.geometry=g;
     if(old!==g)old.dispose();
-    if(choice.faceColors){
-      const {lookup}=topology(mesh,choice.mesh?.counts);
+    if(choice.faceColors||choice.faceCoverings){
+      const t=topology(mesh,choice.mesh?.counts);
       const flat=g.index?g.toNonIndexed():g;
       if(flat!==g){mesh.geometry=flat;g.dispose();}
       const colors=new Float32BufferAttribute(flat.attributes.position.count*3,3);
       const tint=new Color();
       for(let i=0;i<colors.count;i+=3){
-        const override=choice.faceColors[lookup[i/3]];
+        const override=choice.faceColors?.[t.lookup[i/3]];
         if(override)tint.set(override);else tint.copy(mesh.material.color);
         for(let j=i;j<i+3;j++)colors.setXYZ(j,tint.r,tint.g,tint.b);
       }
@@ -109,6 +110,7 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
       mesh.userData.partColor='#'+mesh.material.color.getHexString();
       mesh.material.color.set(0xffffff);
       mesh.material.vertexColors=true;
+      if(choice.faceCoverings)applyFaceCoverings(mesh,t,choice.faceCoverings);
     }
   }
 }

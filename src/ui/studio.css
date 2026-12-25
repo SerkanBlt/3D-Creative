@@ -60,3 +60,6 @@
 @media(min-width:701px){.mesh-buttons{top:.6rem;left:11rem}}
 
 .studio-marquee{position:absolute;pointer-events:none;box-sizing:border-box;border:1px dashed #afffe5;background:rgba(80,220,175,.16)}
+
+.face-placement label{min-width:0;font-size:.76rem}
+.face-placement input{margin-top:.25rem;padding-inline:.35rem}

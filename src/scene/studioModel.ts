@@ -1,3 +1,4 @@
+import {remapFaces} from '../project/faceCoverings';
 import {layout} from '../project/studioParts';
 import {packSurface,topology} from './polyEdit';
 import {edgeProfile} from './replaceParts';
@@ -46,7 +47,7 @@ export function extractPart(item:Furniture,index:number,name:string):Furniture{
     const dims=size.toArray().map(v=>Math.min(10,Math.max(.05,v)));
     const scale=size.toArray().map((v,i)=>v?v/dims[i]:1);
     return {name,id:1,x:0,y:0,z:0,a:0,w:dims[0],h:dims[1],d:dims[2],asset,color:'#ffffff',covering:item.covering,
-      components:{0:{kind:'original',scale,faceColors:item.components?.[index]?.faceColors}}};
+      components:{0:{kind:'original',scale,faceCoverings:item.components?.[index]?.faceCoverings,faceColors:item.components?.[index]?.faceColors}}};
   }finally{disposePlan(plan);}
 }
 
@@ -83,11 +84,8 @@ export function separatePart(item:Furniture,index:number,selection:string[]=[]):
       const target=k?parts.length:index;
       parts[target]={base:source.base};
       const piece=packSurface(part,t,ids.map(i=>t.faces[i]));
-      if(part.faceColors){
-        const colors:Record<number,string>={};
-        ids.forEach((id,j)=>{if(part.faceColors?.[id])colors[j]=part.faceColors[id];});
-        piece.faceColors=Object.keys(colors).length?colors:undefined;
-      }
+      piece.faceColors=remapFaces(part.faceColors,ids);
+      piece.faceCoverings=remapFaces(part.faceCoverings,ids);
       components[target]=piece;
     });
     return {...item,studioParts:parts,components};

@@ -6,7 +6,7 @@ import {
 import { floorMaterials, materialColor, readFloorVariant, type FloorSurfaceVariant } from '../project/materials';
 
 type FloorSurface = keyof typeof floorMaterials;
-type Pattern = FloorSurface | FloorSurfaceVariant | 'brick' | 'plaster' | 'leather';
+type Pattern = FloorSurface | FloorSurfaceVariant | 'metal' | 'smooth' | 'brick' | 'plaster' | 'leather';
 const resolution = 128;
 const tileBytes = new Map<Pattern, Uint8Array>();
 
@@ -18,6 +18,8 @@ function noise(x: number, y: number) {
 function surfaceTone(kind: Pattern, x: number, y: number): number {
   const grain = noise(x, y);
   switch (kind) {
+    case 'smooth': return 255;
+    case 'metal': return 227 + noise(Math.floor(x/32),y)*36 + grain*12;
     case 'wood':
     case 'widePlank': {
       const rows = kind === 'widePlank' ? 3 : 6;

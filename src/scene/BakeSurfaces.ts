@@ -141,6 +141,7 @@ export class BakeSurfaces {
       if(!mat){
         mat=source.transparent?daylight:new MeshBasicNodeMaterial({color:source.color,map:source.map,vertexColors:source.vertexColors,
           lightMap:source.lightMap,lightMapIntensity:Math.PI});
+        if(source.colorNode&&!source.transparent)mat.colorNode=source.colorNode;
         materials.set(source,mat);
       }
       const copy=new Mesh(mesh.geometry,mat);
@@ -259,6 +260,11 @@ export class BakeSurfaces {
       }
     }
     m.vertexColors=original.vertexColors;
+    if(original.colorNode){
+      m.colorNode=original.colorNode;
+      m.roughnessNode=original.roughnessNode;
+      m.metalnessNode=original.metalnessNode;
+    }
     this.bindings.set(mesh,original);
     mesh.material=m;
   }

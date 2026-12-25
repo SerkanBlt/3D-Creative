@@ -1,6 +1,6 @@
 import {MeshPhysicalNodeMaterial,AgXToneMapping,Color,DataTexture,HalfFloatType,Mesh,MeshBasicNodeMaterial,QuadMesh,RenderTarget,
   Scene,SRGBColorSpace,StorageTexture,UnsignedByteType,type Camera,type DirectionalLight,type Group,type Texture,type WebGPURenderer} from 'three/webgpu';
-import {fwidth,uniform,roughness,materialOpacity,mrt,output,materialColor,normalWorld,positionView,vec4,vec3,texture,renderOutput,metalness} from 'three/tsl';
+import {fwidth,uniform,roughness,materialOpacity,mrt,output,diffuseColor,normalWorld,positionView,vec4,vec3,texture,renderOutput,metalness} from 'three/tsl';
 import {skyDistribution} from './skySampling';
 import {transportScene} from './transport';
 import shader from './transport.wgsl?raw';
@@ -83,6 +83,12 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
       });
       snapshots.add(surface);
     }
+    if(surface!==child.material){
+      surface.vertexColors=child.material.vertexColors;
+      surface.colorNode=child.material.colorNode;
+      surface.roughnessNode=child.material.roughnessNode;
+      surface.metalnessNode=child.material.metalnessNode;
+    }
     const m=new Mesh(child.geometry,surface);
     m.userData.surfaceId=child.material.id;
     m.userData.dielectric=!!child.material.transmission;
@@ -113,7 +119,7 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
       // Splitting into eighths of a metre avoids millimetre-scale self intersections
       // caused by reconstructing rays from a single half-float depth.
       const distance=positionView.z.negate().mul(8);
-      renderer.setMRT(mrt({output,base:vec4(vec4(materialColor).rgb,metalness),
+      renderer.setMRT(mrt({output,base:vec4(diffuseColor.rgb,metalness),
         guide:vec4(normalWorld,positionView.z.negate()),depthParts:vec4(distance.floor(),distance.fract(),roughness,materialOpacity)}));
       renderer.render(scene,view);
     }finally{
