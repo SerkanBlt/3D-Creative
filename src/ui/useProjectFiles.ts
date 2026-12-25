@@ -1,3 +1,4 @@
+import { createDesktopPicker } from './desktopProjectFiles';
 import { useEffect, useRef, useState } from 'react';
 import { nextPaint } from './nextPaint';
 import { readProject } from '../project/readProject';
@@ -5,13 +6,14 @@ import type { Project } from '../project/schema';
 
 interface Handle {
   name: string;
+  release?: () => void;
   getFile(): Promise<File>;
   createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>;
 }
 const types = [{ description: 'Proje JSON', accept: { 'application/json': ['.json'] } }];
 interface PickerWindow {
   showOpenFilePicker?: (options: { types: typeof types }) => Promise<Handle[]>;
-  showSaveFilePicker?: (options: { types: typeof types; suggestedName: string }) => Promise<Handle>;
+  showSaveFilePicker?: (options: { types: typeof types; suggestedName: string }) => Promise<Handle | undefined>;
 }
 const basename = (name: string) => name.trim().replace(/\.json$/i, '');
 const aborted = (cause: unknown) => cause instanceof DOMException && cause.name === 'AbortError';
@@ -45,7 +47,12 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     return () => window.clearTimeout(timeout);
   }, [notice]);
   const [saveName, setSaveName] = useState<string | null>(null);
-  const native = window as unknown as PickerWindow;
+  const native: PickerWindow = createDesktopPicker() ?? window as unknown as PickerWindow;
+
+  function replaceHandle(next: Handle | null) {
+    if (handle.current !== next) handle.current?.release?.();
+    handle.current = next;
+  }
 
   function report(message: string) {
     setError(message);
@@ -56,7 +63,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     try {
       const project = await readProject(file);
       if (ticket !== revision.current) return;
-      handle.current = connection;
+      replaceHandle(connection);
       remembered.current = '';
       open(project);
       setName(basename(file.name));
@@ -64,6 +71,8 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
       setStatus('Proje açıldı.');
     } catch (cause) {
       if (ticket === revision.current) report('Proje açılamadı. ' + (cause instanceof Error ? cause.message : ''));
+    } finally {
+      if (connection !== handle.current) connection?.release?.();
     }
   }
 
@@ -79,7 +88,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     } catch (cause) {
       if (aborted(cause) || ticket !== revision.current) return;
       if (cause instanceof DOMException && cause.name === 'SecurityError') input.current?.click();
-      else report('Proje dosyası açılamadı.');
+      else report('Proje dosyası açılamadı.' + (typeof cause === 'string' ? ' ' + cause : ''));
     }
   }
 
@@ -99,7 +108,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
 
   function startNew(project: Project) {
     revision.current += 1;
-    handle.current = null;
+    replaceHandle(null);
     remembered.current = '';
     cancelName();
     setName('Yeni proje');
@@ -126,6 +135,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     setPendingSave(as ? 'saveAs' : 'save');
     const ticket = revision.current;
     let waitingForName = false;
+    let target: Handle | undefined;
     function askForName() {
       waitingForName = true;
       setSaveName(suggestion());
@@ -138,7 +148,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
         return;
       }
       const snapshot = contents();
-      const target = !as && handle.current ? handle.current
+      target = !as && handle.current ? handle.current
         : await native.showSaveFilePicker?.({ types, suggestedName: suggestion() });
       if (!target || ticket !== revision.current) return;
       const stream = await target.createWritable();
@@ -150,15 +160,16 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
         throw cause;
       }
       if (ticket !== revision.current) return;
-      handle.current = target;
+      replaceHandle(target);
       setName(basename(target.name));
       setError('');
       setStatus('Proje kaydedildi.');
     } catch (cause) {
       if (aborted(cause) || ticket !== revision.current) return;
       if (cause instanceof DOMException && cause.name === 'SecurityError') askForName();
-      else report('Proje kaydedilemedi.');
+      else report('Proje kaydedilemedi.' + (typeof cause === 'string' ? ' ' + cause : ''));
     } finally {
+      if (target !== handle.current) target?.release?.();
       if (!waitingForName) {
         await nextPaint();
         finishSave();

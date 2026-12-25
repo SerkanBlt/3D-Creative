@@ -1,5 +1,8 @@
 node_modules/
 dist/
+/desktop/bin/
+/desktop/obj/
+/desktop/publish/
 .npm-cache/
 playwright-report/
 test-results/

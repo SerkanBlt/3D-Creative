@@ -1403,3 +1403,57 @@ test('öğe adını sağ panelde düzenler, iptal eder ve dosyaya kaydeder', asy
   const saved = JSON.parse(await readFile((await (await pending).path())!, 'utf8'));
   expect(saved).toMatchObject({ objects: [{ name: 'Salon kutusu' }], walls: [{ name: 'Kuzey duvarı' }] });
 });
+
+
+test('masaüstünde yerel projeyi açar, aynı dosyaya kaydeder ve farklı konum seçer', async ({ page }) => {
+  await page.addInitScript(() => {
+    const calls: { command: string; args?: { id?: number; contents?: string } }[] = [];
+    let savedAs = false;
+    function invoke(command: string, args?: { id?: number; contents?: string }) {
+          calls.push({ command, args });
+          if (command === 'pick_project') return {
+            target: { id: 1, name: 'Salon.json' },
+            contents: JSON.stringify({ version: 4, objects: [], floors: [], walls: [], windows: [], doors: [], labels: [] }),
+          };
+          if (command === 'pick_save_target') {
+            if (savedAs) return null;
+            savedAs = true;
+            return { id: 2, name: 'Salon kopyası.json' };
+          }
+          if (command === 'write_project' || command === 'release_project') return;
+          throw new Error('Beklenmeyen masaüstü komutu: ' + command);
+    }
+    const channel = new EventTarget();
+    const webview = Object.assign(channel, {
+      postMessage({ requestId, command, ...args }: { requestId: number; command: string; id?: number; contents?: string }) {
+        queueMicrotask(() => channel.dispatchEvent(new MessageEvent('message', { data: { requestId, result: invoke(command, args) } })));
+      },
+    });
+    const chrome = (window as Window & { chrome?: object }).chrome ?? {};
+    Object.assign(chrome, { webview });
+    Object.assign(window, { daireDesktop: true, desktopCalls: calls, chrome });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'JSON aç' }).click();
+  await expect(page.getByRole('heading', { name: 'Salon', exact: true })).toBeVisible();
+
+  await showShapes(page);
+  await page.getByRole('button', { name: 'Kutu ekle', exact: true }).click();
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Proje kaydedildi.');
+  await page.getByRole('button', { name: 'Farklı Kaydet' }).click();
+  await expect(page.getByRole('heading', { name: 'Salon kopyası', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Farklı Kaydet' }).click();
+  await expect(page.getByRole('button', { name: 'Farklı Kaydet' })).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Salon kopyası', exact: true })).toBeVisible();
+
+  const calls = await page.evaluate(() => (window as unknown as {
+    desktopCalls: { command: string; args?: { id?: number; contents?: string } }[];
+  }).desktopCalls);
+  const writes = calls.filter(call => call.command === 'write_project');
+  expect(writes.map(call => call.args?.id)).toEqual([1, 2]);
+  for (const write of writes) {
+    expect(JSON.parse(write.args!.contents!)).toMatchObject({ version: 7, objects: [{ name: 'Kutu 1' }] });
+  }
+  expect(calls).toContainEqual({ command: 'release_project', args: { id: 1 } });
+});

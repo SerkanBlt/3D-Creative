@@ -8,6 +8,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "desktop:dev": "npm run build && dotnet run --project desktop",
+    "desktop:installer": "npm run desktop:build && makensis /INPUTCHARSET UTF8 desktop/setup.nsi",
+    "desktop:build": "npm run build && dotnet publish desktop -c Release -r win-x64 --self-contained true -o desktop/publish/win-x64",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -27,9 +30,9 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.183.0",
+    "@vitejs/plugin-react": "^5.0.0",
     "typescript": "~5.9.0",
     "vite": "^7.0.0",
-    "vitest": "^3.2.0",
-    "@vitejs/plugin-react": "^5.0.0"
+    "vitest": "^3.2.0"
   }
 }

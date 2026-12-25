@@ -28,11 +28,26 @@ $env:PLAYWRIGHT_CHROME = '1'
 npm.cmd run test:e2e
 ```
 
+## Windows masaüstü sürümü
+
+Masaüstü sürümü aynı React ve Three.js arayüzünü C# ile yazılmış bir WPF penceresinde çalıştırır. Uygulama kurulduktan sonra 2D/3D sahne ve proje dosyaları çevrimdışı kullanılabilir. Kullanıcının Windows dosya penceresinde seçtiği V7 JSON dosyaları bilgisayarda kalır. **Dosya Aç** seçilen projeyi yükler, **Kaydet** aynı dosyaya yazar, **Farklı Kaydet** yeni bir konum seçtirir.
+
+Windows x64 üzerinde derlemek için .NET 10 veya üzeri SDK, Node.js ve WebView2 gerekir. Visual Studio’da `desktop/DairePlanlayici.Desktop.csproj` dosyasını açabilirsiniz. Projeyi Visual Studio’dan çalıştırmadan önce depo kökünde `npm.cmd run build` ile ortak web çıktısını hazırlayın. [WPF ve WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/get-started/wpf)
+
+```powershell
+npm.cmd ci
+npm.cmd run desktop:dev
+npm.cmd run desktop:build
+```
+
+Yayımlanan Windows x64 uygulaması `desktop/publish/win-x64/` altında oluşur. Bu klasör .NET çalışma zamanını ve web dosyalarını içerir. Klasörü bütün olarak taşıyıp `DairePlanlayici.Desktop.exe` dosyasını açın. WebView2 çalışma zamanı Windows’ta kurulu olmalıdır. NSIS’in `makensis` komutu erişilebilirse `npm.cmd run desktop:installer` ile `desktop/publish/DairePlanlayici-Windows-x64-Setup.exe` oluşturulur. Kurulum dosyası mevcut WebView2 çalışma zamanını kullanır. Web sürümü için `npm.cmd run build` ve GitHub Pages akışı kullanılmaya devam eder.
+
 ## Proje yapısı
 
 - `src/project/` proje modeli, JSON okuma/yazma ve geçiş kuralları.
 - `src/scene/` geometri, WebGL sahnesi, kameralar, Orbit kontrolleri ve kaynak temizliği.
 - `src/ui/` React arayüzü, proje özeti ve dosya işlemleri.
+- `desktop/` C# WPF uygulaması, WebView2 ve yerel dosya işlemleri.
 - `src/**/*.test.ts` Vitest birim testleri. `tests/` Playwright tarayıcı testleri.
 
 ## Kayıt biçimi
