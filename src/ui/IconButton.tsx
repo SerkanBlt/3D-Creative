@@ -1,6 +1,7 @@
 import type { ComponentPropsWithRef } from 'react';
 
 const paths = {
+  measure:'M3 17 17 3l4 4L7 21zM8 12l3 3m1-7 3 3m1-7 3 3',
   ruleAdd: 'M12 5v14M5 12h14',
   importModel: 'M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6',
   webgpu: 'M5 5h14v14H5zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M12 8l1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2Z',

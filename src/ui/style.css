@@ -195,6 +195,11 @@ aside li svg { color: var(--muted); }
 }
 
 .viewport[data-move-tool="true"] canvas { cursor: grab; }
+.viewport[data-measuring="true"] canvas { cursor: crosshair; }
+.scene-measurement { position:absolute; inset:0; pointer-events:none; z-index:1; }
+.measure-point { position:absolute; width:9px; height:9px; border:2px solid #142019; border-radius:50%; background:#ffcf67; transform:translate(-50%,-50%); }
+.measure-line { position:absolute; height:2px; background:#ffcf67; transform-origin:left center; }
+.measure-distance { position:absolute; transform:translate(-50%,-135%); color:#fff4ce; background:#292720; border:1px solid #ffcf67; border-radius:4px; padding:2px 6px; font-size:.8rem; white-space:nowrap; }
 .viewport canvas[data-dragging="true"] { cursor: grabbing; }
 .render-tools {
   position: absolute;

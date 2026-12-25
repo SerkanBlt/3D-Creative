@@ -45,7 +45,8 @@ export class SceneBake {
   private materials=new Set<MeshStandardNodeMaterial>();
   private details=new BakeSurfaces();
   restoreSurfaces(){
-    this.details.restore();
+    // Three r183 still references UV attributes while releasing GPU geometry. Keep them until geometry disposal.
+    this.details.restore(true);
   }
 
   recover(){
@@ -58,7 +59,7 @@ export class SceneBake {
 
   clear(label?:string){
     window.clearTimeout(this.watchdog);
-    this.details.dispose();
+    this.details.dispose(true);
     this.revision++;
     this.controller?.abort();
     this.controller=undefined;
@@ -108,7 +109,9 @@ export class SceneBake {
     }
     this.sky.visible=false;
     if(this.hybrid)return;
-    this.details.capture(plan,this.renderer);
+    // Native WebGPU probe rendering competes with the light-map device for GPU memory.
+    // The environment map still supplies reflections in baked mode.
+    if(!('device' in this.renderer.backend))this.details.capture(plan,this.renderer);
     for(const mesh of meshes)this.details.apply(mesh);
     for(const mesh of plan.children){
       if(mesh instanceof Mesh && mesh.material instanceof MeshStandardNodeMaterial && mesh.material.transparent)
@@ -152,7 +155,8 @@ export class SceneBake {
         window.clearTimeout(this.watchdog);
         this.watchdog=window.setTimeout(()=>{
           if(id!==this.revision)return;
-          this.clear('WebGPU yanıt vermedi. Yeniden deneyin.');
+          if('device' in this.renderer.backend)this.recover();
+          else this.clear('WebGPU yanıt vermedi. Yeniden deneyin.');
           this.draw();
         },15000);
         if(stage!==last)this.report({label:'WebGPU · '+stage,busy:true});
@@ -177,7 +181,8 @@ export class SceneBake {
           bind(texture,uv);
         }
       };
-      update(await webGpuBake(input,signal,this.hybrid?undefined:update,progress));
+      // Publish a complete atlas once; partial atlas updates can expose incomplete geometry.
+      update(await webGpuBake(input,signal,undefined,progress));
       // Material pipelines and shadow passes are submitted asynchronously.
       // A bound map alone does not mean that the first frame has finished.
       if(id===this.revision && this.map){

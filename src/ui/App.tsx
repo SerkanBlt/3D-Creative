@@ -87,6 +87,7 @@ export function App() {
   </>;
   const [panelVisible, setPanelVisible] = useState(true);
   const [moveTool, setMoveTool] = useState(false);
+  const [measuring,setMeasuring]=useState(false);
   const [transformTool, setTransformTool] = useState(false);
   const [flightState, setFlightState] = useState(emptyFlight);
   const [newScenePending, setNewScenePending] = useState(false);
@@ -198,6 +199,7 @@ export function App() {
   }, [displayProject, openRevision]);
   useEffect(() => { scene.current?.setSelection(selected, group); }, [displayProject, selected, group]);
   useEffect(() => { scene.current?.setMode(mode); }, [mode]);
+  useEffect(()=>{scene.current?.setMeasurement(measuring && mode!=='flight');},[measuring,mode]);
   useEffect(() => { scene.current?.setMoveTool(animating || moveTool, snap, cling); }, [animating, moveTool, snap, cling]);
   useEffect(() => { scene.current?.setSunAngles(sunAzimuth, sunElevation); }, [sunAzimuth, sunElevation]);
   useEffect(() => { scene.current?.setShadows(shadows); }, [shadows]);
@@ -422,9 +424,11 @@ export function App() {
               <IconButton icon="frame" label="Ortala" data-scene-shortcut="5" aria-keyshortcuts="5" onClick={() => scene.current?.frame()} />
               <span className="toolbar-divider" aria-hidden="true" />
               <IconButton icon="move" label="Taşı" data-scene-shortcut="6" aria-keyshortcuts="6" aria-pressed={moveTool && mode !== 'flight'} disabled={mode === 'flight'}
-                onClick={() => { setMoveTool(!moveTool); setTransformTool(false); }} />
+                onClick={() => { setMeasuring(false); setMoveTool(!moveTool); setTransformTool(false); }} />
               <IconButton icon="transform" label="Dönüştür" data-scene-shortcut="7" aria-keyshortcuts="7" aria-pressed={transformTool && mode !== 'flight'} disabled={mode === 'flight'}
-                onClick={() => { setTransformTool(!transformTool); setMoveTool(true); }} />
+                onClick={() => { setMeasuring(false); setTransformTool(!transformTool); setMoveTool(true); }} />
+              <IconButton icon="measure" label="Ölçüm" aria-pressed={measuring && mode!=='flight'} disabled={mode==='flight'}
+                onClick={()=>{setMeasuring(!measuring);setMoveTool(false);setTransformTool(false);}} />
               <IconButton icon="animation" label="Animasyon" disabled={mode === 'flight' || !!sceneError}
                 aria-pressed={animating} onClick={() => setMotionOpen(!motionOpen)} />
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
@@ -457,7 +461,7 @@ export function App() {
                 addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
             </aside>
           </div>
-          <div className="viewport" data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
+          <div className="viewport" data-measuring={measuring && mode!=='flight'} data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
             onDragOver={event => {
               if (mode !== 'flight' && event.dataTransfer.types.includes(catalogDragType)) {
                 event.preventDefault();
@@ -485,6 +489,7 @@ export function App() {
               ? <p key={renderLevel} className="stage-message stage-notice" role="status">{bake.label}</p>
               : files.status && <p key={files.noticeId} className="stage-message stage-notice" role="status">{files.status}</p>}
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
+            {measuring && mode!=='flight' && <p className="stage-message" role="status">İki nokta seçin · Esc ölçümü temizler</p>}
             {(animating ? !!alignment : moveTool) && mode !== 'flight' && <p className="stage-message">
               {alignment ? 'Cling · ' + alignment :
                 selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :

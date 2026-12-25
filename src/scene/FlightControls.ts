@@ -40,6 +40,15 @@ export class FlightControls {
   constructor(private camera: PerspectiveCamera, private canvas: HTMLCanvasElement,
     private render: () => void, private publish: (state: FlightState) => void, private exit: () => void,
     private surfaceDistance: () => number) {
+    this.bindCanvas(canvas);
+    window.addEventListener('keyup', this.up);
+    window.addEventListener('blur', this.clearInput);
+  }
+
+  bindCanvas(canvas:HTMLCanvasElement){
+    this.unbindCanvas();
+    this.clearInput();
+    this.canvas=canvas;
     canvas.tabIndex = 0;
     canvas.addEventListener('keydown', this.down);
     canvas.addEventListener('blur', this.clearInput);
@@ -48,8 +57,6 @@ export class FlightControls {
     canvas.addEventListener('pointerup', this.endLook);
     canvas.addEventListener('pointercancel', this.endLook);
     canvas.addEventListener('lostpointercapture', this.endLook);
-    window.addEventListener('keyup', this.up);
-    window.addEventListener('blur', this.clearInput);
   }
 
   setColliders(colliders: FlightCollider[]) {
@@ -297,6 +304,12 @@ export class FlightControls {
     this.active = false;
     this.clearInput();
     cancelAnimationFrame(this.raf);
+    this.unbindCanvas();
+    window.removeEventListener('keyup', this.up);
+    window.removeEventListener('blur', this.clearInput);
+  }
+
+  private unbindCanvas(){
     this.canvas.removeEventListener('keydown', this.down);
     this.canvas.removeEventListener('blur', this.clearInput);
     this.canvas.removeEventListener('pointerdown', this.beginLook);
@@ -304,7 +317,5 @@ export class FlightControls {
     this.canvas.removeEventListener('pointerup', this.endLook);
     this.canvas.removeEventListener('pointercancel', this.endLook);
     this.canvas.removeEventListener('lostpointercapture', this.endLook);
-    window.removeEventListener('keyup', this.up);
-    window.removeEventListener('blur', this.clearInput);
   }
 }

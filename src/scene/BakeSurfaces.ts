@@ -294,8 +294,8 @@ export class BakeSurfaces {
     this.finishes.clear();
   }
 
-  dispose(){
-    this.restore();
+  dispose(keepDetailUV=false){
+    this.restore(keepDetailUV);
     for(const probe of this.probes)probe.target.dispose();
     this.probes=[];
     for(const map of this.maps.values())map.dispose();

@@ -1,3 +1,4 @@
+import { SceneMeasurement } from './SceneMeasurement';
 import { viewportRenderer,restoreViewport } from './viewportRenderer';
 import {
   MeshStandardMaterial, MeshPhysicalMaterial, Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, HemisphereLight, OrthographicCamera,
@@ -47,6 +48,12 @@ export class SceneManager {
   private readonly sunlight = new DirectionalLight('#fff1df', 2.2);
   private readonly sky = new HemisphereLight('#edf3ff', '#7c6856', 1.55);
   private renderer = viewportRenderer();
+  private measurement:SceneMeasurement;
+  private measuring=false;
+  private recovering=false;
+  private disposed=false;
+  private renderReport?:(status:BakeStatus)=>void;
+  private gpuError?:EventListener;
   private readonly originalBatches = new RenderBatches(true);
   private readonly detailedBatches = new RenderBatches(true);
   private get batches(){
@@ -106,6 +113,7 @@ export class SceneManager {
     private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean, cling: boolean, group: Selection[]) => void,
     onFlightState: (state: FlightState) => void, onFlightExit: () => void,
     private readonly onToggleOpening: (id: Selection, leaf?: number) => void, private readonly onAlignment: (axes: string) => void) {
+    this.measurement=new SceneMeasurement(host);
     this.flight = new FlightControls(this.camera, this.renderer.domElement, this.draw, onFlightState, onFlightExit,
       ()=>this.surfaceDistance());
     this.openings = new OpeningAnimation(() => {
@@ -119,21 +127,12 @@ export class SceneManager {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.sunlight.shadow.autoUpdate = false;
     this.scene.add(this.sky, this.sunlight, this.sunlight.target, this.grid);
-    this.renderer.domElement.setAttribute('aria-label', '3D sahne');
-    this.renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
-    this.renderer.domElement.addEventListener('webglcontextrestored', this.contextRestored);
-    this.host.append(this.renderer.domElement);
-    this.renderer.domElement.addEventListener('dblclick', this.toggleAtPointer);
-    this.renderer.domElement.addEventListener('pointerdown', this.beginPick, true);
-    this.renderer.domElement.addEventListener('pointerup', this.endPick);
-    this.renderer.domElement.addEventListener('pointermove', this.previewMove);
-    this.renderer.domElement.addEventListener('pointercancel', this.cancelPointer);
-    this.renderer.domElement.addEventListener('lostpointercapture', this.cancelPointer);
+    this.bindCanvas();
+    this.watchGpu();
     window.addEventListener('keydown', this.cancelByKey);
     window.addEventListener('keyup', this.releaseNavigation);
     window.addEventListener('focusin', this.stopNavigation);
     window.addEventListener('wheel', this.zoomWheel, { passive: false });
-    this.renderer.domElement.addEventListener('wheel',this.focusWheelDepth,{capture:true,passive:true});
     this.controls.maxPolarAngle = Math.PI / 2 - .015;
     this.controls.minPolarAngle = .015;
     this.controls.addEventListener('start', this.stopFocus);
@@ -144,10 +143,25 @@ export class SceneManager {
     this.observer.observe(host);
   }
 
+  private bindCanvas(){
+    this.renderer.domElement.dataset.renderer='device' in this.renderer.backend?'webgpu':'webgl2';
+    this.renderer.domElement.setAttribute('aria-label', '3D sahne');
+    this.renderer.domElement.addEventListener('webglcontextlost', this.contextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.contextRestored);
+    this.host.append(this.renderer.domElement);
+    this.renderer.domElement.addEventListener('dblclick', this.toggleAtPointer);
+    this.renderer.domElement.addEventListener('pointerdown', this.beginPick, true);
+    this.renderer.domElement.addEventListener('pointerup', this.endPick);
+    this.renderer.domElement.addEventListener('pointermove', this.previewMove);
+    this.renderer.domElement.addEventListener('pointercancel', this.cancelPointer);
+    this.renderer.domElement.addEventListener('lostpointercapture', this.cancelPointer);
+    this.renderer.domElement.addEventListener('wheel',this.focusWheelDepth,{capture:true,passive:true});
+  }
+
   setProject(project: Project, resetView: boolean, animate = true) {
     this.clearEdit();
     const sceneChanged=resetView || project!==this.project;
-    if (resetView) this.stopFocus();
+    if (resetView) {this.stopFocus();this.measurement.clear();}
     this.clearDrag();
     if(this.bake && !resetView && this.plan && this.project && project!==this.project){
       const poses=openingPoses(this.plan,this.project,project);
@@ -242,6 +256,8 @@ export class SceneManager {
   }
 
   setRenderLevel(level:RenderLevel, report?:(status:BakeStatus)=>void) {
+    this.renderReport=report;
+    if(this.recovering)return;
     this.flushEdit();
     // Reuse the same GPU matrices and shadow casters when toggling display modes.
     if(this.bake?.hasMap)this.releaseBatches();
@@ -254,7 +270,10 @@ export class SceneManager {
       this.photo?.dispose();
       this.photo=undefined;
     }
-    this.levels.set(level,this.plan);
+    try{this.levels.set(level,this.plan);}catch(error){
+      if('device' in this.renderer.backend){void this.fallbackToWebGL();return;}
+      throw error;
+    }
     this.renderer.toneMappingExposure=level==='photorealistic' ? this.photoSettings?.exposure??1 : 1;
     this.sky.intensity=level==='photorealistic' ? .9 : level==='realistic' ? 1.12 : 1.55;
     const shadow=this.sunlight.shadow;
@@ -269,7 +288,10 @@ export class SceneManager {
       if(keepSolidFrame)return;
     }
     if(isBake(level) && report){
-      this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,report,this.draw);
+      this.bake=new SceneBake(this.renderer,this.sunlight,this.sky,status=>{
+        if(status.fallback && 'device' in this.renderer.backend)void this.fallbackToWebGL();
+        else report(status);
+      },this.draw);
       // Keep the current solid image until the preview arrives. Rendering
       // the intermediate unbaked materials would compile a throwaway pass.
       void this.bake.start(()=>this.plan);
@@ -365,7 +387,7 @@ export class SceneManager {
   }
 
   private toggleAtPointer = (event: MouseEvent) => {
-    if (this.motionDrag || event.button !== 0 || event.shiftKey) return;
+    if (this.measuring || this.motionDrag || event.button !== 0 || event.shiftKey) return;
     const hit = this.hitAt(event)?.object.userData;
     const id: Selection = hit?.selection ?? null;
     if (typeof id === 'object' && id) this.onToggleOpening(id, hit?.windowPane);
@@ -373,6 +395,11 @@ export class SceneManager {
   };
 
   private beginPick = (event: PointerEvent) => {
+    if(this.measuring && event.isPrimary && event.button===0){
+      this.pointerStart=new Vector2(event.clientX,event.clientY);
+      event.stopImmediatePropagation();
+      return;
+    }
     this.flushEdit();
     this.stopFocus();
     if (this.mode === 'plan' && event.pointerType === 'touch') {
@@ -474,6 +501,17 @@ export class SceneManager {
   };
 
   private endPick = (event: PointerEvent) => {
+    if(this.measuring && event.isPrimary && event.button===0){
+      const start=this.pointerStart;
+      this.pointerStart=undefined;
+      if(start && start.distanceTo(new Vector2(event.clientX,event.clientY))<=6 && this.setPointerRay(event)){
+        this.scene.updateMatrixWorld(true);
+        const hit=this.plan&&this.raycaster.intersectObjects(this.plan.children.filter(mesh=>mesh.visible),false)[0];
+        const point=hit?.point.clone()??this.raycaster.ray.intersectPlane(new Plane(new Vector3(0,1,0),0),new Vector3());
+        if(point){if(this.mode==='plan')point.y=0;this.measurement.add(point);this.draw();}
+      }
+      return;
+    }
     this.planTouches.delete(event.pointerId);
     if (this.mode === 'flight') return;
     if (this.drag) {
@@ -537,7 +575,17 @@ export class SceneManager {
     if (event.isPrimary) this.pointerStart = undefined;
   };
 
+  setMeasurement(enabled:boolean){
+    this.measuring=enabled;
+    this.clearDrag();this.pointerStart=undefined;
+    this.measurement.setEnabled(enabled);
+    this.draw();
+  }
+
+  clearMeasurement(){this.measurement.clear();this.draw();}
+
   private cancelByKey = (event: KeyboardEvent) => {
+    if(event.key==='Escape' && this.measuring){this.clearMeasurement();event.preventDefault();return;}
     if (event.key === 'Escape' && this.drag) {
       event.preventDefault();
       this.motionDrag?.(this.drag.selected,0,0,false);
@@ -1070,6 +1118,7 @@ export class SceneManager {
   }
 
   private resize = () => {
+    if(this.recovering||this.disposed)return;
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
     const aspect = this.aspect();
@@ -1134,6 +1183,90 @@ export class SceneManager {
 
   private motionId(id: Selection) {
     return typeof id === 'number' ? String(id) : id ? id.kind+id.index : '';
+  }
+
+  private watchGpu(){
+    const device=(this.renderer.backend as unknown as {device?:GPUDevice}).device;
+    if(!device)return;
+    const renderer=this.renderer;
+    const recover=()=>{if(!this.disposed&&this.renderer===renderer)void this.fallbackToWebGL();};
+    renderer.onDeviceLost=recover;
+    void device.lost.then(recover);
+    this.gpuError=(event)=>{
+      console.warn('WebGPU render error',(event as GPUUncapturedErrorEvent).error?.message);
+      recover();
+    };
+    device.addEventListener('uncapturederror',this.gpuError);
+  }
+
+  private unwatchGpu(){
+    const device=(this.renderer.backend as unknown as {device?:GPUDevice}).device;
+    if(device&&this.gpuError)device.removeEventListener('uncapturederror',this.gpuError);
+    this.gpuError=undefined;
+  }
+
+  private async fallbackToWebGL(){
+    if(this.recovering||this.disposed)return;
+    this.recovering=true;
+    await Promise.resolve(); // leave the current draw and restore original mesh layers first
+    if(this.disposed)return;
+    const previous=this.renderer;
+    const canvas=previous.domElement;
+    this.unwatchGpu();
+    this.bake?.clear();
+    this.bake=undefined;
+    this.photoRevision++;
+    this.photo?.dispose();
+    this.photo=undefined;
+    this.clearEdit();
+    this.clearDrag();
+    this.releaseBatches();
+    this.levels.dispose();
+    this.roomLens?.dispose();
+    this.roomLens=undefined;
+    this.clearOutlines();
+    if(this.plan){this.scene.remove(this.plan);disposePlan(this.plan);this.plan=undefined;}
+    this.sunlight.shadow.dispose();
+    this.sunlight.shadow.map=null;
+    this.sunlight.shadow.mapPass=null;
+    this.controls.disconnect();
+    this.unbindCanvas(canvas);
+    try{previous.dispose();}catch{ /* the native device is already lost */ }
+    try{
+      const replacement=await restoreViewport();
+      if(this.disposed){replacement.dispose();return;}
+      canvas.remove();
+      this.renderer=replacement;
+      replacement.shadowMap.type=PCFShadowMap;
+      replacement.domElement.dataset.renderer='webgl2';
+      this.levels=new RenderLevels(replacement,this.scene,this.camera);
+      this.controls.connect(replacement.domElement);
+      this.flight.bindCanvas(replacement.domElement);
+      this.bindCanvas();
+      this.refreshShadows();
+      this.recovering=false;
+      this.resize();
+      if(this.project){
+        this.setProject(this.project,false,false);
+        this.setSelection(this.selectionGroup.at(-1)??null,this.selectionGroup);
+      }
+      this.renderReport?.({label:'WebGPU bağlantısı kesildi. WebGL2 üzerinden Solid görünümüne geçildi.',fallback:true});
+    }catch(error){
+      console.error(error);
+      this.renderReport?.({label:'WebGL2 başlatılamadı. Uygulamayı yeniden açın.',fallback:true});
+    }
+  }
+
+  private unbindCanvas(canvas:HTMLCanvasElement){
+    canvas.removeEventListener('webglcontextlost',this.contextLost);
+    canvas.removeEventListener('webglcontextrestored',this.contextRestored);
+    canvas.removeEventListener('dblclick',this.toggleAtPointer);
+    canvas.removeEventListener('pointerdown',this.beginPick,true);
+    canvas.removeEventListener('pointerup',this.endPick);
+    canvas.removeEventListener('pointermove',this.previewMove);
+    canvas.removeEventListener('pointercancel',this.cancelPointer);
+    canvas.removeEventListener('lostpointercapture',this.cancelPointer);
+    canvas.removeEventListener('wheel',this.focusWheelDepth,true);
   }
 
   private contextLost = (event:Event) => {
@@ -1203,7 +1336,7 @@ export class SceneManager {
   }
 
   private draw = () => {
-    if(this.openingFrame)return;
+    if(this.openingFrame || this.recovering || this.disposed)return;
     if((this.renderer.getContext() as WebGL2RenderingContext)?.isContextLost?.())return;
     this.camera.updateMatrix();
     this.updateResolution();
@@ -1219,7 +1352,7 @@ export class SceneManager {
       changed.push(mesh);
     }
     try{
-      if(this.plan && this.levels.level!=='wireframe')this.batches.begin(this.scene,this.plan,this.tints);
+      if(this.plan && this.levels.level!=='wireframe' && !('device' in this.renderer.backend))this.batches.begin(this.scene,this.plan,this.tints);
       if (this.mode === 'flight' && this.flight.roomLens > 0) {
         this.roomLens ??= new RoomLens();
         this.roomLens.render(this.renderer, this.scene, this.camera, this.flight.roomLens);
@@ -1227,6 +1360,8 @@ export class SceneManager {
         if(this.mode==='plan')this.renderer.render(this.scene,this.top);
         else this.levels.render(this.shadows && !!this.plan?.children.length);
       }
+    }catch(error){
+      if('device' in this.renderer.backend){console.warn(error);void this.fallbackToWebGL();}else throw error;
     }finally{
       this.batches.end();
       for(const mesh of changed) {
@@ -1239,10 +1374,14 @@ export class SceneManager {
       canvas.dataset.profile=String(this.renderer.info.render.triangles);
       canvas.dataset.frames=String(Number(canvas.dataset.frames??0)+1);
     }
+    this.measurement.render(this.mode==='plan'?this.top:this.camera);
     this.projectionListener?.();
   };
 
   dispose() {
+    this.disposed=true;
+    this.unwatchGpu();
+    this.measurement.dispose();
     this.openingFrame=false;
     this.clearEdit();
     this.bake?.clear();
