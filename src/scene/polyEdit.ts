@@ -264,7 +264,7 @@ export function packSurface(part:Component,t:Topology,faces:Face[],bevel=false):
   }
   const packed=pack(new Uint8Array(new Float32Array(data).buffer));
   const {mesh:previous,scale,rotation,offset:priorOffset,edge}=part;
-  const beforeBevel=bevel?{faceCoverings:part.faceCoverings,faceColors:part.faceColors,mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
+  const beforeBevel=bevel?{faceImages:part.faceImages,faceCoverings:part.faceCoverings,faceColors:part.faceColors,mesh:previous,scale,rotation,offset:priorOffset,edge}:undefined;
   return {...part,beforeBevel,edge:undefined,scale:undefined,rotation:undefined,offset,mesh:{
     name:'Studio',dims,counts,data:packed,color:'#ffffff',roughness:.7,metalness:0,opacity:1}};
 }

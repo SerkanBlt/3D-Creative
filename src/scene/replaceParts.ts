@@ -103,14 +103,16 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
       const tint=new Color();
       for(let i=0;i<colors.count;i+=3){
         const override=choice.faceColors?.[t.lookup[i/3]];
-        if(override)tint.set(override);else tint.copy(mesh.material.color);
+        if(override)tint.set(override);
+        else if(choice.faceCoverings?.[t.lookup[i/3]]?.pattern==='image')tint.set(0xffffff);
+        else tint.copy(mesh.material.color);
         for(let j=i;j<i+3;j++)colors.setXYZ(j,tint.r,tint.g,tint.b);
       }
       flat.setAttribute('color',colors);
       mesh.userData.partColor='#'+mesh.material.color.getHexString();
       mesh.material.color.set(0xffffff);
       mesh.material.vertexColors=true;
-      if(choice.faceCoverings)applyFaceCoverings(mesh,t,choice.faceCoverings);
+      if(choice.faceCoverings)applyFaceCoverings(mesh,t,choice.faceCoverings,choice.faceImages);
     }
   }
 }

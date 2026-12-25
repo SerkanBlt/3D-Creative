@@ -1,4 +1,4 @@
-import {validFaceCovering,type FaceCovering} from './faceCoverings';
+import {pixels,type FaceImage,validFaceCovering,type FaceCovering} from './faceCoverings';
 import {isFurnitureModel} from './furnitureCatalog';
 import {describeFurniture} from '../scene/furnitureModels';
 import type {Furniture} from './schema';
@@ -6,7 +6,7 @@ import {validateAsset,type ModelPart} from './modelAsset';
 
 export const choices={original:'Özgün',box:'Düz kenarlı',rounded:'Yuvarlatılmış',cylinder:'Silindirik',custom:'Model parçası'};
 export type Kind=keyof typeof choices;
-export type Component={kind:Kind;faceCoverings?:Record<number,FaceCovering>;faceColors?:Record<number,string>;beforeBevel?:Pick<Component,'faceCoverings'|'faceColors'|'mesh'|'scale'|'offset'|'rotation'|'edge'>;mesh?:ModelPart & {counts:number[];dims:number[]};edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
+export type Component={kind:Kind;faceImages?:FaceImage[];faceCoverings?:Record<number,FaceCovering>;faceColors?:Record<number,string>;beforeBevel?:Pick<Component,'faceImages'|'faceCoverings'|'faceColors'|'mesh'|'scale'|'offset'|'rotation'|'edge'>;mesh?:ModelPart & {counts:number[];dims:number[]};edge?:number;source?:ModelPart;scale?:number[];offset?:number[];rotation?:number[];color?:string;roughness?:number;metalness?:number;opacity?:number};
 export const dimensions={w:'Genişlik',d:'Derinlik',h:'Yükseklik'};
 export type Rule={type:'range';axis:keyof typeof dimensions;min:number;max:number}|
   {type:'exclude';a:number;first:Kind;b:number;second:Kind};
@@ -49,16 +49,20 @@ export function configurationError(item:Furniture):string|undefined{
       if(v!==undefined&&(!Array.isArray(v)||v.length!==3||!v.every(n=>Number.isFinite(n)&&n>=(key==='scale'?.00001:-max)&&n<=max)))
         return 'Parça dönüşümü geçersiz.';
     }
+    if(part.faceImages!==undefined){
+      if(!Array.isArray(part.faceImages)||part.faceImages.length>16)return 'Bir parçada en fazla 16 kaplama görseli kullanılabilir.';
+      try{for(const image of part.faceImages)pixels(image);}catch{return 'Geçersiz kaplama görseli.';}
+    }
     if(part.faceCoverings!==undefined&&(!part.faceCoverings||typeof part.faceCoverings!=='object'||Array.isArray(part.faceCoverings)||
-      Object.entries(part.faceCoverings).some(([i,c])=>!Number.isSafeInteger(+i)||+i<0||String(+i)!==i||!validFaceCovering(c))))
+      Object.entries(part.faceCoverings).some(([i,c])=>!Number.isSafeInteger(+i)||+i<0||String(+i)!==i||!validFaceCovering(c,part.faceImages))))
       return 'Geçersiz yüz kaplaması.';
     if(part.faceColors!==undefined&&(!part.faceColors||typeof part.faceColors!=='object'||Array.isArray(part.faceColors)||
       Object.entries(part.faceColors).some(([i,c])=>!Number.isSafeInteger(+i)||+i<0||String(+i)!==i||typeof c!=='string'||!/^#[0-9a-f]{6}$/i.test(c))))
       return 'Geçersiz yüz rengi.';
     if(part.beforeBevel!==undefined){
       if(!part.mesh||!part.beforeBevel||typeof part.beforeBevel!=='object')return 'Geçersiz pah kaydı.';
-      const {faceCoverings,faceColors,mesh,scale,rotation,offset,edge}=part.beforeBevel;
-      const issue=configurationError({...item,rules:undefined,components:{[+id]:{kind:'original' as const,faceCoverings,faceColors,mesh,scale,rotation,offset,edge}}});
+      const {faceImages,faceCoverings,faceColors,mesh,scale,rotation,offset,edge}=part.beforeBevel;
+      const issue=configurationError({...item,rules:undefined,components:{[+id]:{kind:'original' as const,faceImages,faceCoverings,faceColors,mesh,scale,rotation,offset,edge}}});
       if(issue)return issue;
     }
     if(part.mesh!==undefined){

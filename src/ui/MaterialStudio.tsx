@@ -1,4 +1,5 @@
-import {defaultPlacement,facePatterns,type FaceCovering,type FacePattern} from '../project/faceCoverings';
+import type {CoverMode} from '../scene/coverDrag';
+import {type FaceImage,readFaceImage,defaultPlacement,facePatterns,type FaceCovering,type FacePattern} from '../project/faceCoverings';
 import type {ElementMode} from '../scene/elementTransform';
 import {SurfaceTools,tools,type ToolSettings} from './SurfaceTools';
 import type {Action,Options} from '../scene/polyEdit';
@@ -86,7 +87,10 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   function fullscreen(){expand(v=>!v);}
   const [element,chooseElement]=useState<ElementMode>('part');
   const elements={part:'Parça',vertex:'Vertex',edge:'Edge',face:'Face'};
+  const [placement,setPlacement]=useState<CoverMode>();
+  const imageInput=useRef<HTMLInputElement>(null);
   function switchElement(next:ElementMode){
+    setPlacement(undefined);
     if(next!==element)mark([]);
     chooseElement(next);activate(undefined);notify('');
   }
@@ -95,6 +99,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   const settings=useRef<ToolSettings|null>(null);
   const execute=useRef<((o:Options,all:boolean)=>Component)|null>(null);
   function startTool(next?:Action){
+    setPlacement(undefined);
     if(next)dialog.current?.querySelector('.studio-fields')?.scrollTo(0,0);
     if(next){
       const type=next==='inset'||next==='extrude'?'face':'edge';
@@ -157,7 +162,51 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     mark(picks);
   }
   const covering=part.faceCoverings?.[+picks[0]];
-  const mixed=picks.some(id=>part.faceCoverings?.[+id]?.pattern!==covering?.pattern);
+  const keyOf=(c?:FaceCovering)=>c?.pattern==='image'?'img-'+c.image:c?.pattern??'';
+  const mixed=picks.some(id=>keyOf(part.faceCoverings?.[+id])!==keyOf(covering));
+  const canPlace=element==='face'&&!action&&picks.length>0&&picks.every(id=>part.faceCoverings?.[+id]&&part.faceCoverings[+id].pattern!=='smooth');
+  function place(faceCoverings:Record<number,FaceCovering>){
+    editing.current=null;
+    change({...part,faceCoverings});mark(picks);
+  }
+  function imagePlacement({w,h}:FaceImage){
+    const width=Math.min(100,10000*w/h);
+    return {...defaultPlacement,width:Math.round(width*100)/100,height:Math.max(.1,Math.round(width*h/w*100)/100)};
+  }
+  function resetPlacement(){
+    const next={...part.faceCoverings};
+    for(const id of picks){
+      const c=next[+id];
+      next[+id]={...c,...(c.pattern==='image'?imagePlacement(part.faceImages![c.image!]):defaultPlacement)};
+    }
+    place(next);
+  }
+  function useImage(image:number,images=part.faceImages!){
+    const faceCoverings={...part.faceCoverings};
+    for(const id of picks)faceCoverings[+id]={...imagePlacement(images[image]),pattern:'image',image};
+    change({...part,faceImages:images,faceCoverings});mark(picks);
+    setPlacement('move');
+  }
+  const current=useRef({draft,picks,index});
+  current.current={draft,picks,index};
+  async function upload(file:File){
+    wait(true);
+    try{
+      const image=await readFaceImage(file);
+      if(current.current.draft!==draft||current.current.picks!==picks||current.current.index!==index)return;
+      const images=part.faceImages??[];
+      const existing=images.findIndex(i=>i.w===image.w&&i.h===image.h&&i.rgba===image.rgba);
+      if(existing>=0)useImage(existing);
+      else if(images.length<16)useImage(images.length,[...images,image]);
+      else{
+        const used=new Set(Object.values(part.faceCoverings??{}).map(c=>c.image));
+        const free=images.findIndex((_,i)=>!used.has(i));
+        if(free<0)notify('16 görsel kullanılıyor. Yeni bir görsel için bir yüz kaplamasını kaldırın.');
+        else useImage(free,images.map((v,i)=>i===free?image:v));
+      }
+    }catch{notify('Görsel açılamadı. PNG, JPEG veya WebP seçin.');}
+    finally{wait(false);}
+  }
   function cover(patch?:Partial<FaceCovering>){
     const faceCoverings={...part.faceCoverings};
     for(const id of picks){
@@ -227,7 +276,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           {(Object.keys(tools) as Action[]).map(k=><IconButton key={k} icon={k} label={tools[k]} aria-pressed={action===k}
             disabled={!ids.length} onClick={()=>startTool(k===action?undefined:k)}/>)}
         </div>
-        <StudioPreview element={element} multiple={multi} settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <StudioPreview coverMode={canPlace?placement:undefined} place={place} element={element} multiple={multi} settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
         </div>
       </div>
       <div className="studio-fields">
@@ -239,16 +288,29 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           </div>}
           {element==='face'&&picks.length>0&&base&&<>
             <label className="property-row"><span>Yüz kaplaması</span>
-              <select aria-label="Yüz kaplaması" value={mixed?'mixed':covering?.pattern??''}
-                onChange={e=>cover(e.target.value?{pattern:e.target.value as FacePattern}:undefined)}>
+              <select aria-label="Yüz kaplaması" value={mixed?'mixed':keyOf(covering)}
+                onChange={e=>{
+                  const value=e.target.value;
+                  if(value.startsWith('img-'))useImage(Number(value.slice(4)));
+                  else cover(value?{pattern:value as FacePattern,image:undefined}:undefined);
+                }}>
                 {mixed&&<option disabled value="mixed">Farklı kaplamalar</option>}
                 <option value="">Parçadan devral</option>
+                {part.faceImages?.map((image,i)=><option key={i} value={'img-'+i}>{image.name}</option>)}
                 {Object.entries(facePatterns).map(([id,name])=><option key={id} value={id}>{name}</option>)}
               </select>
             </label>
-            {picks.every(id=>part.faceCoverings?.[+id]&&part.faceCoverings[+id].pattern!=='smooth')&&covering&&<>
+            <input type="file" ref={imageInput} hidden aria-label="Kaplama görseli" accept="image/png,image/jpeg,image/webp"
+              onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void upload(file);}}/>
+            <div className="actions cover-tools">
+              <IconButton icon="coverImage" label="Kaplama görseli yükle" disabled={busy} onClick={()=>imageInput.current?.click()}/>
+              {canPlace&&(['move','rotate','scale'] as const).map((k,i)=><IconButton key={k}
+                icon={(['move','rotate','dimensions'] as const)[i]} label={['Kaplamayı taşı','Kaplamayı döndür','Kaplamayı ölçekle'][i]}
+                aria-pressed={placement===k} onClick={()=>setPlacement(placement===k?undefined:k)}/>)}
+            </div>
+            {canPlace&&covering&&<>
               <div className="actions"><small>Desen boyutu ve konumu</small>
-                <IconButton icon="undo" label="Kaplama yerleşimini sıfırla" onClick={()=>cover(defaultPlacement)}/>
+                <IconButton icon="undo" label="Kaplama yerleşimini sıfırla" onClick={resetPlacement}/>
               </div>
               <div className="studio-triple face-placement">
                 {(['width','height','angle','x','y'] as const).map((k,i)=>{
@@ -261,11 +323,11 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               </div>
             </>}
           </>}
-          <small>{!picks.length?'Seçmek için tıkla · Shift ile çoklu seçim':element==='vertex'&&picks.length===1&&mode!=='translate'?'Dönüşüm merkezi parçanın merkezidir.':'Taşımak, döndürmek veya ölçeklemek için tutamaçları sürükle.'}</small>
+          <small>{canPlace&&placement?'Kaplamayı düzenlemek için seçili yüzü sürükle.':!picks.length?'Seçmek için tıkla · Shift ile çoklu seçim':element==='vertex'&&picks.length===1&&mode!=='translate'?'Dönüşüm merkezi parçanın merkezidir.':'Taşımak, döndürmek veya ölçeklemek için tutamaçları sürükle.'}</small>
         </div>}
         {action&&ids.length>0&&<SurfaceTools settings={settings} key={action} action={action} count={picks.length} restore={part.beforeBevel?()=>{
-            const {faceCoverings,faceColors,scale,rotation,offset,edge,mesh}=part.beforeBevel!;
-            change({...part,faceCoverings,faceColors,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
+            const {faceImages,faceCoverings,faceColors,scale,rotation,offset,edge,mesh}=part.beforeBevel!;
+            change({...part,faceImages,faceCoverings,faceColors,scale,rotation,offset,edge,mesh,beforeBevel:undefined});startTool();
           }:undefined} close={()=>startTool()}
           apply={(o,all)=>{
             try{

@@ -474,3 +474,78 @@ test('Yüz kaplamasının ölçeği, yönü ve konumu katalogda korunur',async({
   await expect(field('Dönüş (°)')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('Görsel kaplamayı yüz üzerinde düzenler, iptal eder ve katalogdan yükler',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(/GPUValidationError|while validating|error while parsing/i.test(m.text())||m.type()==='error'&&/shader|texture|WebGL|TSL/i.test(m.text()))errors.push(m.text().slice(0,500));});
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const b=(name:string)=>page.getByRole('button',{name,exact:true});
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  const field=(name:string)=>studio.getByLabel(name,{exact:true});
+  const canvas=studio.locator('canvas');
+  await b('Yeni Malzeme').click();
+  await b('Yeni Material Studio tasarımı').click();
+  await field('Malzeme adı').fill('Grafik panel');
+  const front=async()=>{
+    await b('Ön görünüş').click();
+    await b('Face').click();
+    await canvas.click();
+  };
+  await front();
+  const png=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=160;c.height=80;
+    const ctx=c.getContext('2d')!;
+    ctx.fillStyle='red';ctx.fillRect(0,0,160,40);
+    ctx.fillStyle='blue';ctx.fillRect(0,40,160,40);
+    return c.toDataURL().split(',')[1];
+  });
+  await field('Kaplama görseli').setInputFiles({name:'panel.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await expect(b('Kaplamayı taşı')).toHaveAttribute('aria-pressed','true');
+  await expect(field('Yükseklik (cm)')).toHaveValue('50');
+  const r=(await canvas.boundingBox())!,x=r.x+r.width/2,y=r.y+r.height/2;
+  const drag=async(dx:number,dy:number,cancel=false)=>{
+    await page.mouse.move(x,y);await page.mouse.down();
+    await page.mouse.move(x+dx,y+dy,{steps:5});
+    await expect(studio.locator('.drag-value')).toBeVisible();
+    if(cancel)await page.keyboard.press('Escape');
+    await page.mouse.up();
+  };
+  // Sample the actual rendered face, including the vertical orientation of the uploaded image.
+  await page.mouse.move(0,0);
+  await expect.poll(async()=>page.evaluate(async data=>{
+    const image=new Image();
+    image.src='data:image/png;base64,'+data;await image.decode();
+    const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+    const ctx=c.getContext('2d')!;ctx.drawImage(image,0,0);
+    const sample=(dy:number)=>ctx.getImageData(c.width/2+25,c.height/2+dy,1,1).data;
+    return sample(-45)[0]>sample(-45)[2]+30&&sample(45)[2]>sample(45)[0]+30;
+  },(await canvas.screenshot()).toString('base64'))).toBe(true);
+  await drag(40,-20,true);
+  await expect(field('Yatay (cm)')).toHaveValue('0');
+  await drag(40,-20);
+  await expect(field('Yatay (cm)')).not.toHaveValue('0');
+  const offset=await field('Yatay (cm)').inputValue();
+  await b('Kaplamayı döndür').click();
+  await drag(10,55);
+  const angle=await field('Dönüş (°)').inputValue();
+  expect(+angle).not.toBe(0);
+  await b('Kaplamayı ölçekle').click();
+  await drag(-45,10);
+  const width=await field('Genişlik (cm)').inputValue();
+  expect(+width).toBeGreaterThan(100);
+  await b('Malzemeyi kataloğa kaydet').click();
+  await expect(studio.getByRole('status')).toContainText('kataloğa kaydedildi');
+  await page.reload();
+  await b('Yeni Malzeme').click();
+  await b('Grafik panel').click();
+  await b('3D Orbit').click();
+  await page.locator('.viewport canvas').screenshot();
+  await b('Material Studio').click();await front();
+  await expect(field('Yüz kaplaması')).toHaveValue('img-0');
+  await expect(field('Genişlik (cm)')).toHaveValue(width);
+  await expect(field('Dönüş (°)')).toHaveValue(angle);
+  await expect(field('Yatay (cm)')).toHaveValue(offset);
+  expect(errors).toEqual([]);
+});

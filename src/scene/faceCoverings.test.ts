@@ -1,3 +1,5 @@
+import {coverDrag} from './coverDrag';
+import {OrthographicCamera} from 'three/webgpu';
 import {expect,it} from 'vitest';
 import {Mesh,type MeshStandardNodeMaterial,type BufferGeometry} from 'three/webgpu';
 import {configurationError} from '../project/configuration';
@@ -55,4 +57,36 @@ it('rejects zero size, invalid patterns and nonfinite shifts',()=>{
     const faceCoverings={0:{...wood,...patch} as FaceCovering};
     expect(configurationError({...item,components:{0:{...part,faceCoverings}}})).toContain('kaplama');
   }
+});
+
+it('validates embedded images and preserves them on separation',()=>{
+  const faceImages=[{name:'panel.png',w:1,h:1,rgba:'/wAA/w=='}];
+  const faceCoverings={4:{...tile,pattern:'image' as const,image:0}};
+  const model={...item,components:{0:{...part,faceImages,faceCoverings}}};
+  expect(configurationError(model)).toBeUndefined();
+  const split=separatePart(model,0,['4']);
+  const saved=parseProject(serializeProject({...newProject(),objects:[split]})).objects[0];
+  expect(saved.components?.[1].faceImages).toEqual(faceImages);
+  expect(saved.components?.[1].faceCoverings?.[0]).toEqual(faceCoverings[4]);
+  expect(configurationError({...model,components:{0:{...part,faceImages:[],faceCoverings}}})).toContain('kaplama');
+  expect(configurationError({...model,components:{0:{...part,faceImages:[{...faceImages[0],rgba:'invalid'}],faceCoverings}}})).toContain('görsel');
+});
+
+it.each(['move','scale','rotate'] as const)('matches the live %s texture coordinates after rebuilding a tilted view',mode=>{
+  const plan=studioPlan(item),mesh=plan.children[0] as Mesh;
+  mesh.updateMatrixWorld(true);
+  const camera=new OrthographicCamera(-1,1,1,-1,.01,100);
+  camera.position.set(1,1,3);camera.lookAt(mesh.position);camera.updateMatrixWorld();
+  const rect={left:0,top:0,width:600,height:600} as DOMRect;
+  const point=(clientX:number,clientY:number)=>({clientX,clientY,pointerId:1} as PointerEvent);
+  const drag=coverDrag(mesh,topology(mesh),part.faceCoverings,['0','4'],'4',mode,camera,rect,point(350,290))!;
+  const uv=mesh.geometry.attributes.faceUV;
+  const before=uv.array.slice();
+  drag.update(point(365,340));
+  expect(uv.array).not.toEqual(before);
+  const result=drag.finish(true);
+  const rebuilt=studioPlan({...item,components:{0:{...part,faceCoverings:result}}});
+  const after=(rebuilt.children[0] as Mesh).geometry.attributes.faceUV.array;
+  after.forEach((value,i)=>expect(uv.array[i]).toBeCloseTo(value,4));
+  disposePlan(rebuilt);disposePlan(plan);
 });

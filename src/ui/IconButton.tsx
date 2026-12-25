@@ -13,6 +13,7 @@ const paths = {
   addTrack: 'M4 3l11 7-11 7ZM17 13v8m-4-4h8',
   addKey: 'M10 3l7 7-7 7-7-7ZM18 14v8m-4-4h8',
   removeKey: 'M10 3l7 7-7 7-7-7ZM14 18h8',
+  coverImage:'M3 4h18v16H3zM3 17l6-7 5 6 3-3 4 5M15 8h2v2h-2z',
   folder: 'M3 19V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1M3 19l4-9h14l-4 9H3Z',
   save: 'M5 3h12l4 4v14H3V3h2Zm2 0v6h9V3M7 21v-7h10v7',
   multiPart:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zm11 3 3 3 5-6',

@@ -30,6 +30,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
     delete components[index].mesh;
     delete components[index].faceColors;
     delete components[index].faceCoverings;
+    delete components[index].faceImages;
     delete components[index].beforeBevel;
     save({...item,components:Object.keys(components).length?components:undefined});
   }

@@ -1,3 +1,5 @@
+import {coverDrag,type CoverMode} from '../scene/coverDrag';
+import type {FaceCovering} from '../project/faceCoverings';
 import {elementTransform,type ElementMode} from '../scene/elementTransform';
 import {dragMeasure,liveSurface} from '../scene/surfaceDrag';
 import type {ToolSettings} from './SurfaceTools';
@@ -15,7 +17,7 @@ import {disposePlan} from '../scene/geometry';
 import type {Furniture} from '../project/schema';
 
 export type StudioView='orbit'|'top'|'front'|'side';
-interface Props {element:ElementMode;multiple:boolean;settings:React.MutableRefObject<ToolSettings|null>;commitSurface:(part:Component)=>void;report:(msg:string)=>void;action?:Action;picks:string[];pick:(ids:string[])=>void;execute:React.MutableRefObject<((options:Options,all:boolean)=>Component)|null>;angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
+interface Props {coverMode?:CoverMode;place:(value:Record<number,FaceCovering>)=>void;element:ElementMode;multiple:boolean;settings:React.MutableRefObject<ToolSettings|null>;commitSurface:(part:Component)=>void;report:(msg:string)=>void;action?:Action;picks:string[];pick:(ids:string[])=>void;execute:React.MutableRefObject<((options:Options,all:boolean)=>Component)|null>;angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
 export function StudioPreview(props:Props){
   const {item,ids,mode,angle}=props;
   const latest=useRef(props);
@@ -429,7 +431,29 @@ export function StudioPreview(props:Props){
       boxPointer=undefined;box.hidden=true;
       if(id!==undefined&&el.hasPointerCapture(id))el.releasePointerCapture(id);
     }
+    let placement:ReturnType<typeof coverDrag>;
+    function endPlacement(save=false){
+      if(!placement)return;
+      const drag=placement;placement=undefined;
+      if(el.hasPointerCapture(drag.id))el.releasePointerCapture(drag.id);
+      if(badge.current)badge.current.hidden=true;
+      const result=drag.finish(save);
+      if(save)latest.current.place(result);
+      draw();
+    }
     function begin(e:PointerEvent){
+      const {coverMode,item,ids,picks:faces}=latest.current;
+      if(coverMode&&active&&poly&&e.isPrimary&&e.button===0&&!e.altKey){
+        const {target}=locate(e);
+        const settings=item.components?.[ids[0]]?.faceCoverings;
+        if(target&&settings&&faces.includes(target)){
+          placement=coverDrag(active,poly,settings,faces,target,coverMode,camera,el.getBoundingClientRect(),e);
+          if(placement){
+            e.stopImmediatePropagation();unhover();handled=true;
+            start.set(e.clientX,e.clientY);el.setPointerCapture(e.pointerId);return;
+          }
+        }
+      }
       const {element,action}=latest.current;
       if(e.isPrimary&&e.button===0&&e.pointerType!=='touch'&&!e.altKey&&element!=='part'&&
         active&&poly&&!action&&!dragging&&!gesture&&(!tool.object||!tool.axis)){
@@ -471,6 +495,12 @@ export function StudioPreview(props:Props){
       }
     }
     function move(e:PointerEvent){
+      if(placement?.id===e.pointerId){
+        e.stopImmediatePropagation();
+        const value=placement.update(e);
+        if(value&&badge.current){badge.current.hidden=false;badge.current.textContent=value;}
+        draw();return;
+      }
       if(e.pointerId===boxPointer){
         e.stopImmediatePropagation();
         const dx=e.clientX-start.x,dy=e.clientY-start.y;
@@ -492,7 +522,7 @@ export function StudioPreview(props:Props){
       draw();
     }
     function wheel(e:WheelEvent){
-      if(boxPointer!==undefined){e.preventDefault();e.stopImmediatePropagation();return;}
+      if(placement||boxPointer!==undefined){e.preventDefault();e.stopImmediatePropagation();return;}
       const g=gesture;
       if(!g)return;
       e.preventDefault();e.stopImmediatePropagation();
@@ -522,6 +552,9 @@ export function StudioPreview(props:Props){
       }
     }
     function release(e:PointerEvent){
+      if(placement?.id===e.pointerId){
+        move(e);endPlacement(Math.hypot(e.clientX-start.x,e.clientY-start.y)>2);return;
+      }
       if(e.pointerId===boxPointer){
         e.stopImmediatePropagation();
         const end=new Vector2(e.clientX,e.clientY),click=box.hidden&&start.distanceTo(end)<=4;
@@ -540,12 +573,13 @@ export function StudioPreview(props:Props){
       if(click)pick(e);
     }
     function abort(){
+      endPlacement();
       if(boxPointer!==undefined){handled=true;clearBox();}
       finish();
     }
     function key(e:KeyboardEvent){
       if(dragging&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancel();return;}
-      if(!gesture&&boxPointer===undefined)return;
+      if(!placement&&!gesture&&boxPointer===undefined)return;
       if(e.key==='Escape'||((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase()))){
         e.preventDefault();e.stopImmediatePropagation();abort();
       }
@@ -568,7 +602,7 @@ export function StudioPreview(props:Props){
     el.addEventListener('pointerup',pick);
     view.current={update(next,ids,mode,angle){
       if(dragging)return;
-      if(gesture||boxPointer!==undefined)abort();
+      if(placement||gesture||boxPointer!==undefined)abort();
       selected=ids;
       if(!prev){
         const d=Math.hypot(next.w,next.h,next.d);
@@ -599,7 +633,7 @@ export function StudioPreview(props:Props){
           const saved=pending;pending=undefined;
           if(saved.part===next.components?.[ids[0]])latest.current.pick(saved.selection.restore(poly));
         }
-        if(!latest.current.action)elements=elementTransform(active,poly,latest.current.element,latest.current.picks);
+        if(!latest.current.action&&!latest.current.coverMode)elements=elementTransform(active,poly,latest.current.element,latest.current.picks);
         if(!elements){tool.detach();draw();return;}
         if(mode!=='translate'&&elements.bounds.min.equals(elements.bounds.max)){
           new Box3().setFromObject(active).getCenter(pivot.position);
@@ -650,11 +684,11 @@ export function StudioPreview(props:Props){
       tool.dispose();controls.dispose();outlines.forEach(o=>o.dispose());if(plan)disposePlan(plan);if(ready)renderer.dispose();
     };
   },[]);
-  useEffect(()=>view.current?.update(item,ids,mode,angle),[item,ids,mode,angle,props.action,props.picks,props.element]);
+  useEffect(()=>view.current?.update(item,ids,mode,angle),[item,ids,mode,angle,props.action,props.picks,props.element,props.coverMode]);
   return <div className="studio-stage"><canvas ref={canvas} aria-label="Malzeme önizlemesi"/>
     <output hidden ref={badge} className="drag-value"/>
     <svg className="mesh-overlay" ref={surface} aria-hidden="true"/>
     <svg className="studio-guides" ref={overlay} aria-hidden="true"/>
     <div ref={marquee} hidden className="studio-marquee"/>
-    <small>{failed?'Önizleme açılamadı.':props.element!=='part'&&!props.action&&ids.length?'Sürükle · Kutu seçimi   Shift · Ekle   Ctrl · Çıkar   Alt + sürükle · Kamera':angle!=='orbit'?'Boşlukta sürükleyerek kaydır · Tekerlekle yakınlaş':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
+    <small>{failed?'Önizleme açılamadı.':props.coverMode?'Seçili yüzü sürükle · Esc ile iptal · Alt + sürükle ile kamera':props.element!=='part'&&!props.action&&ids.length?'Sürükle · Kutu seçimi   Shift · Ekle   Ctrl · Çıkar   Alt + sürükle · Kamera':angle!=='orbit'?'Boşlukta sürükleyerek kaydır · Tekerlekle yakınlaş':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
 }

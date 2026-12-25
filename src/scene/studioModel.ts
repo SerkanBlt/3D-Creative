@@ -47,7 +47,7 @@ export function extractPart(item:Furniture,index:number,name:string):Furniture{
     const dims=size.toArray().map(v=>Math.min(10,Math.max(.05,v)));
     const scale=size.toArray().map((v,i)=>v?v/dims[i]:1);
     return {name,id:1,x:0,y:0,z:0,a:0,w:dims[0],h:dims[1],d:dims[2],asset,color:'#ffffff',covering:item.covering,
-      components:{0:{kind:'original',scale,faceCoverings:item.components?.[index]?.faceCoverings,faceColors:item.components?.[index]?.faceColors}}};
+      components:{0:{kind:'original',scale,faceImages:item.components?.[index]?.faceImages,faceCoverings:item.components?.[index]?.faceCoverings,faceColors:item.components?.[index]?.faceColors}}};
   }finally{disposePlan(plan);}
 }
 
