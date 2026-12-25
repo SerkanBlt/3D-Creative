@@ -58,3 +58,5 @@
 
 .mesh-overlay .vertex-dots{stroke:#bcdfc8;stroke-width:5;stroke-linecap:round}
 @media(min-width:701px){.mesh-buttons{top:.6rem;left:11rem}}
+
+.studio-marquee{position:absolute;pointer-events:none;box-sizing:border-box;border:1px dashed #afffe5;background:rgba(80,220,175,.16)}

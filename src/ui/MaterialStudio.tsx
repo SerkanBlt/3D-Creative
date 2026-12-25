@@ -65,7 +65,13 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   // the entire modal lifetime so they never reach the project history.
   useEffect(()=>{
     function shortcut(e:KeyboardEvent){
-      if(!e.ctrlKey&&!e.metaKey)return;
+      if(!e.ctrlKey&&!e.metaKey){
+        if(e.altKey||e.shiftKey||e.isComposing||!['1','2','3'].includes(e.key))return;
+        if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)switchElement((['vertex','edge','face'] as const)[Number(e.key)-1]);
+        return;
+      }
       const k=e.key.toLowerCase();
       if(!['s','z','y'].includes(k))return;
       e.preventDefault();e.stopImmediatePropagation();
@@ -130,6 +136,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   useEffect(()=>{
     const el=dialog.current!;
     el.showModal();
+    el.focus({preventScroll:true});
     return ()=>el.close();
   },[]);
   function change(value:Component|undefined){
@@ -193,7 +200,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           </div>
         <div className="element-buttons actions" role="group" aria-label="Seçim modu">
           {(Object.keys(elements) as ElementMode[]).map((k,i)=><IconButton key={k} icon={k==='part'?'cube':k}
-            label={elements[k]} title={['Parça','Vertex · Köşe','Edge · Kenar','Face · Yüz'][i]}
+            label={elements[k]} title={['Parça','Vertex · Köşe (1)','Edge · Kenar (2)','Face · Yüz (3)'][i]}
             aria-pressed={element===k} onClick={()=>switchElement(k)}/>)}
         </div>
         <div className="mesh-buttons actions">

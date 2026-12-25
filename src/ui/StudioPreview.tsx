@@ -1,7 +1,7 @@
 import {elementTransform,type ElementMode} from '../scene/elementTransform';
 import {dragMeasure,liveSurface} from '../scene/surfaceDrag';
 import type {ToolSettings} from './SurfaceTools';
-import {packSurface,vertexKey,edges,editSurface,topology,type Options,type Action,type Topology,type Corner} from '../scene/polyEdit';
+import {normal,packSurface,vertexKey,edges,editSurface,topology,type Options,type Action,type Topology,type Corner} from '../scene/polyEdit';
 import type {Component} from '../project/configuration';
 import type {Mesh} from 'three/webgpu';
 import {alignMove,dragBounds,snapScale} from '../scene/studioAlignment';
@@ -23,6 +23,7 @@ export function StudioPreview(props:Props){
   const canvas=useRef<HTMLCanvasElement>(null);
   const badge=useRef<HTMLOutputElement>(null);
   const surface=useRef<SVGSVGElement>(null);
+  const marquee=useRef<HTMLDivElement>(null);
   const overlay=useRef<SVGSVGElement>(null);
   const [failed,fail]=useState(false);
   const view=useRef<{update:(item:Furniture,ids:number[],mode:TransformControlsMode,angle:StudioView)=>void}|null>(null);
@@ -385,7 +386,57 @@ export function StudioPreview(props:Props){
       measure:ReturnType<typeof dragMeasure>;preview:ReturnType<typeof liveSurface>;
     };
     let gesture:Gesture|undefined;
+    let boxPointer:number|undefined;
+    const box=marquee.current!;
+    function boxTargets(end:Vector2){
+      const mesh=active!,rect=el.getBoundingClientRect(),ray=new Raycaster();
+      const lo=start.clone().min(end),hi=start.clone().max(end);
+      const {element}=latest.current;
+      const result=new Set<string>();
+      const world=(v:Corner)=>v.p.clone().applyQuaternion(mesh.quaternion).add(mesh.position);
+      function inside(p:Vector3){
+        const q=p.clone().project(camera);
+        const x=rect.left+(1+q.x)*rect.width/2,y=rect.top+(1-q.y)*rect.height/2;
+        return Math.abs(q.z)<=1&&x>=lo.x&&x<=hi.x&&y>=lo.y&&y<=hi.y;
+      }
+      function check(id:string,p:Vector3){
+        if(result.has(id)||!inside(p))return;
+        const q=p.clone().project(camera);
+        ray.setFromCamera(new Vector2(q.x,q.y),camera);
+        const hit=ray.intersectObjects(plan!.children,false)[0];
+        if(!hit||hit.distance+1e-5>=ray.ray.origin.distanceTo(p))result.add(id);
+      }
+      const direction=camera.getWorldDirection(new Vector3());
+      poly!.faces.forEach((face,i)=>{
+        const points=face.map(world);
+        const view=camera===flat?direction:points[0].clone().sub(camera.position);
+        if(normal(face).applyQuaternion(mesh.quaternion).dot(view)>=-1e-9)return;
+        if(element==='face'){
+          check(String(i),points.reduce((a,b)=>a.add(b),new Vector3()).divideScalar(points.length));
+        }else if(element==='vertex'){
+          face.forEach((v,j)=>check(vertexKey(v.p),points[j]));
+        }else{
+          for(const {id,i:j} of edges(face)){
+            const a=points[j],b=points[(j+1)%points.length];
+            if(inside(a)&&inside(b))check(id,a.clone().lerp(b,.5));
+          }
+        }
+      });
+      return result;
+    }
+    function clearBox(){
+      const id=boxPointer;
+      boxPointer=undefined;box.hidden=true;
+      if(id!==undefined&&el.hasPointerCapture(id))el.releasePointerCapture(id);
+    }
     function begin(e:PointerEvent){
+      const {element,action}=latest.current;
+      if(e.isPrimary&&e.button===0&&e.pointerType!=='touch'&&!e.altKey&&element!=='part'&&
+        active&&poly&&!action&&!dragging&&!gesture&&(!tool.object||!tool.axis)){
+        e.stopImmediatePropagation();
+        unhover();down(e);boxPointer=e.pointerId;el.setPointerCapture(e.pointerId);
+        return;
+      }
       const settings=latest.current.settings.current;
       if(e.button!==0||!active||!poly||!settings||settings.options.action==='sharp'||gesture||!e.isPrimary)return;
       const {target}=locate(e);
@@ -420,6 +471,17 @@ export function StudioPreview(props:Props){
       }
     }
     function move(e:PointerEvent){
+      if(e.pointerId===boxPointer){
+        e.stopImmediatePropagation();
+        const dx=e.clientX-start.x,dy=e.clientY-start.y;
+        if(box.hidden&&Math.hypot(dx,dy)<=4)return;
+        const rect=el.getBoundingClientRect();
+        box.hidden=false;
+        box.style.left=Math.min(start.x,e.clientX)-rect.left+'px';
+        box.style.top=Math.min(start.y,e.clientY)-rect.top+'px';
+        box.style.width=Math.abs(dx)+'px';box.style.height=Math.abs(dy)+'px';
+        return;
+      }
       const g=gesture;
       if(!g||g.id!==e.pointerId)return;
       e.stopImmediatePropagation();
@@ -430,6 +492,7 @@ export function StudioPreview(props:Props){
       draw();
     }
     function wheel(e:WheelEvent){
+      if(boxPointer!==undefined){e.preventDefault();e.stopImmediatePropagation();return;}
       const g=gesture;
       if(!g)return;
       e.preventDefault();e.stopImmediatePropagation();
@@ -459,6 +522,16 @@ export function StudioPreview(props:Props){
       }
     }
     function release(e:PointerEvent){
+      if(e.pointerId===boxPointer){
+        e.stopImmediatePropagation();
+        const end=new Vector2(e.clientX,e.clientY),click=box.hidden&&start.distanceTo(end)<=4;
+        clearBox();
+        if(click)return pick(e);
+        const found=boxTargets(end),{pick:mark,picks,multiple}=latest.current;
+        mark(e.ctrlKey||e.metaKey?picks.filter(id=>!found.has(id)):
+          e.shiftKey||multiple?[...new Set([...picks,...found])]:[...found]);
+        return;
+      }
       if(!gesture||gesture.id!==e.pointerId)return;
       e.stopImmediatePropagation();
       if(gesture.moved||Math.hypot(e.clientX-start.x,e.clientY-start.y)>4)move(e);
@@ -466,10 +539,13 @@ export function StudioPreview(props:Props){
       finish(true);
       if(click)pick(e);
     }
-    function abort(){finish();}
+    function abort(){
+      if(boxPointer!==undefined){handled=true;clearBox();}
+      finish();
+    }
     function key(e:KeyboardEvent){
       if(dragging&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancel();return;}
-      if(!gesture)return;
+      if(!gesture&&boxPointer===undefined)return;
       if(e.key==='Escape'||((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase()))){
         e.preventDefault();e.stopImmediatePropagation();abort();
       }
@@ -492,7 +568,7 @@ export function StudioPreview(props:Props){
     el.addEventListener('pointerup',pick);
     view.current={update(next,ids,mode,angle){
       if(dragging)return;
-      if(gesture)abort();
+      if(gesture||boxPointer!==undefined)abort();
       selected=ids;
       if(!prev){
         const d=Math.hypot(next.w,next.h,next.d);
@@ -576,5 +652,6 @@ export function StudioPreview(props:Props){
     <output hidden ref={badge} className="drag-value"/>
     <svg className="mesh-overlay" ref={surface} aria-hidden="true"/>
     <svg className="studio-guides" ref={overlay} aria-hidden="true"/>
-    <small>{failed?'Önizleme açılamadı.':angle!=='orbit'?'Boşlukta sürükleyerek kaydır · Tekerlekle yakınlaş':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
+    <div ref={marquee} hidden className="studio-marquee"/>
+    <small>{failed?'Önizleme açılamadı.':props.element!=='part'&&!props.action&&ids.length?'Sürükle · Kutu seçimi   Shift · Ekle   Ctrl · Çıkar   Alt + sürükle · Kamera':angle!=='orbit'?'Boşlukta sürükleyerek kaydır · Tekerlekle yakınlaş':'Shift + tık ile çoklu seçim · Boşlukta sürükleyerek döndür'}</small></div>;
 }

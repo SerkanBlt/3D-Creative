@@ -336,3 +336,55 @@ test('Vertex, Edge ve Face vurgusu, seçim, taşıma ve çoklu seçim',async({pa
   await expect(studio.locator('.selected-vertex')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
+
+test('Kutu seçimi ve 1/2/3 kısayolları',async({page})=>{
+  await page.setViewportSize({width:1150,height:740});
+  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const b=(name:string)=>page.getByRole('button',{name,exact:true});
+  await b('Yeni Malzeme').click();
+  await b('Yeni Material Studio tasarımı').click();
+  const studio=page.getByRole('dialog',{name:'Material Studio'});
+  await b('Ön görünüş').click();
+  const r=(await studio.locator('canvas').boundingBox())!,x=r.x+r.width/2,y=r.y+r.height/2;
+  const factor=r.height/(.75*1.36),left=x-factor/2-18,right=x+factor/2+18;
+  const top=y-factor*.375-14,bottom=y+factor*.375+14;
+  async function drag(a:number,b:number,c:number,d:number,key?:string){
+    if(key)await page.keyboard.down(key);
+    await page.mouse.move(a,b);
+    await page.mouse.down();
+    await page.mouse.move(c,d,{steps:4});
+    await expect(studio.locator('.studio-marquee')).toBeVisible();
+    await page.mouse.up();
+    if(key)await page.keyboard.up(key);
+  }
+  await page.keyboard.press('1');
+  await drag(left,top,right,top+50);
+  const vertices=studio.locator('.selected-vertex');
+  await expect(vertices).toHaveCount(2);
+  await drag(right,bottom,left,bottom-50,'Shift');
+  await expect(vertices).toHaveCount(4);
+  await drag(left,top,right,top+50,'Control');
+  await expect(vertices).toHaveCount(2);
+  await page.keyboard.press('2');
+  await drag(left,top,right,bottom);
+  await expect(studio.getByText('Edge · 4 seçili')).toBeVisible();
+  await page.keyboard.press('3');
+  await drag(left,top,right,bottom);
+  await expect(studio.getByText('Face · 1 seçili')).toBeVisible();
+  await page.mouse.move(left,top);
+  await page.mouse.down();
+  await page.mouse.move(left+20,top+10);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(studio.locator('.studio-marquee')).toBeHidden();
+  await expect(studio.getByText('Face · 1 seçili')).toBeVisible();
+  await b('Perspektif görünüş').click();
+  await drag(left,top,right,bottom);
+  await expect(studio.getByText('Face · 3 seçili')).toBeVisible();
+  const input=studio.getByLabel('Malzeme adı',{exact:true});
+  await input.fill('');
+  await input.pressSequentially('123');
+  await expect(input).toHaveValue('123');
+  await expect(b('Face')).toHaveAttribute('aria-pressed','true');
+});
