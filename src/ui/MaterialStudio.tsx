@@ -161,9 +161,12 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     change({...part,faceColors:Object.keys(faceColors).length?faceColors:undefined});
     mark(picks);
   }
+  const fit=useRef<((stretch:boolean)=>void)|null>(null);
   const covering=part.faceCoverings?.[+picks[0]];
   const keyOf=(c?:FaceCovering)=>c?.pattern==='image'?'img-'+c.image:c?.pattern??'';
   const mixed=picks.some(id=>keyOf(part.faceCoverings?.[+id])!==keyOf(covering));
+  const repeating=covering?.repeat!==false;
+  const mixedRepeat=picks.some(id=>(part.faceCoverings?.[+id]?.repeat!==false)!==repeating);
   const canPlace=element==='face'&&!action&&picks.length>0&&picks.every(id=>part.faceCoverings?.[+id]&&part.faceCoverings[+id].pattern!=='smooth');
   function place(faceCoverings:Record<number,FaceCovering>){
     editing.current=null;
@@ -183,7 +186,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
   }
   function useImage(image:number,images=part.faceImages!){
     const faceCoverings={...part.faceCoverings};
-    for(const id of picks)faceCoverings[+id]={...imagePlacement(images[image]),pattern:'image',image};
+    for(const id of picks)faceCoverings[+id]={...imagePlacement(images[image]),repeat:part.faceCoverings?.[+id]?.repeat,pattern:'image',image};
     change({...part,faceImages:images,faceCoverings});mark(picks);
     setPlacement('move');
   }
@@ -276,7 +279,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           {(Object.keys(tools) as Action[]).map(k=><IconButton key={k} icon={k} label={tools[k]} aria-pressed={action===k}
             disabled={!ids.length} onClick={()=>startTool(k===action?undefined:k)}/>)}
         </div>
-        <StudioPreview coverMode={canPlace?placement:undefined} place={place} element={element} multiple={multi} settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
+        <StudioPreview fit={fit} coverMode={canPlace?placement:undefined} place={place} element={element} multiple={multi} settings={settings} report={notify} commitSurface={change} action={action} picks={picks} pick={mark} execute={execute} angle={angle} snap={snap} cling={cling} item={draft} ids={ids} select={select} apply={commit} mode={mode}/>
         </div>
       </div>
       <div className="studio-fields">
@@ -309,6 +312,15 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
                 aria-pressed={placement===k} onClick={()=>setPlacement(placement===k?undefined:k)}/>)}
             </div>
             {canPlace&&covering&&<>
+              <div className="actions cover-tools">
+                <label className="actions"><input type="checkbox" checked={repeating&&!mixedRepeat}
+                  ref={el=>{if(el)el.indeterminate=mixedRepeat;}}
+                  onChange={e=>cover({repeat:e.target.checked})}/>Tekrarla</label>
+                {picks.every(id=>part.faceCoverings?.[+id]?.pattern==='image')&&<>
+                  <IconButton icon="frame" label="Yüzeye sığdır" title="Yüzeye sığdır · Oranı koru ve tekrarı kapat" onClick={()=>fit.current?.(false)}/>
+                  <IconButton icon="fullscreen" label="Yüzeye yay" title="Yüzeye yay · İki ekseni doldur ve tekrarı kapat" onClick={()=>fit.current?.(true)}/>
+                </>}
+              </div>
               <div className="actions"><small>Desen boyutu ve konumu</small>
                 <IconButton icon="undo" label="Kaplama yerleşimini sıfırla" onClick={resetPlacement}/>
               </div>

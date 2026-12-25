@@ -1,3 +1,4 @@
+import {fitImage} from './faceCoverings';
 import {coverDrag} from './coverDrag';
 import {OrthographicCamera} from 'three/webgpu';
 import {expect,it} from 'vitest';
@@ -89,4 +90,15 @@ it.each(['move','scale','rotate'] as const)('matches the live %s texture coordin
   const after=(rebuilt.children[0] as Mesh).geometry.attributes.faceUV.array;
   after.forEach((value,i)=>expect(uv.array[i]).toBeCloseTo(value,4));
   disposePlan(rebuilt);disposePlan(plan);
+});
+
+it('fits landscape and portrait images on each face using the face axes',()=>{
+  const plan=studioPlan(item),mesh=plan.children[0] as Mesh;
+  const {faces}=topology(mesh);
+  const image={w:200,h:100,rgba:'',name:'test'};
+  expect(fitImage(faces[4],image)).toEqual({width:100,height:50,angle:0,x:0,y:0,repeat:false});
+  expect(fitImage(faces[0],image)).toMatchObject({width:50,height:25});
+  expect(fitImage(faces[4],{...image,w:50})).toMatchObject({width:37.5,height:75});
+  expect(fitImage(faces[4],image,true)).toMatchObject({width:100,height:75});
+  disposePlan(plan);
 });

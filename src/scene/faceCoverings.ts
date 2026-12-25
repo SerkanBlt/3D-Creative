@@ -1,6 +1,6 @@
 import {DataArrayTexture,Float32BufferAttribute,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping,
   SRGBColorSpace,Vector3,type Mesh,type MeshStandardNodeMaterial,type BufferGeometry} from 'three/webgpu';
-import {mix,vec4,attribute,materialColor,materialMetalness,materialRoughness,texture} from 'three/tsl';
+import {color,vec2,mix,vec4,attribute,materialColor,materialMetalness,materialRoughness,texture} from 'three/tsl';
 import {pixels,type FaceImage,facePatterns,type FacePattern,type FaceCovering} from '../project/faceCoverings';
 import {normal,type Topology} from './polyEdit';
 import {surfaceTexture} from './surfaces';
@@ -51,10 +51,26 @@ export function faceFrame(f:Topology['faces'][number]){
   return {n,right,vertical,center};
 }
 
-export function applyFaceCoverings(mesh:Mesh<BufferGeometry,MeshStandardNodeMaterial>,t:Topology,settings:Record<number,FaceCovering>,images:FaceImage[]=[]){
+// Use the same face-local axes as the shader and drag tool, independent of the camera.
+export function fitImage(face:Topology['faces'][number],image:FaceImage,stretch=false){
+  const {right,vertical,center}=faceFrame(face);
+  let left=Infinity,bottom=Infinity,top=-Infinity,end=-Infinity;
+  for(const {p} of face){
+    const delta=p.clone().sub(center);
+    const u=delta.dot(right)*100,v=delta.dot(vertical)*100;
+    left=Math.min(left,u);end=Math.max(end,u);
+    bottom=Math.min(bottom,v);top=Math.max(top,v);
+  }
+  const w=end-left,h=top-bottom,k=Math.min(w/image.w,h/image.h);
+  const cm=(v:number)=>Math.round(v*10000)/10000;
+  return {width:Math.max(.1,cm(stretch?w:image.w*k)),height:Math.max(.1,cm(stretch?h:image.h*k)),
+    x:cm((left+end)/2),y:cm((bottom+top)/2),angle:0,repeat:false};
+}
+
+export function applyFaceCoverings(mesh:Mesh<BufferGeometry,MeshStandardNodeMaterial>,t:Topology,settings:Record<number,FaceCovering>,images:FaceImage[]=[],tints?:Record<number,string>){
   const used=[...new Set(Object.values(settings).flatMap(c=>c.pattern==='image'?[c.image!]:[]))];
   const g=mesh.geometry,p=g.attributes.position;
-  const uv=new Float32BufferAttribute(p.count*3,3),finish=new Float32BufferAttribute(p.count*2,2);
+  const uv=new Float32BufferAttribute(p.count*3,3),finish=new Float32BufferAttribute(p.count*4,4);
   // Planar projection also works on imported faces without UVs. The base UVs stay intact.
   const frames=new Map<number,{u:Vector3;v:Vector3;center:Vector3;layer:number}>();
   const point=new Vector3();
@@ -73,20 +89,30 @@ export function applyFaceCoverings(mesh:Mesh<BufferGeometry,MeshStandardNodeMate
     for(let j=i;j<i+3;j++){
       point.fromBufferAttribute(p,j).multiply(mesh.scale).sub(frame.center);
       uv.setXYZ(j,point.dot(frame.u)+.5,point.dot(frame.v)+.5,frame.layer);
-      finish.setXY(j,roughness[c.pattern],c.pattern==='metal'?.43:0);
+      finish.setXYZW(j,roughness[c.pattern],c.pattern==='metal'?.43:0,c.repeat===false?1:0,
+        c.pattern==='image'&&!tints?.[id]?1:0);
     }
   }
   g.setAttribute('faceUV',uv);g.setAttribute('faceFinish',finish);
-  const coords=attribute<'vec3'>('faceUV','vec3'),params=attribute<'vec2'>('faceFinish','vec2');
-  const enabled=coords.z.greaterThan(.5);
-  const tile=texture(tiles(),coords.xy).depth(coords.z.round().sub(1).clamp(0,patterns.length-1));
-  const base=enabled.select(vec4(tile),vec4(materialColor));
+  const coords=attribute<'vec3'>('faceUV','vec3'),params=attribute<'vec4'>('faceFinish','vec4');
+  const single=params.z.greaterThan(.5);
+  const inside=coords.x.sub(.5).abs().lessThanEqual(.5).and(coords.y.sub(.5).abs().lessThanEqual(.5));
+  const enabled=coords.z.greaterThan(.5).and(single.not().or(inside));
+  const sampleUV=(w:number,h:number)=>{
+    const edge=vec2(.5/w,.5/h);
+    return single.select(coords.xy.clamp(edge,edge.oneMinus()),coords.xy);
+  };
+  const patternsMap=tiles();
+  const tile=texture(patternsMap,sampleUV(patternsMap.image.width,patternsMap.image.height)).depth(coords.z.round().sub(1).clamp(0,patterns.length-1));
+  // Uploaded images use white vertices unless explicitly tinted. Restore the part tint outside them.
+  const inherited=vec4(materialColor).mul(params.w.greaterThan(.5).select(vec4(color(mesh.userData.partColor),1),vec4(1)));
+  const base=enabled.select(vec4(tile),inherited);
   if(used.length){
     const map=imageTiles(used.map(id=>images[id]));
     g.addEventListener('dispose',()=>map.dispose());
-    const photo=texture(map,coords.xy).depth(coords.z.round().sub(patterns.length+1).max(0));
-    mesh.material.colorNode=coords.z.greaterThan(patterns.length+.5).select(
-      vec4(mix(vec4(materialColor).rgb,photo.rgb,photo.a),1),base);
+    const photo=texture(map,sampleUV(map.image.width,map.image.height)).depth(coords.z.round().sub(patterns.length+1).max(0));
+    mesh.material.colorNode=enabled.and(coords.z.greaterThan(patterns.length+.5)).select(
+      vec4(mix(inherited.rgb,photo.rgb,photo.a),1),base);
   }else mesh.material.colorNode=base;
   mesh.material.roughnessNode=enabled.select(params.x,materialRoughness);
   mesh.material.metalnessNode=enabled.select(params.y,materialMetalness);

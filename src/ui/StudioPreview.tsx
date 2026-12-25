@@ -1,3 +1,4 @@
+import {fitImage} from '../scene/faceCoverings';
 import {coverDrag,type CoverMode} from '../scene/coverDrag';
 import type {FaceCovering} from '../project/faceCoverings';
 import {elementTransform,type ElementMode} from '../scene/elementTransform';
@@ -17,7 +18,7 @@ import {disposePlan} from '../scene/geometry';
 import type {Furniture} from '../project/schema';
 
 export type StudioView='orbit'|'top'|'front'|'side';
-interface Props {coverMode?:CoverMode;place:(value:Record<number,FaceCovering>)=>void;element:ElementMode;multiple:boolean;settings:React.MutableRefObject<ToolSettings|null>;commitSurface:(part:Component)=>void;report:(msg:string)=>void;action?:Action;picks:string[];pick:(ids:string[])=>void;execute:React.MutableRefObject<((options:Options,all:boolean)=>Component)|null>;angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
+interface Props {fit:React.MutableRefObject<((stretch:boolean)=>void)|null>;coverMode?:CoverMode;place:(value:Record<number,FaceCovering>)=>void;element:ElementMode;multiple:boolean;settings:React.MutableRefObject<ToolSettings|null>;commitSurface:(part:Component)=>void;report:(msg:string)=>void;action?:Action;picks:string[];pick:(ids:string[])=>void;execute:React.MutableRefObject<((options:Options,all:boolean)=>Component)|null>;angle:StudioView;snap:boolean;cling:boolean;item:Furniture;ids:number[];select:(i:number,multi:boolean)=>void;mode:TransformControlsMode;apply:(item:Furniture)=>void}
 export function StudioPreview(props:Props){
   const {item,ids,mode,angle}=props;
   const latest=useRef(props);
@@ -124,6 +125,17 @@ export function StudioPreview(props:Props){
       for(const id of picks)paint(id,false);
       if(hover&&!picks.includes(hover))paint(hover,true);
     }
+    latest.current.fit.current=stretch=>{
+      const {item,ids,picks,place}=latest.current;
+      const part=item.components?.[ids[0]];
+      if(!poly||!part?.faceCoverings||!part.faceImages)return;
+      const next={...part.faceCoverings};
+      for(const key of picks){
+        const c=next[+key],face=poly.faces[+key];
+        if(face&&c?.pattern==='image')next[+key]={...c,...fitImage(face,part.faceImages[c.image!],stretch)};
+      }
+      place(next);
+    };
     latest.current.execute.current=(o,all)=>{
       if(!poly||!active)throw Error('Bir parça seçin.');
       const {item,ids,picks}=latest.current;
@@ -664,7 +676,7 @@ export function StudioPreview(props:Props){
       draw();
     }};
     return ()=>{
-      latest.current.execute.current=null;closed=true;view.current=null;cancelAnimationFrame(frame);resize.disconnect();
+      latest.current.fit.current=null;latest.current.execute.current=null;closed=true;view.current=null;cancelAnimationFrame(frame);resize.disconnect();
       abort();clearEdit();
       el.removeEventListener('pointerdown',begin,true);
       el.removeEventListener('pointermove',move,true);

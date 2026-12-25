@@ -35,10 +35,10 @@ export const facePatterns={
   brick:'Tuğla',concrete:'Beton',plaster:'Sıva'
 };
 export type FacePattern=keyof typeof facePatterns|'image';
-export type FaceCovering={pattern:FacePattern;image?:number;width:number;height:number;angle:number;x:number;y:number};
+export type FaceCovering={pattern:FacePattern;repeat?:boolean;image?:number;width:number;height:number;angle:number;x:number;y:number};
 export const defaultPlacement={width:100,height:100,angle:0,x:0,y:0};
 export function validFaceCovering(c:FaceCovering,images?:FaceImage[]){
-  return !!c&&typeof c.pattern==='string'&&(c.pattern==='image'?
+  return !!c&&(c.repeat===undefined||typeof c.repeat==='boolean')&&typeof c.pattern==='string'&&(c.pattern==='image'?
     Number.isInteger(c.image)&&!!images?.[c.image!]:Object.hasOwn(facePatterns,c.pattern))&&
     [c.width,c.height].every(n=>Number.isFinite(n)&&n>=.1&&n<=10000)&&
     [c.x,c.y].every(n=>Number.isFinite(n)&&Math.abs(n)<=10000)&&Number.isFinite(c.angle)&&Math.abs(c.angle)<=360;

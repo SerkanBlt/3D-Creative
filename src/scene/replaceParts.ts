@@ -112,7 +112,7 @@ export function replaceParts(plan:Group,start:number,item:Furniture){
       mesh.userData.partColor='#'+mesh.material.color.getHexString();
       mesh.material.color.set(0xffffff);
       mesh.material.vertexColors=true;
-      if(choice.faceCoverings)applyFaceCoverings(mesh,t,choice.faceCoverings,choice.faceImages);
+      if(choice.faceCoverings)applyFaceCoverings(mesh,t,choice.faceCoverings,choice.faceImages,choice.faceColors);
     }
   }
 }

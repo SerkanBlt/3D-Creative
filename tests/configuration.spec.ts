@@ -522,6 +522,25 @@ test('Görsel kaplamayı yüz üzerinde düzenler, iptal eder ve katalogdan yük
     const sample=(dy:number)=>ctx.getImageData(c.width/2+25,c.height/2+dy,1,1).data;
     return sample(-45)[0]>sample(-45)[2]+30&&sample(45)[2]>sample(45)[0]+30;
   },(await canvas.screenshot()).toString('base64'))).toBe(true);
+  const repeat=field('Tekrarla');
+  await expect(repeat).toBeChecked();
+  await b('Yüzeye yay').click();
+  await expect(field('Yükseklik (cm)')).toHaveValue('75');
+  await expect(repeat).not.toBeChecked();
+  await b('Yüzeye sığdır').click();
+  await expect(field('Genişlik (cm)')).toHaveValue('100');
+  await expect(field('Yükseklik (cm)')).toHaveValue('50');
+  const margin=async()=>page.evaluate(async data=>{
+    const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+    const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+    const ctx=c.getContext('2d')!;ctx.drawImage(img,0,0);
+    const [red,,blue]=ctx.getImageData(c.width/2,c.height*.20,1,1).data;
+    return blue-red;
+  },(await canvas.screenshot()).toString('base64'));
+  await expect.poll(margin).toBeLessThan(30);
+  await repeat.check();
+  await expect.poll(margin).toBeGreaterThan(30);
+  await repeat.uncheck();
   await drag(40,-20,true);
   await expect(field('Yatay (cm)')).toHaveValue('0');
   await drag(40,-20);
@@ -544,6 +563,7 @@ test('Görsel kaplamayı yüz üzerinde düzenler, iptal eder ve katalogdan yük
   await page.locator('.viewport canvas').screenshot();
   await b('Material Studio').click();await front();
   await expect(field('Yüz kaplaması')).toHaveValue('img-0');
+  await expect(repeat).not.toBeChecked();
   await expect(field('Genişlik (cm)')).toHaveValue(width);
   await expect(field('Dönüş (°)')).toHaveValue(angle);
   await expect(field('Yatay (cm)')).toHaveValue(offset);
