@@ -2,11 +2,12 @@ import {useRef,useState,type ChangeEvent} from 'react';
 import {IconButton} from './IconButton';
 import type {importModel} from '../scene/importModel';
 
-export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof importModel>>)=>void;full:boolean}){
+export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof importModel>>['model'],notice?:string)=>void;full:boolean}){
   const ref=useRef<HTMLInputElement>(null),folder=useRef<HTMLInputElement>(null);
   // A glTF waits here until its missing files are selected.
   const waiting=useRef<{main:File;files:File[]}>(undefined);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[incomplete,setIncomplete]=useState(false);
+  const [simplify,setSimplify]=useState(()=>localStorage.getItem('import-simplify')!=='false');
   async function load(e:ChangeEvent<HTMLInputElement>){
     const input=e.currentTarget,picked=[...input.files??[]],folderPicked=input===folder.current;
     if(!picked.length)return;
@@ -22,8 +23,9 @@ export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof imp
       const files=[...previous?.files??[],...picked];
       waiting.current=undefined;
       try{
-        const model=await importModel(main,files);
-        if(input.isConnected)add(model);
+        const {model,triangles:{before,after}}=await importModel(main,files,simplify);
+        const count=(n:number)=>n.toLocaleString('tr-TR');
+        if(input.isConnected)add(model,after<before?'Model sadeleştirildi: '+count(before)+' → '+count(after)+' üçgen':undefined);
       }catch(err){
         if(err instanceof MissingFiles){waiting.current={main,files};setIncomplete(true);}
         throw err;
@@ -37,6 +39,13 @@ export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof imp
     <input hidden multiple ref={ref} type="file" aria-label="3D model dosyası" onChange={load}
       accept=".glb,.gltf,.obj,.stl,.bin,.png,.jpg,.jpeg,.webp,.avif,.ktx2"/>
     <input hidden ref={folder} type="file" webkitdirectory="" aria-label="Model klasörü" onChange={load}/>
+    <label className="import-option" title="300.000 üçgenden büyük modelleri görünümü koruyarak küçültür. Tam ayrıntı için kapatın.">
+      <input type="checkbox" checked={simplify} disabled={busy} onChange={e=>{
+        setSimplify(e.target.checked);
+        localStorage.setItem('import-simplify',String(e.target.checked));
+      }}/>
+      Ağır modelleri sadeleştir
+    </label>
     {error&&<p className="message scene-error" role="alert">{error}
       {incomplete&&<button type="button" className="message-action" disabled={busy||full} onClick={()=>folder.current?.click()}>Model klasörünü seç</button>}
     </p>}

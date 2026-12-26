@@ -189,5 +189,5 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
     }
   }
 
-  return { input, name, error, status: notice.text, noticeId: notice.id, pendingSave, saveName, setSaveName, cancelName, confirmName, openInput, choose, save, startNew };
+  return { input, name, error, status: notice.text, noticeId: notice.id, setStatus, pendingSave, saveName, setSaveName, cancelName, confirmName, openInput, choose, save, startNew };
 }

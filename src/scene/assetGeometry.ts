@@ -1,5 +1,5 @@
-import {Box3,BufferGeometry,Color,DataTexture,DoubleSide,Float32BufferAttribute,LinearFilter,LinearMipmapLinearFilter,Mesh,MeshStandardNodeMaterial,RepeatWrapping,SRGBColorSpace,Vector3,type Group} from 'three/webgpu';
-import {vertices,type ModelAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
+import {Box3,BufferAttribute,BufferGeometry,Color,DataTexture,DoubleSide,Float32BufferAttribute,LinearFilter,LinearMipmapLinearFilter,Mesh,MeshStandardNodeMaterial,RepeatWrapping,SRGBColorSpace,Vector3,type Group} from 'three/webgpu';
+import {partGeometry,type ModelAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
 import {texturePixels} from '../project/modelTextures';
 import type {Furniture} from '../project/schema';
 
@@ -9,7 +9,8 @@ function templates(asset:ModelAsset){
   if(!entry){
     const bounds=new Box3();
     const parts=asset.parts.map(part=>{
-      const g=new BufferGeometry(),v=vertices(part);
+      const g=new BufferGeometry(),{vertices:v,index}=partGeometry(part);
+      if(index)g.setIndex(new BufferAttribute(index.slice(),1));
       for(const [key,offset,n] of [['position',0,3],['normal',3,3],['uv',6,2]] as const){
         const a=new Float32BufferAttribute(v.length/8*n,n);
         for(let i=0;i<a.count;i++)for(let j=0;j<n;j++)a.array[i*n+j]=v[i*8+offset+j];

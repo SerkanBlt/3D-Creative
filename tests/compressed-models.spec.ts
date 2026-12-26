@@ -29,7 +29,9 @@ for(const [name,decoder] of [['draco','draco_decoder.wasm'],['meshopt','basis_tr
 
     const [part]=item.asset.parts,bytes=Buffer.from(part.data,'base64');
     const values=new Float32Array(new Uint8Array(bytes).buffer);
-    expect(values.length/8).toBe(16*16*6);
+    // Neighbouring triangles share the 17 × 17 grid vertices.
+    expect(values.length/8).toBe(17*17);
+    expect(Buffer.from(part.index,'base64').length/2).toBe(16*16*6);
     const center=name==='meshopt'?[3,1,-2]:[0,0,0];
     for(let i=0;i<values.length;i+=8){
       const [x,y,z,nx,ny,nz,u,v]=values.subarray(i,i+8);

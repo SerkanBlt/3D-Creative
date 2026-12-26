@@ -1,8 +1,14 @@
 import {expect,it} from 'vitest';
 import {BoxGeometry,Color,InstancedMesh,Matrix4,Mesh,MeshStandardMaterial,Vector3} from 'three';
-import {vertices} from '../project/modelAsset';
-import {extractModel} from './importModel';
+import {partGeometry,type ModelPart} from '../project/modelAsset';
+import {extractModel,importModel} from './importModel';
 import {findResource,MissingFiles} from './modelFiles';
+
+// Expand shared vertices back into one corner per triangle point.
+function vertices(part:ModelPart){
+  const {vertices:v,index}=partGeometry(part);
+  return index?new Float32Array([...index].flatMap(i=>[...v.subarray(i*8,i*8+8)])):v;
+}
 
 it('tekrarlanan kopyaları konum, ölçek ve aynalamayla tek parçaya açar',async()=>{
   const mesh=new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial({color:'#336699'}),3);
@@ -35,7 +41,7 @@ it('farklı renkli kopyaları renge göre ayırır ve toplam boyutu sınırlar',
   for(let i=0;i<4;i++){mesh.setMatrixAt(i,new Matrix4().makeTranslation(i,0,0));mesh.setColorAt(i,new Color(i%2?'#ff0000':'#0000ff'));}
   const {asset}=await extractModel(mesh,'Renkli');
   expect(asset.parts.map(p=>[p.color,vertices(p).length/8])).toEqual([['#0000ff',72],['#ff0000',72]]);
-  await expect(extractModel(make(60000),'Çok')).rejects.toThrow('çok büyük');
+  await expect(extractModel(make(400000),'Çok')).rejects.toThrow('çok büyük');
 });
 
 it('aynalanmış ve normalsiz modelin yüzlerini dışa bakar tutar',async()=>{
@@ -64,4 +70,14 @@ it('glTF kaynaklarını klasör yoluna, yoksa benzersiz dosya adına göre bulur
   expect(findResource('textures/a.png',main,loose)).toBe(loose[1]);
   expect(findResource('https://example.com/x/a.png',main,loose)).toBe(loose[1]);
   expect(new MissingFiles(['a','b','c','d']).message).toBe('Eksik dosyalar: a, b, c ve 1 dosya daha.');
+});
+
+it('sıfır yüzey normalli STL dosyasında normalleri üçgenlerden hesaplar',async()=>{
+  const bytes=new DataView(new ArrayBuffer(84+50));
+  bytes.setUint32(80,1,true);
+  [0,0,0,1,0,0,0,1,0].forEach((x,i)=>bytes.setFloat32(84+12+i*4,x,true));
+  const {model}=await importModel(new File([bytes.buffer],'yüz.stl'));
+  // STL files use Z as the vertical axis.
+  const v=vertices(model.asset.parts[0]);
+  for(let i=0;i<3;i++)expect(new Vector3().fromArray(v,i*8+3).distanceTo(new Vector3(0,1,0))).toBeLessThan(1e-6);
 });

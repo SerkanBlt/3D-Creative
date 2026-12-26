@@ -443,8 +443,9 @@ export function App() {
                   setOpenPanel(null);
                   openStudio({scene:false,blank:true,item:{id:1,name:'Yeni malzeme',x:0,y:0,z:0,a:0,w:1,h:.75,d:.6,color:'#668975',shape:'box'}});
                 }}/>
-                <ModelImport key={openRevision} full={project.objects.length>=500} add={imported=>{
+                <ModelImport key={openRevision} full={project.objects.length>=500} add={(imported,notice)=>{
                   dispatch({type:'add',imported});setOpenPanel(null);
+                  if(notice)files.setStatus(notice);
                 }}/>
                 {architectureKinds.map(kind => (
                   <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'} disabled={project[kind].length >= 500}

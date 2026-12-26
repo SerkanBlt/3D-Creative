@@ -2,7 +2,7 @@ import {BoxGeometry,Mesh,OrthographicCamera,Vector3} from 'three/webgpu';
 import {expect,it} from 'vitest';
 import {dragMeasure,liveSurface} from './surfaceDrag';
 import {edges,editSurface,topology,type Options} from './polyEdit';
-import {vertices} from '../project/modelAsset';
+import {partGeometry} from '../project/modelAsset';
 
 it.each(['extrude','bevel','inset','loop'] as const)('%s preview matches committed vertices and cancels cleanly',action=>{
   const original=new BoxGeometry(),mesh=new Mesh(original),t=topology(mesh);
@@ -12,7 +12,7 @@ it.each(['extrude','bevel','inset','loop'] as const)('%s preview matches committ
   live.update({...o,amount:.01,slide:0});
   live.update(o);
   const part=editSurface(mesh,{kind:'original'},t,keys,o);
-  const raw=vertices(part.mesh!),positions=mesh.geometry.getAttribute('position');
+  const raw=partGeometry(part.mesh!).vertices,positions=mesh.geometry.getAttribute('position');
   expect(raw.length).toBe(positions.count*8);
   for(let i=0;i<positions.count;i++){
     const pos=new Vector3().fromArray(raw,i*8).add(new Vector3().fromArray(part.offset!));

@@ -1,8 +1,12 @@
 import {Box3,Color,InstancedMesh,LoadingManager,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Vector3,type BufferGeometry,type Object3D,type Texture} from 'three';
-import {pack,validateAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
+import {validateAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
 import {decodeTextures,encodeImage,textureSide,type Source} from '../project/modelTextures';
+import {packMesh,weld,type ModelMesh} from '../project/modelMesh';
 import {loadGltf} from './loadGltf';
 import {maxGltfBytes} from './modelFiles';
+
+// Bounds the memory used before simplification.
+const maxTriangles=4000000;
 
 // KTX2 textures arrive as decoded RGBA levels instead of a drawable image.
 function drawable(map:Texture):Source{
@@ -35,7 +39,7 @@ async function textures(root:Object3D){
   return images;
 }
 
-export async function importModel(file:File,files:File[]=[]){
+export async function importModel(file:File,files:File[]=[],simplify=true){
   const ext=file.name.split('.').pop()?.toLowerCase();
   // Embedded textures shrink on import. OBJ and STL files consist of geometry alone.
   const limit=ext==='glb'||ext==='gltf'?maxGltfBytes:64*1024*1024;
@@ -53,12 +57,15 @@ export async function importModel(file:File,files:File[]=[]){
     root=new OBJLoader(manager).parse(await file.text());
   }else if(ext==='stl'){
     const {STLLoader}=await import('three/addons/loaders/STLLoader.js');
-    root=new Mesh(new STLLoader(manager).parse(await file.arrayBuffer()),new MeshStandardMaterial());
+    const g=new STLLoader(manager).parse(await file.arrayBuffer());
+    // Many exporters write zero facet normals. Derive them from the triangles instead.
+    g.deleteAttribute('normal');
+    root=new Mesh(g,new MeshStandardMaterial());
     root.rotation.x=-Math.PI/2;
   }else throw Error('GLB, glTF, OBJ veya STL seçin.');
-  const model=await extractModel(root,file.name.replace(/\.[^.]+$/,''));
+  const {triangles,...model}=await extractModel(root,file.name.replace(/\.[^.]+$/,''),simplify);
   await decodeTextures([model.asset]);
-  return model;
+  return {model,triangles};
 }
 
 // One part per instance colour keeps large repeated models within the part limit.
@@ -76,10 +83,11 @@ function placements(obj:Mesh){
   return [...groups.values()];
 }
 
-export async function extractModel(root:Object3D,name:string){
+export async function extractModel(root:Object3D,name:string,simplify=false){
   root.updateMatrixWorld(true);
   const bounds=new Box3(),point=new Vector3(),direction=new Vector3(),normals=new Matrix3();
-  const parts:ModelPart[]=[];
+  const parts:(Omit<ModelPart,'data'|'index'>&{mesh:ModelMesh})[]=[];
+  let before=0;
   try{
     const images=await textures(root);
     root.traverseVisible(obj=>{
@@ -91,41 +99,61 @@ export async function extractModel(root:Object3D,name:string){
       const count=g.index?.count??position.count;
       const groups=Array.isArray(obj.material)&&g.groups.length?g.groups:[{start:0,count,materialIndex:0}];
       const placed=placements(obj);
+      const slots=new Int32Array(position.count);
       for(const group of groups)for(const {color,matrices} of placed){
         if(!group.count)continue;
-        if(group.count%3||group.count*matrices.length>2100000||group.start+group.count>count)throw Error('Geçersiz veya çok büyük model parçası.');
+        if(group.count%3||group.start+group.count>count)throw Error('Geçersiz model parçası.');
+        before+=group.count/3*matrices.length;
+        if(before>maxTriangles)throw Error('Model çok büyük. En fazla 4 milyon üçgen içe aktarılabilir.');
         const m:MeshStandardMaterial=Array.isArray(obj.material)?obj.material[group.materialIndex??0]:obj.material;
-        const data=new Float32Array(group.count*matrices.length*8);
+        // Transform each vertex once per copy and keep the sharing from the source.
+        const used:number[]=[],corners=new Uint32Array(group.count);
+        slots.fill(-1);
+        for(let i=0;i<group.count;i++){
+          const j=g.index?.getX(group.start+i)??group.start+i;
+          if(slots[j]<0){slots[j]=used.length;used.push(j);}
+          corners[i]=slots[j];
+        }
+        const data=new Float32Array(used.length*matrices.length*8),index=new Uint32Array(group.count*matrices.length);
         m.map?.updateMatrix();
         const e=m.map?.matrix.elements;
-        let k=0;
+        let k=0,n=0;
         for(const matrix of matrices){
+          const offset=k/8;
           const reverse=matrix.determinant()<0;
           normals.getNormalMatrix(matrix);
-          for(let i=0;i<group.count;i++,k+=8){
-            const offset=group.start+i+(reverse?[0,1,-1][i%3]:0);
-            const j=g.index?.getX(offset)??offset;
+          for(let i=0;i<group.count;i++)index[n++]=offset+corners[i+(reverse?[0,1,-1][i%3]:0)];
+          for(const j of used){
             // Transform copies because quantized attributes cannot hold the results.
             point.fromBufferAttribute(position,j).applyMatrix4(matrix);
             direction.fromBufferAttribute(normal,j).applyNormalMatrix(normals);
             bounds.expandByPoint(point);
             const u=uv?.getX(j)??0,v=uv?.getY(j)??0;
+            // Adding zero turns -0 into 0 so equal corners compare equal.
             data.set([point.x,point.y,point.z,direction.x,direction.y,direction.z,
-              e?e[0]*u+e[3]*v+e[6]:u,e?e[1]*u+e[4]*v+e[7]:v],k);
+              e?e[0]*u+e[3]*v+e[6]:u,e?e[1]*u+e[4]*v+e[7]:v].map(x=>x+0),k);
+            k+=8;
           }
         }
-        parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),data:pack(new Uint8Array(data.buffer)),
+        parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),mesh:weld({data,index}),
           color:'#'+(m.color??new Color()).clone().multiply(color).getHexString(),roughness:m.roughness??.7,metalness:m.metalness??0,
           opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
       }
     });
-    const asset={parts};
+    if(parts.length>500)throw Error('Model 1 ile 500 arasında parça içermeli.');
+    let meshes=parts.map(p=>p.mesh);
+    if(simplify){
+      const {simplifyModel}=await import('./simplifyModel');
+      meshes=await simplifyModel(parts.map(p=>({mesh:p.mesh,textured:!!p.image})));
+    }
+    const asset={parts:parts.map(({mesh:_,...part},i):ModelPart=>({...part,...packMesh(meshes[i])}))};
     validateAsset(asset);
     const size=bounds.getSize(new Vector3()),max=Math.max(size.x,size.y,size.z);
     if(!max)throw Error('Modelin ölçüleri geçersiz.');
     const scale=max>10?1/max:max<.05?1/max:1;
     const dim=(n:number)=>Math.min(10,Math.max(.05,Math.round(n*scale*1000)/1000));
-    return {asset,w:dim(size.x),d:dim(size.z),h:dim(size.y),name,color:'#ffffff'};
+    return {asset,w:dim(size.x),d:dim(size.z),h:dim(size.y),name,color:'#ffffff',
+      triangles:{before,after:meshes.reduce((sum,m)=>sum+m.index.length/3,0)}};
   }finally{
     root.traverse(obj=>{
       if(!(obj instanceof Mesh))return;

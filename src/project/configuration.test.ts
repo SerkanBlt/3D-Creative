@@ -44,7 +44,7 @@ it('harici geometriyi dönüşümleriyle birlikte JSON içinde tutar',async()=>{
   expect(loaded.objects[0].w).toBe(3);
   const plan=createPlan(loaded);
   expect(plan.children.length).toBe(2);
-  expect((plan.children[0] as Mesh).geometry.attributes.position.count).toBe(36);
+  expect((plan.children[0] as Mesh).geometry.index!.count).toBe(36);
   disposePlan(plan);
   loaded.objects[0].asset!.parts[0].data='@@@@';
   expect(()=>parseProject(serializeProject(loaded))).toThrow();

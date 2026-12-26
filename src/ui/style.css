@@ -410,6 +410,8 @@ aside li svg { color: var(--muted); }
 .scene-popup p { margin: .45rem 0 0; color: var(--muted); }
 .scene-popup .quick-add { flex-wrap: wrap; margin-bottom: .6rem; }
 .quick-add .scene-error { position: static; order: 1; flex-basis: 100%; margin: 0; }
+.import-option { order: 1; flex-basis: 100%; display: flex; align-items: center; gap: .4rem; color: var(--muted); }
+.import-option input { margin: 0; accent-color: var(--accent); }
 .panel-search { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .55rem; }
 .panel-search :is(input, select) {
   width: 100%;
