@@ -4,6 +4,7 @@
 export type ModelImage={w:number;h:number}&({src:string}|{rgba:string});
 export type ModelPart={name:string;data:string;index?:string;color:string;roughness:number;metalness:number;opacity:number;image?:ModelImage};
 export type ModelAsset={parts:ModelPart[]};
+export const maxParts=500;
 export function pack(bytes:Uint8Array){
   let binary='';
   for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
@@ -34,7 +35,7 @@ export function partGeometry(part:ModelPart):Geometry{
 }
 const checked=new WeakSet<ModelPart>();
 export function validateAsset(asset:ModelAsset){
-  if(!asset||!Array.isArray(asset.parts)||!asset.parts.length||asset.parts.length>500)throw Error('Model 1 ile 500 arasında parça içermeli.');
+  if(!asset||!Array.isArray(asset.parts)||!asset.parts.length||asset.parts.length>maxParts)throw Error('Model 1 ile 500 arasında parça içermeli.');
   let bytes=0;
   const images=new Set<ModelImage>();
   for(const p of asset.parts){

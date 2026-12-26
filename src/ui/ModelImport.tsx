@@ -23,9 +23,11 @@ export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof imp
       const files=[...previous?.files??[],...picked];
       waiting.current=undefined;
       try{
-        const {model,triangles:{before,after}}=await importModel(main,files,simplify);
+        const {model,triangles,pieces}=await importModel(main,files,simplify);
         const count=(n:number)=>n.toLocaleString('tr-TR');
-        if(input.isConnected)add(model,after<before?'Model sadeleştirildi: '+count(before)+' → '+count(after)+' üçgen':undefined);
+        const notice=[triangles.after<triangles.before&&'Model sadeleştirildi: '+count(triangles.before)+' → '+count(triangles.after)+' üçgen',
+          pieces.after<pieces.before&&'Küçük parçalar birleştirildi: '+count(pieces.before)+' → '+count(pieces.after)+' parça'].filter(Boolean).join(' · ');
+        if(input.isConnected)add(model,notice||undefined);
       }catch(err){
         if(err instanceof MissingFiles){waiting.current={main,files};setIncomplete(true);}
         throw err;

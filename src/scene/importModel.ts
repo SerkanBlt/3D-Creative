@@ -1,8 +1,9 @@
 import {Box3,Color,InstancedMesh,LoadingManager,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Vector3,type BufferGeometry,type Object3D,type Texture} from 'three';
-import {validateAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
+import {validateAsset,type ModelImage} from '../project/modelAsset';
 import {decodeTextures,encodeImage,textureSide,type Source} from '../project/modelTextures';
-import {packMesh,weld,type ModelMesh} from '../project/modelMesh';
+import {packMesh,weld} from '../project/modelMesh';
 import {loadGltf} from './loadGltf';
+import {mergeParts,type MeshPart} from './mergeParts';
 import {maxGltfBytes} from './modelFiles';
 
 // Bounds the memory used before simplification.
@@ -63,12 +64,12 @@ export async function importModel(file:File,files:File[]=[],simplify=true){
     root=new Mesh(g,new MeshStandardMaterial());
     root.rotation.x=-Math.PI/2;
   }else throw Error('GLB, glTF, OBJ veya STL seçin.');
-  const {triangles,...model}=await extractModel(root,file.name.replace(/\.[^.]+$/,''),simplify);
+  const {triangles,pieces,...model}=await extractModel(root,file.name.replace(/\.[^.]+$/,''),simplify);
   await decodeTextures([model.asset]);
-  return {model,triangles};
+  return {model,triangles,pieces};
 }
 
-// One part per instance colour keeps large repeated models within the part limit.
+// One part per instance colour keeps large repeated models compact.
 function placements(obj:Mesh){
   if(!(obj instanceof InstancedMesh))return [{color:new Color(),matrices:[obj.matrixWorld]}];
   const groups=new Map<string,{color:Color;matrices:Matrix4[]}>();
@@ -86,8 +87,8 @@ function placements(obj:Mesh){
 export async function extractModel(root:Object3D,name:string,simplify=false){
   root.updateMatrixWorld(true);
   const bounds=new Box3(),point=new Vector3(),direction=new Vector3(),normals=new Matrix3();
-  const parts:(Omit<ModelPart,'data'|'index'>&{mesh:ModelMesh})[]=[];
-  let before=0;
+  let parts:MeshPart[]=[];
+  let before=0,slots=new Int32Array(0);
   try{
     const images=await textures(root);
     root.traverseVisible(obj=>{
@@ -99,7 +100,8 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
       const count=g.index?.count??position.count;
       const groups=Array.isArray(obj.material)&&g.groups.length?g.groups:[{start:0,count,materialIndex:0}];
       const placed=placements(obj);
-      const slots=new Int32Array(position.count);
+      // Many meshes can use slices of one large vertex buffer, so reuse the lookup.
+      if(slots.length<position.count)slots=new Int32Array(position.count).fill(-1);
       for(const group of groups)for(const {color,matrices} of placed){
         if(!group.count)continue;
         if(group.count%3||group.start+group.count>count)throw Error('Geçersiz model parçası.');
@@ -108,12 +110,12 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
         const m:MeshStandardMaterial=Array.isArray(obj.material)?obj.material[group.materialIndex??0]:obj.material;
         // Transform each vertex once per copy and keep the sharing from the source.
         const used:number[]=[],corners=new Uint32Array(group.count);
-        slots.fill(-1);
         for(let i=0;i<group.count;i++){
           const j=g.index?.getX(group.start+i)??group.start+i;
           if(slots[j]<0){slots[j]=used.length;used.push(j);}
           corners[i]=slots[j];
         }
+        for(const j of used)slots[j]=-1;
         const data=new Float32Array(used.length*matrices.length*8),index=new Uint32Array(group.count*matrices.length);
         m.map?.updateMatrix();
         const e=m.map?.matrix.elements;
@@ -140,20 +142,23 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
           opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
       }
     });
-    if(parts.length>500)throw Error('Model 1 ile 500 arasında parça içermeli.');
-    let meshes=parts.map(p=>p.mesh);
     if(simplify){
       const {simplifyModel}=await import('./simplifyModel');
-      meshes=await simplifyModel(parts.map(p=>({mesh:p.mesh,textured:!!p.image})));
+      const meshes=await simplifyModel(parts.map(p=>({mesh:p.mesh,textured:!!p.image})));
+      parts=parts.map((p,i)=>({...p,mesh:meshes[i]}));
     }
-    const asset={parts:parts.map(({mesh:_,...part},i):ModelPart=>({...part,...packMesh(meshes[i])}))};
+    // Simplify first so the error limit follows the size of each original part.
+    const count=parts.length;
+    parts=mergeParts(parts);
+    const asset={parts:parts.map(({mesh,...part})=>({...part,...packMesh(mesh)}))};
     validateAsset(asset);
     const size=bounds.getSize(new Vector3()),max=Math.max(size.x,size.y,size.z);
     if(!max)throw Error('Modelin ölçüleri geçersiz.');
     const scale=max>10?1/max:max<.05?1/max:1;
     const dim=(n:number)=>Math.min(10,Math.max(.05,Math.round(n*scale*1000)/1000));
     return {asset,w:dim(size.x),d:dim(size.z),h:dim(size.y),name,color:'#ffffff',
-      triangles:{before,after:meshes.reduce((sum,m)=>sum+m.index.length/3,0)}};
+      pieces:{before:count,after:parts.length},
+      triangles:{before,after:parts.reduce((sum,p)=>sum+p.mesh.index.length/3,0)}};
   }finally{
     root.traverse(obj=>{
       if(!(obj instanceof Mesh))return;

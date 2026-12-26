@@ -4,7 +4,6 @@ import {identify,weld,type ModelMesh} from '../project/modelMesh';
 export const triangleBudget=300000;
 // Largest allowed deviation, relative to the size of each part.
 const maxError=.01;
-const smallPart=500;
 
 // Flat shaded scans and STL files share no corners. Smooth them across soft
 // edges first, otherwise every triangle edge would block the simplifier.
@@ -67,14 +66,19 @@ export async function simplifyModel(parts:{mesh:ModelMesh;textured:boolean}[],bu
   const total=parts.reduce((n,p)=>n+triangles(p.mesh),0);
   if(total<=budget)return parts.map(p=>p.mesh);
   await MeshoptSimplifier.ready;
+  // Models with thousands of parts need a lower threshold to reach the budget.
+  const smallPart=Math.min(500,Math.max(20,Math.floor(budget/parts.length)));
   const small=parts.reduce((n,p)=>n+(triangles(p.mesh)<=smallPart?triangles(p.mesh):0),0);
   const ratio=Math.max(.02,(budget-small)/(total-small));
   const result:ModelMesh[]=[];
+  let resumed=performance.now();
   for(const {mesh,textured} of parts){
     const count=triangles(mesh);
     result.push(count<=smallPart?mesh:reduce(mesh,Math.max(smallPart,Math.floor(count*ratio)),textured));
-    // Let the progress indicator move between parts.
+    // Let the progress indicator move.
+    if(performance.now()-resumed<30)continue;
     await new Promise(resolve=>setTimeout(resolve));
+    resumed=performance.now();
   }
   return result;
 }
