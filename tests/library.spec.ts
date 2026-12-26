@@ -41,6 +41,7 @@ async function save(page:Page){
 }
 const open=(page:Page,text:string)=>page.getByLabel('Proje dosyası').setInputFiles({name:'kayit.json',mimeType:'application/json',buffer:Buffer.from(text)});
 const rows=(page:Page)=>page.locator('.library-item');
+const thumbs=(page:Page)=>page.locator('.library-thumb');
 
 test('kütüphanede arar, modeli tek adımda ekler ve referans olarak kaydeder',async({page},info)=>{
   const errors:string[]=[];
@@ -55,7 +56,7 @@ test('kütüphanede arar, modeli tek adımda ekler ve referans olarak kaydeder',
   await page.getByLabel('Markalı ürünleri göster').uncheck();
   await page.getByLabel('Kütüphanede ara').fill('rack composition');
   await page.getByLabel('Kütüphane kaynağı').selectOption('simready');
-  await expect(rows(page).first().locator('img')).toBeVisible();
+  await expect(thumbs(page).first().locator('img')).toBeVisible();
   await page.screenshot({path:info.outputPath('panel.png')});
   const title=(await rows(page).first().getAttribute('aria-label'))!.replace(/ ekle$/,'');
   await rows(page).first().click();
@@ -187,4 +188,46 @@ test('metal ve pürüzlülük dokusunun ortalamasını kullanır',async({page})=
   const [part]=JSON.parse(await save(page)).objects[0].asset.parts;
   expect(part.metalness).toBeCloseTo(.5,1);
   expect(part.roughness).toBeCloseTo(.6,1);
+});
+
+for(const touch of [false,true])test.describe(touch?'dokunmatik':'fare',()=>{
+  test.use(touch?{hasTouch:true,viewport:{width:420,height:850}}:{});
+  test('resim büyük hâlini açar, metin modeli ekler',async({page},info)=>{
+    const {models}=await openLibrary(page);
+    await page.getByLabel('Kütüphanede ara').fill('sofa');
+    const thumb=thumbs(page).first(),preview=page.locator('.library-preview');
+    await expect(thumb.locator('img')).toBeVisible();
+    if(touch)await thumb.tap();
+    else await thumb.hover();
+    await expect(preview).toBeVisible();
+    const box=(await preview.boundingBox())!,size=page.viewportSize()!;
+    expect(box.width).toBeGreaterThan(250);
+    expect(box.x>=0&&box.y>=0&&box.x+box.width<=size.width&&box.y+box.height<=size.height).toBe(true);
+    await page.screenshot({path:info.outputPath('preview.png')});
+    if(touch){
+      await thumb.tap();
+      await expect(preview).toHaveCount(0);
+      await thumb.tap();
+    }else{
+      await thumb.click();
+      await expect(preview).toBeVisible();
+    }
+    expect(models).toHaveLength(0);
+    if(touch)await rows(page).first().tap();
+    else await rows(page).first().click();
+    await expect(preview).toHaveCount(0);
+    await expect(page.locator('.property-name-label')).toBeVisible();
+    expect(models).toHaveLength(1);
+    if(touch)return;
+    await thumb.focus();
+    await page.keyboard.press('Enter');
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await expect(rows(page).first()).toBeVisible();
+    await page.mouse.move(size.width-5,size.height-5);
+    // The picture can be dragged into the scene as well.
+    await thumb.dragTo(page.locator('.viewport'),{targetPosition:{x:600,y:400}});
+    await expect.poll(async()=>JSON.parse(await save(page)).objects.length).toBe(2);
+  });
 });

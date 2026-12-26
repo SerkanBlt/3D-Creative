@@ -1,4 +1,5 @@
-import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {useDeferredValue,useEffect,useMemo,useRef,useState,type ButtonHTMLAttributes,type DragEvent} from 'react';
 import {isBranded,loadCatalog,searchCatalog,type LibraryItem} from '../library/catalog';
 import {license,reencoded} from '../library/credits';
 import {cacheKey,sources,type LibraryRef,type Source} from '../library/sources';
@@ -8,8 +9,33 @@ import {libraryDragType} from './libraryDrag';
 import {askConfirm,errorText} from './messages';
 
 const rowHeight=60;
-function Thumb({item}:{item:LibraryItem}){
-  const [url,setUrl]=useState<string>();
+type Place={left:number;top:number;width:number};
+// Next to the panel when there is room, otherwise above or below the row.
+function previewPlace(thumb:HTMLElement):Place{
+  const row=thumb.getBoundingClientRect(),panel=thumb.closest('.scene-popup')!.getBoundingClientRect();
+  const width=Math.min(340,innerWidth-16,innerHeight-80),height=width+64;
+  const clamp=(value:number,size:number,room:number)=>Math.max(8,Math.min(value,room-size-8));
+  if(panel.right+8+width+8<=innerWidth)return {left:panel.right+8,top:clamp(row.top+row.height/2-height/2,height,innerHeight),width};
+  return {left:clamp((innerWidth-width)/2,width,innerWidth),width,
+    top:clamp(row.bottom+8+height<=innerHeight?row.bottom+8:row.top-height-8,height,innerHeight)};
+}
+
+function Thumb({item,drag}:{item:LibraryItem;drag:Pick<ButtonHTMLAttributes<HTMLButtonElement>,'draggable'|'onDragStart'>}){
+  const [url,setUrl]=useState<string>(),[place,setPlace]=useState<Place>();
+  const button=useRef<HTMLButtonElement>(null),open=!!place;
+  const show=()=>setPlace(previewPlace(button.current!)),hide=()=>setPlace(undefined);
+  useEffect(()=>{
+    if(!open)return;
+    const outside=(e:PointerEvent)=>{if(!button.current?.contains(e.target as Node))hide();};
+    document.addEventListener('pointerdown',outside);
+    window.addEventListener('scroll',hide,true);
+    window.addEventListener('resize',hide);
+    return ()=>{
+      document.removeEventListener('pointerdown',outside);
+      window.removeEventListener('scroll',hide,true);
+      window.removeEventListener('resize',hide);
+    };
+  },[open]);
   const key=cacheKey(item);
   useEffect(()=>{
     const controller=new AbortController();
@@ -23,7 +49,17 @@ function Thumb({item}:{item:LibraryItem}){
       if(address)URL.revokeObjectURL(address);
     };
   },[key]);
-  return <span className="library-thumb">{url?<img src={url} alt="" draggable={false}/>:<Icon name="cube"/>}</span>;
+  return <button type="button" className="library-thumb" ref={button} aria-label={item.title+' · Büyük resim'} aria-expanded={open}
+    onPointerEnter={e=>{if(e.pointerType==='mouse'&&!e.buttons)show();}} onPointerLeave={e=>{if(e.pointerType==='mouse')hide();}}
+    // The mouse already opened the picture by hovering. Touch and keyboard open and close it.
+    onClick={e=>{if(open&&(e.nativeEvent as PointerEvent).pointerType!=='mouse')hide();else show();}}
+    onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();hide();}}} onBlur={hide}
+    draggable={drag.draggable} onDragStart={e=>{hide();drag.onDragStart?.(e);}}>
+    {url?<img src={url} alt="" draggable={false}/>:<Icon name="cube"/>}
+    {place&&url&&createPortal(<span className="library-preview" style={place}>
+      <img src={url} alt={item.title}/><span>{item.title}</span>
+    </span>,document.fullscreenElement??document.body)}
+  </button>;
 }
 
 function CacheSettings({active}:{active:boolean}){
@@ -98,18 +134,20 @@ export function LibraryPanel({active,full,busy,embed,setEmbed,add,showAbout}:{
       <div style={{height:matches.length*rowHeight,position:'relative'}}>
         {matches.slice(first,last).map((item,i)=>{
           const key=cacheKey(item),loading=busy.has(key);
-          return <button key={key} type="button" className="library-item" disabled={full||loading} aria-label={item.title+' ekle'} aria-busy={loading||undefined}
-            title={item.title+' · '+item.triangles.toLocaleString('tr-TR')+' üçgen · Tıklayın veya sahneye sürükleyin'}
-            style={{top:(first+i)*rowHeight,height:rowHeight}} draggable={!full&&!loading} onClick={()=>add(item)}
-            onDragStart={e=>{
-              e.dataTransfer.setData(libraryDragType,JSON.stringify(item));
-              e.dataTransfer.effectAllowed='copy';
-            }}>
-            <Thumb item={item}/>
-            <span className="library-text"><span className="library-title">{item.title}</span>
-              <small>{[item.category,item.brand??sources[item.source].author].join(' · ')}</small></span>
-            {loading&&<span className="icon-spinner" aria-hidden="true"/>}
-          </button>;
+          const drag={draggable:!full&&!loading,onDragStart:(e:DragEvent)=>{
+            e.dataTransfer.setData(libraryDragType,JSON.stringify(item));
+            e.dataTransfer.effectAllowed='copy';
+          }};
+          return <div key={key} className="library-row" style={{top:(first+i)*rowHeight,height:rowHeight}}>
+            <Thumb item={item} drag={drag}/>
+            <button type="button" className="library-item" disabled={full||loading} aria-label={item.title+' ekle'} aria-busy={loading||undefined}
+              title={item.title+' · '+item.triangles.toLocaleString('tr-TR')+' üçgen · Tıklayın veya sahneye sürükleyin'}
+              onClick={()=>add(item)} {...drag}>
+              <span className="library-text"><span className="library-title">{item.title}</span>
+                <small>{[item.category,item.brand??sources[item.source].author].join(' · ')}</small></span>
+              {loading&&<span className="icon-spinner" aria-hidden="true"/>}
+            </button>
+          </div>;
         })}
       </div>
     </div>

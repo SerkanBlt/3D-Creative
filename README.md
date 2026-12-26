@@ -80,7 +80,7 @@ Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. Sah
 
 ## Model kütüphanesi
 
-**Yeni Malzeme** panelindeki **Model Kütüphanesi** sekmesi, Hugging Face üzerindeki üç açık setten 11.578 modeli arayıp sahneye eklemenizi sağlar. Modele tıklayın veya modeli sahneye sürükleyin.
+**Yeni Malzeme** panelindeki **Model Kütüphanesi** sekmesi, Hugging Face üzerindeki üç açık setten 11.578 modeli arayıp sahneye eklemenizi sağlar. Modelin adına tıklayın veya modeli sahneye sürükleyin. Resmin üzerine gelince ya da resme dokununca büyük hâli açılır.
 
 - Model listesi `src/library/catalog.json` dosyasındadır ve sekme ilk açıldığında yüklenir. Modeller ve küçük resimler depoda bulunmaz; seçilince `codepawl/abo-glb`, `codepawl/scanned-objects-glb` ve `codepawl/simready-glb` setlerinin sabit bir sürümünden indirilir.
 - Listeyi yenilemek için `scripts/library-catalog.mjs` içindeki sürümleri güncelleyip `node scripts/library-catalog.mjs` çalıştırın. Eski projeler kendi sürümlerini kullanmayı sürdürür.
