@@ -61,7 +61,7 @@ export async function importModel(file:File,files:File[]=[],simplify=true){
     const g=new STLLoader(manager).parse(await file.arrayBuffer());
     // Many exporters write zero facet normals. Derive them from the triangles instead.
     g.deleteAttribute('normal');
-    root=new Mesh(g,new MeshStandardMaterial());
+    root=new Mesh(g,new MeshStandardMaterial({vertexColors:!!g.attributes.color}));
     root.rotation.x=-Math.PI/2;
   }else throw Error('GLB, glTF, OBJ veya STL seçin.');
   const {triangles,pieces,...model}=await extractModel(root,file.name.replace(/\.[^.]+$/,''),simplify);
@@ -86,7 +86,7 @@ function placements(obj:Mesh){
 
 export async function extractModel(root:Object3D,name:string,simplify=false){
   root.updateMatrixWorld(true);
-  const bounds=new Box3(),point=new Vector3(),direction=new Vector3(),normals=new Matrix3();
+  const bounds=new Box3(),point=new Vector3(),direction=new Vector3(),tint=new Color(),normals=new Matrix3();
   let parts:MeshPart[]=[];
   let before=0,slots=new Int32Array(0);
   try{
@@ -117,6 +117,7 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
         }
         for(const j of used)slots[j]=-1;
         const data=new Float32Array(used.length*matrices.length*8),index=new Uint32Array(group.count*matrices.length);
+        const vertexColor=m.vertexColors?g.attributes.color:undefined,colors=vertexColor&&new Uint32Array(used.length*matrices.length);
         m.map?.updateMatrix();
         const e=m.map?.matrix.elements;
         let k=0,n=0;
@@ -130,6 +131,7 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
             point.fromBufferAttribute(position,j).applyMatrix4(matrix);
             direction.fromBufferAttribute(normal,j).applyNormalMatrix(normals);
             bounds.expandByPoint(point);
+            if(colors)colors[k/8]=tint.fromBufferAttribute(vertexColor!,j).getHex();
             const u=uv?.getX(j)??0,v=uv?.getY(j)??0;
             // Adding zero turns -0 into 0 so equal corners compare equal.
             data.set([point.x,point.y,point.z,direction.x,direction.y,direction.z,
@@ -137,7 +139,7 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
             k+=8;
           }
         }
-        parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),mesh:weld({data,index}),
+        parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),mesh:weld({data,index,colors}),
           color:'#'+(m.color??new Color()).clone().multiply(color).getHexString(),roughness:m.roughness??.7,metalness:m.metalness??0,
           opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
       }

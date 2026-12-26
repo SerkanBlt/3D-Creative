@@ -1,3 +1,4 @@
+import { errorText } from './messages';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { formatMeasurement } from '../project/precision';
 import { useLiveProperties } from './liveProperties';
@@ -67,7 +68,8 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
   }
 
   function save(form: HTMLFormElement, field: string) {
-    if (!form.checkValidity()) return;
+    // checkValidity would show a message for another field while this one is edited.
+    if (form.matches(':invalid')) return;
     const data = new FormData(form);
     try {
       apply(Object.fromEntries(fields.map(([key]) => [
@@ -75,7 +77,7 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
       ])), data, field);
       setError('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Öğe güncellenemedi.');
+      setError(errorText(cause, 'Öğe güncellenemedi.'));
     }
   }
 

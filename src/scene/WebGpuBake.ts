@@ -3,7 +3,17 @@ import {bakeAtlas,bakeFaceMask,type BakeInput} from './bakeAtlas';
 import shader from './irradiance.wgsl?raw';
 
 type LightMap={pixels:Uint8Array<ArrayBuffer>;size:number;uv:number[]};
-let cache:{key:string;map:LightMap}|undefined;
+let cache:{input:BakeInput;map:LightMap}|undefined;
+function same(a:unknown,b:unknown):boolean{
+  if(typeof a!=='object'||typeof b!=='object'||!a||!b)return a===b;
+  const keys=Object.keys(a);
+  if(Array.isArray(a)&&Array.isArray(b)){
+    if(a.length!==b.length)return false;
+    for(let i=0;i<a.length;i++)if(a[i]!==b[i]&&!same(a[i],b[i]))return false;
+    return true;
+  }
+  return keys.length===Object.keys(b).length&&keys.every(k=>same(a[k as keyof typeof a],b[k as keyof typeof b]));
+}
 
 import {DataTexture,MeshBasicNodeMaterial,QuadMesh,RenderTarget} from 'three/webgpu';
 import {Fn,texture,uv,uniform,vec2,vec3,vec4,float} from 'three/tsl';
@@ -56,14 +66,15 @@ async function denoise(pixels:Uint8Array<ArrayBuffer>,atlas:ReturnType<typeof ba
 export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:((map:LightMap)=>void)|undefined,
   progress:(label:string)=>void){
   signal.throwIfAborted();
-  const key=JSON.stringify(input);
-  if(cache?.key===key)return cache.map;
+  if(cache&&same(cache.input,input))return cache.map;
   progress('GPU aranıyor');
   const adapter=await navigator.gpu?.requestAdapter();
   if(!adapter)throw new Error('WebGPU kullanılamıyor. HTTPS ve donanım hızlandırmasını kontrol edin.');
   signal.throwIfAborted();
   progress('GPU başlatılıyor');
-  const device=await adapter.requestDevice();
+  const device=await adapter.requestDevice({requiredLimits:{
+    // Default limits hold about two million triangles.
+    maxBufferSize:adapter.limits?.maxBufferSize,maxStorageBufferBindingSize:adapter.limits?.maxStorageBufferBindingSize}});
   let stopped=false;
   const stop=()=>{
     if(stopped)return;
@@ -156,7 +167,7 @@ export async function webGpuBake(input:BakeInput,signal:AbortSignal,preview:((ma
     preview?.(await render(4));
     const map=await render(24);
     signal.throwIfAborted();
-    cache={key,map};
+    cache={input,map};
     return map;
   }finally{
     signal.removeEventListener('abort',stop);

@@ -1,4 +1,4 @@
-import {Box3,Mesh,Vector3,type BufferGeometry,type Group,type Scene} from 'three/webgpu';
+import {Box3,Color,Mesh,Vector3,type BufferGeometry,type Group,type MeshStandardNodeMaterial,type Scene} from 'three/webgpu';
 import {buildBvh} from './bakeAtlas';
 
 function equal(a:ArrayLike<number>,b:ArrayLike<number>){
@@ -12,6 +12,20 @@ function equal(a:ArrayLike<number>,b:ArrayLike<number>){
 export function transportScene(plan:Group|Scene){
   const faces:number[]=[],portals:number[]=[],instances:number[]=[],local:number[]=[],bounds:Box3[]=[];
   const groups=new Map<string,{g:BufferGeometry;root:number;box:Box3}[]>();
+  const tints=new Map<BufferGeometry,Color>();
+  // Bounce light uses one colour per instance, so average the vertex colours.
+  const tint=(mesh:Mesh<BufferGeometry,MeshStandardNodeMaterial>)=>{
+    const colors=mesh.material.vertexColors&&mesh.geometry.getAttribute('color');
+    if(!colors)return mesh.material.color;
+    let mean=tints.get(mesh.geometry);
+    if(!mean){
+      mean=new Color(0,0,0);
+      const sample=new Color();
+      for(let i=0;i<colors.count;i++)mean.add(sample.fromBufferAttribute(colors,i));
+      tints.set(mesh.geometry,mean.multiplyScalar(1/colors.count));
+    }
+    return mean.clone().multiply(mesh.material.color);
+  };
   const a=new Vector3(),b=new Vector3(),c=new Vector3(),cross=new Vector3();
   for(const mesh of plan.children){
     if(!(mesh instanceof Mesh)||!mesh.visible)continue;
@@ -47,7 +61,7 @@ export function transportScene(plan:Group|Scene){
       group.push(model);groups.set(key,group);
     }
     bounds.push(model.box.clone().applyMatrix4(mesh.matrixWorld));
-    instances.push(...mesh.matrixWorld.clone().invert().elements,...mesh.material.color,model.root);
+    instances.push(...mesh.matrixWorld.clone().invert().elements,...tint(mesh),model.root);
   }
   if(!bounds.length)throw new Error('İzlenecek opak yüzey yok.');
   return {faces:new Float32Array(faces),nodes:buildBvh(bounds,bounds.map((_,i)=>i)),

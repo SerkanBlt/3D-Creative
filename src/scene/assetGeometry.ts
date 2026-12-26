@@ -3,19 +3,25 @@ import {partGeometry,type ModelAsset,type ModelImage,type ModelPart} from '../pr
 import {texturePixels} from '../project/modelTextures';
 import type {Furniture} from '../project/schema';
 
+const linear=Float32Array.from({length:256},(_,i)=>new Color().setRGB(i/255,0,0,SRGBColorSpace).r);
+// Colours stored in the model, without the face paint from Material Studio.
+export const modelColors=(mesh:Mesh):BufferAttribute|undefined=>
+  'modelColors' in mesh.userData?mesh.userData.modelColors:mesh.geometry.getAttribute('color') as BufferAttribute|undefined;
+
 const cached=new WeakMap<ModelAsset,{bounds:Box3;parts:BufferGeometry[]}>();
 function templates(asset:ModelAsset){
   let entry=cached.get(asset);
   if(!entry){
     const bounds=new Box3();
     const parts=asset.parts.map(part=>{
-      const g=new BufferGeometry(),{vertices:v,index}=partGeometry(part);
+      const g=new BufferGeometry(),{vertices:v,index,colors}=partGeometry(part);
       if(index)g.setIndex(new BufferAttribute(index.slice(),1));
       for(const [key,offset,n] of [['position',0,3],['normal',3,3],['uv',6,2]] as const){
         const a=new Float32BufferAttribute(v.length/8*n,n);
         for(let i=0;i<a.count;i++)for(let j=0;j<n;j++)a.array[i*n+j]=v[i*8+offset+j];
         g.setAttribute(key,a);
       }
+      if(colors)g.setAttribute('color',new Float32BufferAttribute(Float32Array.from(colors,c=>linear[c]),3));
       g.computeBoundingBox();
       bounds.union(g.boundingBox!);
       return g;
@@ -27,7 +33,7 @@ function templates(asset:ModelAsset){
 }
 function material(p:ModelPart,item:Furniture,maps:Map<ModelImage,DataTexture>){
   const m=new MeshStandardNodeMaterial({color:new Color(p.color).multiply(new Color(item.color)),side:DoubleSide,
-    roughness:p.roughness,metalness:p.metalness,opacity:p.opacity,transparent:p.opacity<1});
+    roughness:p.roughness,metalness:p.metalness,opacity:p.opacity,transparent:p.opacity<1,vertexColors:p.colors!==undefined});
   const bytes=p.image&&texturePixels(p.image);
   if(p.image&&bytes){
     const shared=maps.get(p.image);
@@ -48,12 +54,17 @@ export function addAsset(plan:Group,item:Furniture,asset:ModelAsset){
   const {parts,bounds}=templates(asset);
   const center=bounds.getCenter(new Vector3()),size=bounds.getSize(new Vector3());
   const angle=-item.a*Math.PI/180;
-  const maps=new Map<ModelImage,DataTexture>();
+  const maps=new Map<ModelImage,DataTexture>(),materials=new Map<string,MeshStandardNodeMaterial>();
+  const images=[...new Set(asset.parts.map(p=>p.image))];
   parts.forEach((source,i)=>{
     const p=asset.parts[i],g=source.clone();
     g.translate(-center.x,-center.y,-center.z);
     g.scale(item.w/(size.x||1),item.h/(size.y||1),item.d/(size.z||1));
-    const m=material(p,item,maps),mesh=new Mesh(g,m);
+    const key=[p.color,p.roughness,p.metalness,p.opacity,!!p.colors,p.image?images.indexOf(p.image):''].join();
+    // Parts with equal materials share one, which avoids compiling it for each part.
+    let m=materials.get(key);
+    if(!m)materials.set(key,m=material(p,item,maps));
+    const mesh=new Mesh(g,m);
     mesh.position.set(item.x,item.z+item.h/2,item.y);
     mesh.rotation.y=angle;
     mesh.userData.selection=item.id;

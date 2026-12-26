@@ -1,13 +1,14 @@
 import {MeshoptSimplifier} from 'meshoptimizer/simplifier';
 import {identify,weld,type ModelMesh} from '../project/modelMesh';
 
-export const triangleBudget=300000;
+// Common GPUs draw this many triangles smoothly, so only heavier models change.
+export const triangleBudget=1000000;
 // Largest allowed deviation, relative to the size of each part.
 const maxError=.01;
 
 // Flat shaded scans and STL files share no corners. Smooth them across soft
 // edges first, otherwise every triangle edge would block the simplifier.
-export function smoothNormals({data,index}:ModelMesh,angle=40):ModelMesh{
+export function smoothNormals({data,index,colors}:ModelMesh,angle=40):ModelMesh{
   const {ids,first}=identify(data,3),faces=index.length/3,limit=Math.cos(angle*Math.PI/180);
   const normals=new Float32Array(index.length),lengths=new Float32Array(faces);
   const starts=new Uint32Array(first.length+1);
@@ -36,28 +37,38 @@ export function smoothNormals({data,index}:ModelMesh,angle=40):ModelMesh{
     const length=Math.hypot(x,y,z)||1;
     out.set([x/length,y/length,z/length],i*8+3);
   }
-  return weld({data:out,index:index.map((_,i)=>i)});
+  return weld({data:out,index:index.map((_,i)=>i),colors:colors&&index.map(i=>colors[i])});
 }
 
 function reduce(mesh:ModelMesh,target:number,textured:boolean):ModelMesh{
   const source=mesh.data.length/8>mesh.index.length/2?smoothNormals(mesh):mesh;
-  const {data,index}=source;
+  const {data,index,colors}=source;
   // Repeating textures use large UVs. Scale them so they do not outweigh the shape.
   let range=1;
   for(let i=0;i<data.length;i+=8)range=Math.max(range,Math.abs(data[i+6]),Math.abs(data[i+7]));
   const uv=textured?.5/range:0;
-  const attributes=new Float32Array(data.length/8*5);
-  for(let i=0,j=0;i<data.length;i+=8,j+=5)attributes.set(data.subarray(i+3,i+8),j);
-  const run=(flags?:['Permissive'])=>MeshoptSimplifier.simplifyWithAttributes(index,data,8,attributes,5,
-    [.5,.5,.5,uv,uv],null,target*3,maxError,flags)[0];
+  const size=colors?8:5,attributes=new Float32Array(data.length/8*size);
+  for(let i=0,j=0;i<data.length;i+=8,j+=size){
+    attributes.set(data.subarray(i+3,i+8),j);
+    if(colors){
+      const c=colors[i/8];
+      attributes.set([(c>>16)/255,(c>>8&255)/255,(c&255)/255],j+5);
+    }
+  }
+  const run=(flags?:['Permissive'])=>MeshoptSimplifier.simplifyWithAttributes(index,data,8,attributes,size,
+    [.5,.5,.5,uv,uv,.5,.5,.5].slice(0,size),null,target*3,maxError,flags)[0];
   let result=run();
   // Dense seams can stop the first pass far from the target.
   if(result.length>target*4.5)result=run(['Permissive']);
   if(!result.length||result.length>=mesh.index.length)return mesh;
   const [compact,count]=MeshoptSimplifier.compactMesh(result);
-  const kept=new Float32Array(count*8);
-  compact.forEach((to,from)=>{if(to<count)kept.set(data.subarray(from*8,from*8+8),to*8);});
-  return {data:kept,index:result};
+  const kept=new Float32Array(count*8),tints=colors&&new Uint32Array(count);
+  compact.forEach((to,from)=>{
+    if(to>=count)return;
+    kept.set(data.subarray(from*8,from*8+8),to*8);
+    if(tints)tints[to]=colors[from];
+  });
+  return {data:kept,index:result,colors:tints};
 }
 
 // Bring dense models near the budget. The error limit wins over the budget.

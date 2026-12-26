@@ -53,8 +53,25 @@ it('ince detayları 64 yüzeylik gruplara ayırır ve son eksik grubu korur',()=
 it('yoğun sahnede ışık alanlarını doku sınırında tutar',()=>{
   const atlas=bakeAtlas({...light,parts:Array(1300).fill(part(5))});
   expect(atlas.tiles.every(t=>t.x+t.size<=atlas.size && t.y+t.size<=atlas.size)).toBe(true);
-  expect(()=>bakeAtlas({...light,parts:Array(65537).fill(part(1))})).toThrow(/sadeleştirin/);
 });
+
+it('65536 üçgeni aşan sahneyi küçük yüzeyleri tek piksele indirerek sığdırır',()=>{
+  const parts=[part(5),...Array(400000).fill(part(.12)),...Array(200000).fill(part(.02))];
+  const atlas=bakeAtlas({...light,parts});
+  const used=new Uint8Array(atlas.size**2);
+  let clash=0;
+  for(const {x,y,size} of atlas.tiles){
+    if(x+size>atlas.size||y+size>atlas.size)clash++;
+    for(let j=y;j<y+size;j++)for(let i=x;i<x+size;i++)clash+=used[j*atlas.size+i]++;
+  }
+  expect(clash).toBe(0);
+  // The large surface keeps its resolution. Medium ones do as far as they fit.
+  expect(atlas.tiles.find(t=>t.id===0)!.size).toBe(64);
+  expect(atlas.tiles.filter(t=>!t.detail).length).toBeGreaterThan(200000);
+  const faces=new Uint8Array(parts.length);
+  for(let i=7;i<atlas.nodes.length;i+=8)if(atlas.nodes[i]>=0)faces[atlas.nodes[i]]++;
+  expect(faces.subarray(0,400001).every(n=>n===1)).toBe(true);
+},20000);
 
 it('yuvarlak kenarların boş piksellerini ışık filtresinin dışında tutar',()=>{
   const atlas=bakeAtlas({...light,parts:[part(.02),part(4),part(.01)]});

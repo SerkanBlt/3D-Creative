@@ -1,3 +1,4 @@
+import { errorText } from '../ui/messages';
 import { DataTexture, Float32BufferAttribute, LinearFilter, Mesh, MeshStandardNodeMaterial, NoColorSpace, Vector3,
   type BufferGeometry, type DirectionalLight, type Group, type HemisphereLight } from 'three/webgpu';
 import { BakeSurfaces } from './BakeSurfaces';
@@ -24,10 +25,10 @@ export function bakeInput(plan:Group, sun:DirectionalLight) {
     }
     const colors=mesh.material.vertexColors&&g.getAttribute('color');
     // Studio paints whole triangles. A single RGB sample per triangle is sufficient.
-    const samples:number[]=[];
+    const samples:number[]=[],{r,g:green,b}=mesh.material.color;
     if(colors)for(let i=0;i<vertices.length/3;i+=3){
       const j=g.index?.getX(i)??i;
-      samples.push(colors.getX(j),colors.getY(j),colors.getZ(j));
+      samples.push(colors.getX(j)*r,colors.getY(j)*green,colors.getZ(j)*b);
     }
     return {vertices,...(colors?{triangleColors:samples}:{}),wall:mesh.userData.selection?.kind==='walls',color:mesh.material.color.toArray()};
   });
@@ -196,7 +197,7 @@ export class SceneBake {
       if(/external instance|device.*lost|bağlantısı kesildi|GPUDevice|GPU process/i.test(message)){
         this.recover();
       }else{
-        this.clear(message || 'Işık dokusu yüklenemedi.');
+        this.clear(errorText(error,'Işık hesaplanamadı. Yeniden deneyin.'));
       }
       this.draw();
     }finally{

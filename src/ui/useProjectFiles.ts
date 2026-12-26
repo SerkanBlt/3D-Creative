@@ -1,3 +1,4 @@
+import { errorText } from './messages';
 import { createDesktopPicker } from './desktopProjectFiles';
 import { useEffect, useRef, useState } from 'react';
 import { nextPaint } from './nextPaint';
@@ -70,7 +71,7 @@ export function useProjectFiles(open: (project: Project) => void, contents: () =
       setError('');
       setStatus('Proje açıldı.');
     } catch (cause) {
-      if (ticket === revision.current) report('Proje açılamadı. ' + (cause instanceof Error ? cause.message : ''));
+      if (ticket === revision.current) report('Proje açılamadı. ' + errorText(cause, 'Dosya bozuk veya okunamıyor.'));
     } finally {
       if (connection !== handle.current) connection?.release?.();
     }

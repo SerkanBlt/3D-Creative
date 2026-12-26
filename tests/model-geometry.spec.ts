@@ -2,9 +2,9 @@ import {expect,test,type Page} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
 const button=(page:Page,name:string)=>page.getByRole('button',{name,exact:true});
-// A smooth sphere of 400 × 400 quads in one binary glTF.
+// A smooth sphere of 720 × 720 quads in one binary glTF.
 function denseSphere(){
-  const n=400,vertices=new Float32Array((n+1)*(n+1)*6),index=new Uint32Array(n*n*6);
+  const n=720,vertices=new Float32Array((n+1)*(n+1)*6),index=new Uint32Array(n*n*6);
   for(let y=0,k=0;y<=n;y++)for(let x=0;x<=n;x++,k+=6){
     const a=x/n*2*Math.PI,b=y/n*Math.PI,p=[Math.sin(b)*Math.cos(a),Math.cos(b),-Math.sin(b)*Math.sin(a)];
     vertices.set([...p,...p],k);
@@ -47,7 +47,7 @@ for(const simplify of [true,false])test(simplify?'ağır modeli sadeleştirir ve
   }
   await page.getByLabel('3D model dosyası').setInputFiles(denseSphere());
   await expect(button(page,'Küre · Adı düzenle')).toBeVisible({timeout:20000});
-  const notice=page.getByText(/^Model sadeleştirildi: 320\.000 → (299\.\d{3}|300\.000) üçgen$/);
+  const notice=page.getByText(/^Model sadeleştirildi: 1\.036\.800 → (99\d\.\d{3}|1\.000\.000) üçgen$/);
   if(simplify)await expect(notice).toBeVisible();
   else await expect(notice).toHaveCount(0);
   await button(page,'Ortala').click();
@@ -59,8 +59,8 @@ for(const simplify of [true,false])test(simplify?'ağır modeli sadeleştirir ve
   const text=await readFile((await (await download).path())!,'utf8');
   const [part]=JSON.parse(text).objects[0].asset.parts;
   const triangles=Buffer.from(part.index,'base64').length/12;
-  if(simplify){expect(triangles).toBeLessThanOrEqual(300000);expect(triangles).toBeGreaterThan(290000);}
-  else expect(triangles).toBe(320000);
-  expect(text.length).toBeLessThan(13*1024*1024);
+  if(simplify){expect(triangles).toBeLessThanOrEqual(1000000);expect(triangles).toBeGreaterThan(980000);}
+  else expect(triangles).toBe(1036800);
+  expect(text.length).toBeLessThan(42*1024*1024);
   expect(errors).toEqual([]);
 });

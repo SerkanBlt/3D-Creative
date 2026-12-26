@@ -2,10 +2,11 @@ import {remapFaces} from '../project/faceCoverings';
 import {layout} from '../project/studioParts';
 import {packSurface,topology} from './polyEdit';
 import {edgeProfile} from './replaceParts';
-import {Mesh,Vector3,type MeshStandardNodeMaterial} from 'three/webgpu';
+import {Color,Mesh,Vector3,type MeshStandardNodeMaterial} from 'three/webgpu';
 import {createPlan,disposePlan} from './geometry';
 import {validateAsset} from '../project/modelAsset';
 import {packMesh,weld} from '../project/modelMesh';
+import {modelColors} from './assetGeometry';
 import {newProject} from '../project/project';
 import {template} from '../project/studioCatalog';
 import type {Furniture} from '../project/schema';
@@ -36,13 +37,14 @@ export function extractPart(item:Furniture,index:number,name:string):Furniture{
     const size=g.boundingBox!.getSize(new Vector3());
     const {position:p,normal:n,uv}=g.attributes;
     const count=g.index?.count??p.count;
-    const data=new Float32Array(count*8);
+    const data=new Float32Array(count*8),own=modelColors(mesh),colors=own&&new Uint32Array(count);
     for(let i=0;i<count;i++){
       const j=g.index?.getX(i)??i;
       data.set([p.getX(j),p.getY(j),p.getZ(j),n.getX(j),n.getY(j),n.getZ(j),uv?.getX(j)??0,uv?.getY(j)??0],i*8);
+      if(colors)colors[i]=new Color().fromBufferAttribute(own!,j).getHex();
     }
     const source=item.studioParts?.[index].base??index;
-    const asset={parts:[{name,...packMesh(weld({data,index:new Uint32Array(count).map((_,i)=>i)})),color:mesh.userData.partColor??'#'+mat.color.getHexString(),
+    const asset={parts:[{name,...packMesh(weld({data,index:new Uint32Array(count).map((_,i)=>i),colors})),color:mesh.userData.partColor??'#'+mat.color.getHexString(),
       roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity,image:typeof source==='number'?item.asset?.parts[source]?.image:undefined}]};
     validateAsset(asset);
     const dims=size.toArray().map(v=>Math.min(10,Math.max(.05,v)));

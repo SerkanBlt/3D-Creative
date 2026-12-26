@@ -1,3 +1,4 @@
+import { askConfirm } from './messages';
 import {lazy,Suspense} from 'react';
 import type {Furniture} from '../project/schema';
 import {loadModel} from '../project/studioCatalog';
@@ -150,7 +151,7 @@ export function App() {
       await nextPaint();
       if ((editor.past.length || editor.future.length || project.objects.length || project.labels.length
         || architectureKinds.some(kind => project[kind].length))
-        && !window.confirm('Yeni sahne açılsın mı? Kaydedilmemiş değişiklikler kaybolacak.')) return;
+        && !await askConfirm('Yeni sahne açılsın mı? Kaydedilmemiş değişiklikler kaybolacak.', 'Yeni sahne')) return;
       setOpenPanel(null);
       setAlignment('');
       setFullscreenError('');
@@ -166,7 +167,7 @@ export function App() {
     try {
       if (document.fullscreenElement === stage.current) await document.exitFullscreen();
       else if (stage.current?.requestFullscreen) await stage.current.requestFullscreen();
-      else setFullscreenError('Tarayıcı tam ekranı desteklemiyor.');
+      else setFullscreenError('Bu ortam tam ekranı desteklemiyor.');
     } catch {
       setFullscreenError('Tam ekran değiştirilemedi.');
     }

@@ -1,3 +1,4 @@
+import { errorText } from './messages';
 import {useRef,useState,type ChangeEvent} from 'react';
 import {IconButton} from './IconButton';
 import type {importModel} from '../scene/importModel';
@@ -32,7 +33,7 @@ export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof imp
         if(err instanceof MissingFiles){waiting.current={main,files};setIncomplete(true);}
         throw err;
       }
-    }catch(err){setError(err instanceof Error?err.message:'Model okunamadı.');}
+    }catch(err){setError(errorText(err,'Model okunamadı. Dosya bozuk veya desteklenmiyor.'));}
     finally{setBusy(false);}
   }
   return <>
@@ -41,7 +42,7 @@ export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof imp
     <input hidden multiple ref={ref} type="file" aria-label="3D model dosyası" onChange={load}
       accept=".glb,.gltf,.obj,.stl,.bin,.png,.jpg,.jpeg,.webp,.avif,.ktx2"/>
     <input hidden ref={folder} type="file" webkitdirectory="" aria-label="Model klasörü" onChange={load}/>
-    <label className="import-option" title="300.000 üçgenden büyük modelleri görünümü koruyarak küçültür. Tam ayrıntı için kapatın.">
+    <label className="import-option" title="1 milyon üçgenden büyük modelleri görünümü koruyarak küçültür. Tam ayrıntı için kapatın.">
       <input type="checkbox" checked={simplify} disabled={busy} onChange={e=>{
         setSimplify(e.target.checked);
         localStorage.setItem('import-simplify',String(e.target.checked));

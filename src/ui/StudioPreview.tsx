@@ -1,3 +1,4 @@
+import {errorText} from './messages';
 import {fitImage} from '../scene/faceCoverings';
 import {coverDrag,type CoverMode} from '../scene/coverDrag';
 import type {FaceCovering} from '../project/faceCoverings';
@@ -278,7 +279,7 @@ export function StudioPreview(props:Props){
           editing.faces=faces;editing.error=undefined;
           wire.material.color.set(0xffbd54);wire.material.opacity=.94;
         }catch(error){
-          editing.error=error instanceof Error?error.message:'Dönüşüm uygulanamadı.';
+          editing.error=errorText(error,'Dönüşüm uygulanamadı.');
         }
         draw();return;
       }
@@ -499,7 +500,7 @@ export function StudioPreview(props:Props){
         wire.geometry=g.preview.update(o);
         wire.material.color.set(0xffbc51);wire.material.opacity=.95;
         g.error='';
-      }catch(err){g.error=err instanceof Error?err.message:'Geçersiz ölçü.';}
+      }catch(err){g.error=errorText(err,'Geçersiz ölçü.');}
       if(badge.current){
         const value=o.action==='loop'?(o.slide*100).toFixed(0)+'%':Number((o.amount*100).toFixed(3))+' cm';
         badge.current.hidden=false;

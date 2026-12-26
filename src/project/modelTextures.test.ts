@@ -51,10 +51,10 @@ it('geçersiz doku kaydını reddeder',()=>{
     expect(()=>parseProject(JSON.stringify({...file,textures}))).toThrow('dokusu');
 });
 
-it('ortak dokuyu 96 MB sınırında bir kez sayar',()=>{
-  const image:ModelImage={w:2,h:2,src:'data:image/webp;base64,'+'A'.repeat(50*1024*1024)};
+it('ortak dokuyu 192 MB sınırında bir kez sayar',()=>{
+  const image:ModelImage={w:2,h:2,src:'data:image/webp;base64,'+'A'.repeat(100*1024*1024)};
   expect(()=>validateAsset({parts:[part(image),part(image),part(image)]})).not.toThrow();
-  expect(()=>validateAsset({parts:[part(image),part({...image})]})).toThrow('96 MB');
+  expect(()=>validateAsset({parts:[part(image),part({...image})]})).toThrow('192 MB');
 });
 
 it('doku sayısı arttıkça kenar sınırını düşürür',()=>{

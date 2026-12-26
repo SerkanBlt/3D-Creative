@@ -53,11 +53,19 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, $"Uygulama açılamadı.\n{error.Message}", Title,
-                MessageBoxButton.OK, MessageBoxImage.Error);
-            Close();
+            // The browser surface would cover this message.
+            Browser.Visibility = Visibility.Collapsed;
+            StartupErrorText.Text = error switch
+            {
+                WebView2RuntimeNotFoundException => "Microsoft Edge WebView2 bileşeni bulunamadı. Bileşeni kurup yeniden deneyin.",
+                InvalidOperationException => error.Message,
+                _ => "Uygulama dosyaları yüklenemedi. Bilgisayarı yeniden başlatıp tekrar deneyin.",
+            };
+            StartupError.Visibility = Visibility.Visible;
         }
     }
+
+    private void CloseWindow(object sender, RoutedEventArgs args) => Close();
 
     private void SetFullScreen(object? sender, object args)
     {
@@ -122,7 +130,10 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("Desteklenmeyen dosya işlemi.");
             }
         }
-        catch (Exception cause) { error = cause.Message; }
+        catch (InvalidOperationException cause) { error = cause.Message; }
+        catch (UnauthorizedAccessException) { error = "Bu dosyaya erişim izni yok."; }
+        catch (IOException) { error = "Dosya kullanımda veya diske ulaşılamıyor."; }
+        catch (Exception) { error = "Dosya işlemi tamamlanamadı."; }
 
         if (Browser.CoreWebView2 is { } web && IsLocal(web.Source))
             web.PostWebMessageAsJson(JsonSerializer.Serialize(new { request.RequestId, result, error }, Json));

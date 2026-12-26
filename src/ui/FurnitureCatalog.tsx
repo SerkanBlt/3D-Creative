@@ -1,3 +1,4 @@
+import { askConfirm } from './messages';
 import {catalogNames,removeModel} from '../project/studioCatalog';
 import {IconButton} from './IconButton';
 import { useEffect,useState } from 'react';
@@ -56,7 +57,7 @@ export function FurnitureCatalog({ active,revision,useModel,full, addWithKeyboar
             onClick={()=>useModel(name,false).catch(()=>warn('Malzeme yüklenemedi.'))}><span className="item-title">{name}</span></button>
           <IconButton icon="studio" label={name+' düzenle'} onClick={()=>useModel(name,true).catch(()=>warn('Malzeme açılamadı.'))}/>
           <IconButton icon="trash" label={name+' sil'} onClick={async()=>{
-            if(!confirm(name+' katalogdan silinsin mi?'))return;
+            if(!await askConfirm(name+' katalogdan silinsin mi?','Sil'))return;
             try{await removeModel(name);list(names.filter(n=>n!==name));}catch{warn('Malzeme silinemedi.');}
           }}/>
         </div>)}

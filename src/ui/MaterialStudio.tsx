@@ -1,3 +1,4 @@
+import {askConfirm,askText,errorText} from './messages';
 import type {CoverMode} from '../scene/coverDrag';
 import {type FaceImage,readFaceImage,defaultPlacement,facePatterns,type FaceCovering,type FacePattern} from '../project/faceCoverings';
 import type {ElementMode} from '../scene/elementTransform';
@@ -133,7 +134,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     try{
       const {next,selection}=operate(draft,ids,action);
       commit(next,selection);toggle(false);
-    }catch(error){notify((error as Error).message);}
+    }catch(error){notify(errorText(error,'İşlem uygulanamadı.'));}
   }
   const part:Component=draft.components?.[index]??{kind:'original'};
   const label=slots(draft)[index]??'Parça seçin';
@@ -220,23 +221,23 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
     mark(picks);
   }
   async function save(single:boolean){
-    const name=single?window.prompt('Parça adı',draft.name.trim()+' · '+label)?.trim():draft.name.trim();
+    const name=single?await askText('Parça adı',draft.name.trim()+' · '+label):draft.name.trim();
     if(!name)return;
     wait(true);
     try{
-      if((await catalogNames()).includes(name)&&!window.confirm(name+' katalogda mevcut. Üzerine kaydedilsin mi?'))return;
+      if((await catalogNames()).includes(name)&&!await askConfirm(name+' katalogda mevcut. Üzerine kaydedilsin mi?','Üzerine kaydet'))return;
       const model=single?extractPart(draft,index,name):{...draft,name};
       const error=configurationError(model);
       if(error)throw Error(error);
       await storeModel(model);
       refresh();notify(name+' kataloğa kaydedildi.');
-    }catch(e){notify(e instanceof Error?e.message:'Katalog kaydedilemedi.');}
+    }catch(e){notify(errorText(e,'Katalog kaydedilemedi.'));}
     finally{wait(false);}
   }
-  function cancel(){
-    if(!busy&&(draft===item||window.confirm('Sahneye uygulanmayan değişiklikler kapatılacak. Katalog kayıtları korunur. Devam edilsin mi?')))close();
+  async function cancel(){
+    if(!busy&&(draft===item||await askConfirm('Sahneye uygulanmayan değişiklikler kapatılacak. Katalog kayıtları korunur. Devam edilsin mi?')))close();
   }
-  return <div className="studio-host"><dialog ref={dialog} className={'studio'+(full?' studio-full':'')} onBlur={()=>{editing.current=null;}} aria-label="Material Studio" onCancel={e=>{e.preventDefault();if(full)void fullscreen();else cancel();}}
+  return <div className="studio-host"><dialog ref={dialog} className={'studio'+(full?' studio-full':'')} onBlur={()=>{editing.current=null;}} aria-label="Material Studio" onCancel={e=>{e.preventDefault();if(full)void fullscreen();else void cancel();}}
     onKeyDown={e=>e.stopPropagation()} onKeyUp={e=>e.stopPropagation()}>
     <div className="studio-top actions">
       <Icon name="studio"/><strong>Material Studio</strong>
@@ -344,10 +345,11 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
           apply={(o,all)=>{
             try{
               if(execute.current)change(execute.current(o,all));
-            }catch(err){notify(err instanceof Error?err.message:'İşlem uygulanamadı.');}
+            }catch(err){notify(errorText(err,'İşlem uygulanamadı.'));}
           }}/>}
-        {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={e=>{
-          if(draft===item||confirm('Yeni model açılırken kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))pick(e.target.value);
+        {blank&&<label className="property-row">Başlangıç modeli<select value={preset} onChange={async e=>{
+          const {value}=e.target;
+          if(draft===item||await askConfirm('Yeni model açılırken kaydedilmemiş değişiklikler silinecek. Devam edilsin mi?'))pick(value);
         }}><option value="box">Kutu</option>{Object.entries(furnitureCatalog).map(([key,v])=><option value={key} key={key}>{v.label}</option>)}</select></label>}
         <div className="actions"><strong>Parçalar ve kurallar</strong>
           {(draft.asset||part.kind==='custom'||element==='face'&&picks.length>0)&&<IconButton icon="separateParts"
@@ -356,7 +358,7 @@ function StudioEditor({item,project,apply,close,refresh,blank,preset,pick}:Props
               try{
                 const next=separatePart(draft,index,element==='face'?picks:[]);
                 switchElement('part');toggle(false);commit(next,[slots(draft).length]);
-              }catch(err){notify((err as Error).message);}
+              }catch(err){notify(errorText(err,'Parça ayrılamadı.'));}
             }}/>}
           <IconButton icon="undo" label="Parçayı sıfırla" disabled={!ids.length} onClick={()=>change(undefined)}/></div>
         {ids.length>1&&<small>{ids.length} parça seçili · Tutamaçlar seçime, alanlar etkin parçaya uygulanır.</small>}

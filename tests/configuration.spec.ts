@@ -86,8 +86,9 @@ test('Material Studio bağımsız katalog ve parça kaydı',async({page})=>{
   await studio.getByLabel('Parça rengi').fill('#da9e31');
   await button('Malzemeyi kataloğa kaydet').click();
   await expect(studio.getByRole('status')).toContainText('kataloğa kaydedildi');
-  page.once('dialog',d=>d.accept('Tabla'));
   await button('Seçili parçayı kataloğa kaydet').click();
+  await page.getByRole('textbox',{name:'Parça adı'}).fill('Tabla');
+  await button('Tamam').click();
   await expect(studio.getByRole('status')).toContainText('Tabla kataloğa kaydedildi');
   await page.reload();
   await button('Yeni Malzeme').click();
@@ -242,8 +243,8 @@ test('Studio paneli içinde büyütme, yüz ve kenar modelleme',async({page})=>{
   }
   await button('Modelleme aracını kapat').click();
   await button('Tam ekrandan çık').click();
-  page.once('dialog',d=>d.accept());
   await button('Stüdyoyu kapat').click();
+  await expect(studio).toBeHidden();
   expect(errors).toEqual([]);
 });
 

@@ -1,3 +1,4 @@
+import { errorText } from './messages';
 import { useState } from 'react';
 import { architectureFields, editArchitecture, type Selection } from '../project/architecture';
 import { applyCovering, coverings, type CoveringKind } from '../project/coverings';
@@ -145,7 +146,7 @@ export function GroupProperties({ project, group, snap, apply }: {
       if (next !== project) apply(next);
       setError('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Seçim güncellenemedi.');
+      setError(errorText(cause, 'Seçim güncellenemedi.'));
     }
   }
 

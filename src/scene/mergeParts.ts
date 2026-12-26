@@ -9,14 +9,16 @@ function join(parts:MeshPart[]):MeshPart{
   const main=parts.reduce((a,b)=>b.mesh.index.length>a.mesh.index.length?b:a);
   const sum=(size:(m:ModelMesh)=>number)=>parts.reduce((n,p)=>n+size(p.mesh),0);
   const data=new Float32Array(sum(m=>m.data.length)),index=new Uint32Array(sum(m=>m.index.length));
+  const colors=parts.some(p=>p.mesh.colors)?new Uint32Array(data.length/8).fill(0xffffff):undefined;
   let k=0,n=0;
   for(const {mesh} of parts){
     const offset=k/8;
     data.set(mesh.data,k);
+    if(mesh.colors)colors!.set(mesh.colors,offset);
     k+=mesh.data.length;
     for(const i of mesh.index)index[n++]=offset+i;
   }
-  return {...main,name:main.name+' +'+(parts.length-1),mesh:{data,index}};
+  return {...main,name:main.name+' +'+(parts.length-1),mesh:{data,index,colors}};
 }
 
 // Merge the smallest parts by material until the model fits. Large parts stay separately editable.

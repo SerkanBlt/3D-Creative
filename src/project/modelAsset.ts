@@ -1,10 +1,12 @@
 // Packed vertices keep project JSON compact and preserve Float32 values. With an index, triangles share
 // vertices. It holds 16-bit values up to 65536 vertices and 32-bit values beyond. Earlier projects have none.
+// Optional vertex colours are sRGB bytes that multiply the part colour.
 // New textures are PNG or WebP data URLs. Raw RGBA remains readable for earlier projects.
 export type ModelImage={w:number;h:number}&({src:string}|{rgba:string});
-export type ModelPart={name:string;data:string;index?:string;color:string;roughness:number;metalness:number;opacity:number;image?:ModelImage};
+export type ModelPart={name:string;data:string;index?:string;colors?:string;color:string;roughness:number;metalness:number;opacity:number;image?:ModelImage};
 export type ModelAsset={parts:ModelPart[]};
 export const maxParts=500;
+const maxMegabytes=192;
 export function pack(bytes:Uint8Array){
   let binary='';
   for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
@@ -15,7 +17,7 @@ export function unpack(value:string){
   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
   return bytes;
 }
-type Geometry={vertices:Float32Array;index?:Uint16Array|Uint32Array};
+type Geometry={vertices:Float32Array;index?:Uint16Array|Uint32Array;colors?:Uint8Array};
 const decoded=new WeakMap<ModelPart,Geometry>();
 export function partGeometry(part:ModelPart):Geometry{
   let entry=decoded.get(part);
@@ -29,6 +31,10 @@ export function partGeometry(part:ModelPart):Geometry{
       if(!index.length||index.length%3||!index.every(i=>i<count))throw Error('Geçersiz model geometrisi.');
       entry.index=index;
     }
+    if(part.colors!==undefined){
+      entry.colors=unpack(part.colors);
+      if(entry.colors.length!==v.length/8*3)throw Error('Geçersiz model rengi.');
+    }
     decoded.set(part,entry);
   }
   return entry;
@@ -39,16 +45,16 @@ export function validateAsset(asset:ModelAsset){
   let bytes=0;
   const images=new Set<ModelImage>();
   for(const p of asset.parts){
-    if(!p||typeof p.name!=='string'||typeof p.data!=='string'||(p.index!==undefined&&typeof p.index!=='string')||!/^#[0-9a-f]{6}$/i.test(p.color)||
+    if(!p||typeof p.name!=='string'||typeof p.data!=='string'||[p.index,p.colors].some(v=>v!==undefined&&typeof v!=='string')||!/^#[0-9a-f]{6}$/i.test(p.color)||
       ![p.roughness,p.metalness,p.opacity].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw Error('Geçersiz model malzemesi.');
-    bytes+=p.data.length+(p.index?.length??0);
+    bytes+=p.data.length+(p.index?.length??0)+(p.colors?.length??0);
     if(p.image!==undefined&&!images.has(p.image)){
       const data=p.image&&('src' in Object(p.image)?(p.image as {src:string}).src:(p.image as {rgba:string}).rgba);
       if(typeof data!=='string')throw Error('Geçersiz model dokusu.');
       bytes+=data.length;
       images.add(p.image);
     }
-    if(bytes>96*1024*1024)throw Error('Model verisi 96 MB sınırını aşıyor.');
+    if(bytes>maxMegabytes*1024*1024)throw Error('Model verisi '+maxMegabytes+' MB sınırını aşıyor.');
     if(checked.has(p))continue;
     partGeometry(p);
     if(p.image){

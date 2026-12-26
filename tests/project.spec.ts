@@ -425,12 +425,12 @@ test('Kaydet sonraki değişiklikleri seçilmiş dosyaya tekrar yazar', async ({
   expect(JSON.parse(result.writes[1]).objects).toHaveLength(1);
 
   const newScene = page.locator('.workspace > header').getByRole('button', { name: 'Yeni sahne' });
-  page.once('dialog', dialog => dialog.dismiss());
   await newScene.click();
+  await page.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(page.getByLabel('Genişlik (m)')).toBeVisible();
   await expect(newScene).toBeEnabled();
-  page.once('dialog', dialog => dialog.accept());
   await newScene.click();
+  await page.locator('.app-dialog').getByRole('button', { name: 'Yeni sahne' }).click();
   await expect(stage.getByRole('status')).toHaveText('Yeni sahne oluşturuldu.');
   await expect(page.getByRole('heading', { name: 'Yeni proje' })).toBeVisible();
   await expect(page.getByLabel('Genişlik (m)')).toBeHidden();

@@ -465,3 +465,9 @@ aside li svg { color: var(--muted); }
 .studio-model-row.catalog-models .icon-button {border:0;background:transparent;box-shadow:none;width:1.85rem;padding:.3rem;justify-content:center}
 .studio-model-row.catalog-models .icon-button:hover {background:var(--line)}
 .actions.studio-launch {margin-top:.75rem}
+.app-dialog { padding: 1rem; }
+.app-dialog::backdrop { background: #0007; }
+.app-dialog label { display: block; }
+.app-dialog .actions { margin-top: .8rem; }
+.app-dialog .actions button:not(.primary) { border-color: var(--line); }
+.field-message { position: fixed; z-index: 20; top: 0; left: 0; margin: 0; max-width: 18rem; box-shadow: 0 4px 16px #0008; }
