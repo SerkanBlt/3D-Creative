@@ -10,6 +10,7 @@ import { floorContains } from '../project/floorAppearance';
 import { defaultSceneBackground, type Project } from '../project/schema';
 import { isFurnitureModel } from '../project/furnitureCatalog';
 import { sameSelection, type Selection } from '../project/architecture';
+import { dragSnap, type Snap } from '../project/precision';
 import { groupPlacement, isMovedTogether, type PlanDelta } from '../project/movement';
 import { createPlan, disposePlan } from './geometry';
 import { alignEdges, type Edges, type AlignmentGuide } from '../project/alignment';
@@ -110,7 +111,7 @@ export class SceneManager {
   private projectionListener?: () => void;
 
   constructor(private readonly host: HTMLElement, private readonly onSelect: (id: Selection, extend?: boolean, preserve?: boolean) => void,
-    private readonly onMove: (id: Selection, delta: PlanDelta, snap: boolean, cling: boolean, group: Selection[]) => void,
+    private readonly onMove: (id: Selection, delta: PlanDelta, snap: Snap, cling: boolean, group: Selection[]) => void,
     onFlightState: (state: FlightState) => void, onFlightExit: () => void,
     private readonly onToggleOpening: (id: Selection, leaf?: number) => void, private readonly onAlignment: (axes: string) => void) {
     this.measurement=new SceneMeasurement(host);
@@ -491,7 +492,7 @@ export class SceneManager {
       return;
     }
     const { delta, guide } = groupPlacement(project, drag.group, drag.selected, drag.raw,
-      this.snap && !event.ctrlKey, this.cling && !event.ctrlKey);
+      dragSnap(this.snap, event.ctrlKey), this.cling && !event.ctrlKey);
     this.drawAlignment(guide);
     for (const { mesh, origin } of drag.meshes) {
       mesh.position.set(origin.x + delta.x, origin.y, origin.z + delta.y);
@@ -522,7 +523,7 @@ export class SceneManager {
       if (this.motionDrag) {
         if(raw) this.motionDrag(selected,raw.x,raw.y,true,event.ctrlKey);
         else this.motionDrag(selected,0,0,false);
-      } else if (raw) this.onMove(selected, raw, this.snap && !event.ctrlKey, this.cling && !event.ctrlKey, group);
+      } else if (raw) this.onMove(selected, raw, dragSnap(this.snap, event.ctrlKey), this.cling && !event.ctrlKey, group);
       else if (leaf !== undefined && group.length === 1) this.onToggleOpening(selected, leaf);
       return;
     }

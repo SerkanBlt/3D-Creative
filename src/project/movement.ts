@@ -1,4 +1,4 @@
-import { roundMeasurement } from './precision';
+import { roundStored, toStep, type Snap } from './precision';
 import { architectureFields, editArchitecture, sameSelection, type Selection } from './architecture';
 import type { Project } from './schema';
 import { clingPlacement } from './alignment';
@@ -19,7 +19,7 @@ function attachedSpan(project: Project, selection: Selection) {
   return { wall, vertical, offset, end: Math.max(0, Math.max(wall.w, wall.d) - width) };
 }
 
-export function placementDelta(project: Project, selection: Selection, raw: PlanDelta, snap: boolean): PlanDelta {
+export function placementDelta(project: Project, selection: Selection, raw: PlanDelta, snap: Snap): PlanDelta {
   if (selection === null || !Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return zero;
   const item = typeof selection === 'number' ? project.objects.find(object => object.id === selection)
     : project[selection.kind][selection.index];
@@ -27,7 +27,7 @@ export function placementDelta(project: Project, selection: Selection, raw: Plan
   const coordinate = (value: number, movement: number) => {
     if (movement === 0) return value;
     const target = value + movement;
-    const result = roundMeasurement(snap ? Math.round(target * 20) / 20 : target);
+    const result = toStep(target, snap);
     return Number.isFinite(result) ? result : value;
   };
 
@@ -43,18 +43,19 @@ export function placementDelta(project: Project, selection: Selection, raw: Plan
   return { x: coordinate(item.x, raw.x) - item.x, y: coordinate(item.y, raw.y) - item.y };
 }
 
-export function alignedPlacement(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling: boolean, ignored: Selection[] = []) {
+export function alignedPlacement(project: Project, selection: Selection, raw: PlanDelta, snap: Snap, cling: boolean, ignored: Selection[] = []) {
   const delta = placementDelta(project, selection, raw, snap);
   return cling && selection !== null && !attachedSpan(project, selection) && (raw.x || raw.y)
     ? clingPlacement(project, selection, delta, ignored) : { delta, guide: undefined };
 }
 
-export function moveSelection(project: Project, selection: Selection, raw: PlanDelta, snap: boolean, cling = false): Project {
+export function moveSelection(project: Project, selection: Selection, raw: PlanDelta, snap: Snap, cling = false): Project {
   const { delta } = alignedPlacement(project, selection, raw, snap, cling);
   if (selection === null || (!delta.x && !delta.y)) return project;
   if (typeof selection === 'number') {
     return { ...project, objects: project.objects.map(object => object.id === selection
-      ? { ...object, x: roundMeasurement(object.x + delta.x), y: roundMeasurement(object.y + delta.y) } : object) };
+      ? { ...object, x: delta.x ? roundStored(object.x + delta.x, snap) : object.x,
+        y: delta.y ? roundStored(object.y + delta.y, snap) : object.y } : object) };
   }
   const item = project[selection.kind][selection.index];
   if (!item) return project;
@@ -71,7 +72,7 @@ export function moveSelection(project: Project, selection: Selection, raw: PlanD
     fields.x = item.x + delta.x;
     fields.y = item.y + delta.y;
   }
-  return editArchitecture(project, selection, fields, false);
+  return editArchitecture(project, selection, fields, snap === 'fine' ? snap : false);
 }
 
 function groupLeaders(project: Project, items: Selection[]) {
@@ -82,19 +83,19 @@ function groupLeaders(project: Project, items: Selection[]) {
   });
 }
 
-export function groupPlacement(project: Project, items: Selection[], anchor: Selection, raw: PlanDelta, snap: boolean, cling: boolean) {
+export function groupPlacement(project: Project, items: Selection[], anchor: Selection, raw: PlanDelta, snap: Snap, cling: boolean) {
   const leaders = groupLeaders(project, items);
   const base = leaders.some(item => sameSelection(item, anchor)) ? anchor : leaders[0] ?? null;
   const placement = alignedPlacement(project, base, raw, snap, cling, items);
   const delta = leaders.reduce((movement, item) => attachedSpan(project, item)
-    ? placementDelta(project, item, movement, false) : movement, placement.delta);
+    ? placementDelta(project, item, movement, snap === 'fine' ? snap : false) : movement, placement.delta);
   return { delta, guide: delta.x === placement.delta.x && delta.y === placement.delta.y ? placement.guide : undefined };
 }
 
-export function moveGroup(project: Project, items: Selection[], anchor: Selection, raw: PlanDelta, snap: boolean, cling: boolean) {
+export function moveGroup(project: Project, items: Selection[], anchor: Selection, raw: PlanDelta, snap: Snap, cling: boolean) {
   const { delta } = groupPlacement(project, items, anchor, raw, snap, cling);
   if (!delta.x && !delta.y) return project;
-  return groupLeaders(project, items).reduce((next, item) => moveSelection(next, item, delta, false), project);
+  return groupLeaders(project, items).reduce((next, item) => moveSelection(next, item, delta, snap === 'fine' ? snap : false), project);
 }
 
 export function isMovedTogether(project: Project, selected: Selection, candidate: Selection) {

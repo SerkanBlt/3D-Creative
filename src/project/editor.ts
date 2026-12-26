@@ -1,5 +1,5 @@
 import {configurationError} from './configuration';
-import { minSize, roundMeasurement, roundSize } from './precision';
+import { isUnchanged, minSize, roundMeasurement, roundSize, roundStored, toStep, type Snap } from './precision';
 import type { Furniture, Project } from './schema';
 import type { ModelAsset } from './modelAsset';
 import { cacheKey } from '../library/sources';
@@ -14,7 +14,7 @@ import { toggleOpening } from './openingState';
 export type FurnitureFields = Pick<Furniture, 'x' | 'y' | 'z' | 'w' | 'd' | 'h' | 'a'>;
 export const furnitureFields = ['x', 'y', 'z', 'w', 'd', 'h', 'a'] as const;
 
-export function editFurniture(project: Project, id: number, fields: FurnitureFields, snap: boolean, color?: string) {
+export function editFurniture(project: Project, id: number, fields: FurnitureFields, snap: Snap, color?: string) {
   if (!furnitureFields.every(key => Number.isFinite(fields[key]))) {
     throw new Error('Bütün ölçü ve konum alanlarına bir sayı girin.');
   }
@@ -28,11 +28,16 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
   // Editing color or dimensions must not move an edge aligned off the grid.
   const position = (key:'x'|'y'|'z') => {
     const value=fields[key];
-    if(value===object[key] || value===roundMeasurement(object[key]))return object[key];
-    return roundMeasurement(snap ? Math.round(value*20)/20 : value);
+    if(isUnchanged(value,object[key]))return object[key];
+    return snap===true ? toStep(value,snap) : roundStored(value,snap);
+  };
+  const size = (key:'w'|'d'|'h') => {
+    const value=fields[key];
+    if(isUnchanged(value,object[key]))return object[key];
+    return snap==='fine' ? toStep(value,snap) : roundSize(value);
   };
   const next = { x: position('x'), y: position('y'), z: position('z'),
-    w: roundSize(fields.w), d: roundSize(fields.d), h: roundSize(fields.h), a: roundMeasurement(fields.a),
+    w: size('w'), d: size('d'), h: size('h'), a: roundMeasurement(fields.a),
     color: color ?? object.color };
   if (object.color === next.color && furnitureFields.every(key => object[key] === next[key])) return project;
   return { ...project, objects: project.objects.map(item => item.id === id ? { ...item, ...next } : item) };
@@ -56,7 +61,7 @@ type Action =
   | { type: 'hydrate'; assets: Map<string, ModelAsset> }
   | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
-  | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean; group?: Selection[] }
+  | { type: 'move'; id: Selection; delta: PlanDelta; snap: Snap; cling?: boolean; group?: Selection[] }
   | { type: 'add'; imported?: Pick<Furniture,'asset'|'library'|'name'|'color'|'w'|'d'|'h'>; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }

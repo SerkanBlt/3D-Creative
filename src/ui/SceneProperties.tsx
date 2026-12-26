@@ -52,7 +52,7 @@ export function SceneProperties({ settings, onChange, wallHeight, shadowsAvailab
           onChange={event => onChange({ ...settings, sunElevation: event.target.valueAsNumber })} />
       </label>
       {wallHeight}
-      <label className="property-row">
+      <label className="property-row" title="Kapalıyken 1 cm, Ctrl basılıyken 1 mm hassasiyetle çalışır.">
         <span>Snap · 5 cm</span>
         <input type="checkbox" checked={settings.snap}
           onChange={event => onChange({ ...settings, snap: event.target.checked })} />

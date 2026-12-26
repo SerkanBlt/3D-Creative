@@ -1,4 +1,4 @@
-import { roundMeasurement } from './precision';
+import { isUnchanged, roundStored, toStep, type Snap } from './precision';
 import type { Door, Footprint, Project, Wall, WindowOpening } from './schema';
 import { doorMaterials, floorMaterials, isMaterialColor, readFloorVariant } from './materials';
 
@@ -105,25 +105,26 @@ function replace<T>(items: T[], index: number, value: T) {
 }
 
 export function editArchitecture(
-  project: Project, selection: ArchitectureSelection, values: Record<string, number>, snap: boolean, material?: string,
+  project: Project, selection: ArchitectureSelection, values: Record<string, number>, snap: Snap, material?: string,
 ): Project {
   const { kind, index } = selection;
   if (!project[kind][index]) return project;
+  const original:Record<string,unknown>=architectureFields(project,selection);
+  const kept = (key: string, min: number, max: number) => {
+    const previous=original[key];
+    return typeof previous==='number' && previous>=min && previous<=max && isUnchanged(values[key],previous) ? previous : undefined;
+  };
   const measure = (key: string, min = -Infinity, max = Infinity) => {
-    const value = values[key];
+    const value = values[key], previous = kept(key, min, max);
+    if (previous !== undefined) return previous;
     if (!Number.isFinite(value) || value < min || value > max) {
       throw new Error('Ölçüler geçerli aralıkta olmalı.');
     }
-    const rounded = roundMeasurement(value);
-    return Math.min(max, Math.max(min, rounded));
+    return Math.min(max, Math.max(min, roundStored(value, snap)));
   };
-  const original:Record<string,unknown>=architectureFields(project,selection);
   const position = (key: string, min = -Infinity, max = Infinity) => {
     const value = measure(key, min, max);
-    const previous=original[key];
-    if(typeof previous==='number' && previous>=min && previous<=max &&
-      (values[key]===previous || values[key]===roundMeasurement(previous)))return previous;
-    return snap ? Math.min(max, Math.max(min, Math.round(value * 20) / 20)) : value;
+    return snap === true && kept(key, min, max) === undefined ? Math.min(max, Math.max(min, toStep(value, snap))) : value;
   };
   const footprint = (minimum: number, maximum: number) => ({
     x: position('x'), y: position('y'), w: measure('w', minimum, maximum), d: measure('d', minimum, maximum),
@@ -163,7 +164,7 @@ export function editArchitecture(
         h: values.h === undefined ? current.h : measure('h', .05, 2.6),
         len, isOpen: measure('isOpen', 0, 1) === 1 };
       const door = host ? attachedDoor({ ...next, closed: 0, open: measure('open'),
-        offset: position('offset', 0, roundMeasurement(length - len)) }, host)
+        offset: position('offset', 0, roundStored(length - len, 'fine')) }, host)
         : { ...next, x: position('x'), y: position('y'), closed: measure('closed'), open: measure('open') };
       return { ...project, doors: replace(project.doors, index, door) };
     }
@@ -177,7 +178,7 @@ export function editArchitecture(
       let window: WindowOpening;
       if (host) {
         const width = measure('width', Math.min(.1, length), length);
-        const offset = position('offset', 0, roundMeasurement(length - width));
+        const offset = position('offset', 0, roundStored(length - width, 'fine'));
         window = attachedWindow({ ...current, width, offset, sill, height, isOpen }, host);
       } else {
         window = { ...current, ...footprint(Number.MIN_VALUE, Infinity), sill, height, isOpen };

@@ -532,8 +532,8 @@ export function App() {
             {(animating ? !!alignment : moveTool) && mode !== 'flight' && <p className="stage-message">
               {alignment ? 'Cling · ' + alignment :
                 selected === null ? 'Öğe seçin · Çoklu seçim için Shift + tıklama' : group.length > 1 ? 'Grubu sürükle · Shift + tıklama ile seçimi değiştir' :
-                  transformTool ? 'Tutamacı sürükle veya ok tuşlarını kullan · Ctrl ile serbest boyutlandır veya döndür · Esc iptal eder' :
-                    'Sürükle · Döndürmek için tıkla (90°) veya Ctrl ile sürükle · Esc iptal eder'}
+                  transformTool ? `Tutamacı sürükle veya ok tuşlarını kullan · Ctrl ile ${snap ? 'serbest' : '1 mm hassasiyetle'} boyutlandır veya serbest döndür · Esc iptal eder` :
+                    `Sürükle${snap ? '' : ' · Ctrl ile 1 mm hassasiyet'} · Döndürmek için tıkla (90°) veya Ctrl ile sürükle · Esc iptal eder`}
             </p>}
           </div>
           {sceneError && <p className="message scene-error" role="alert">{sceneError}</p>}
@@ -568,7 +568,7 @@ export function App() {
               itemActions={itemActions}
               rename={name => send({ type: 'rename', id: architecture, name })}
               apply={(fields, material, covering, motion, grid, side, panes, floor, direction) => {
-                let edited = editArchitecture(project, architecture, fields, snap, material);
+                let edited = editArchitecture(project, architecture, fields, snap || 'fine', material);
                 if (floor && architecture.kind === 'floors') edited = editFloorAppearance(edited, architecture.index, floor);
                 applyProperties(applyWindowOptions(applyDoorMotion(applyCovering(edited, architecture, covering), architecture, motion, side, direction), architecture, motion, grid, panes));
               }}
@@ -583,7 +583,7 @@ export function App() {
               itemActions={itemActions}
               rename={name => send({ type: 'rename', id: furniture.id, name })}
               apply={(fields, color, covering, options) => {
-                const edited = editFurniture(project, furniture.id, fields, snap, color);
+                const edited = editFurniture(project, furniture.id, fields, snap || 'fine', color);
                 applyProperties(applyFurnitureOptions(applyCovering(edited, furniture.id, covering), furniture.id, options));
               }}
               toggleOpening={() => dispatch({ type: 'toggleOpening', id: furniture.id })}

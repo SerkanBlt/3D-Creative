@@ -10,10 +10,10 @@ import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState'
 import { applyWindowOptions } from '../project/windowLayout';
 import type { Furniture, Project } from '../project/schema';
 import { currentMaterial } from './ArchitectureProperties';
-import { formatMeasurement, formatSize } from '../project/precision';
+import { formatLength, formatMeasurement } from '../project/precision';
 import { isItemLocked } from '../project/itemLock';
 import { useLiveProperties } from './liveProperties';
-import { propertyLabels } from './PropertyPanel';
+import { angles, propertyLabels } from './PropertyPanel';
 
 const coveringDefaults: Record<CoveringKind, string> = {
   objects: 'smooth', floors: 'wood', walls: 'smooth', doors: 'smooth', windows: 'clear',
@@ -106,7 +106,7 @@ export function GroupProperties({ project, group, snap, apply }: {
       const original = common(members.map(({ item }) => (item as Furniture)[key] ?? fallback));
       return value === undefined || value === original ? [] : [[key, value]];
     }));
-    const nextColor = chosen('color');
+    const nextColor = chosen('color'), typed = snap ? false : 'fine';
     try {
       let next = project;
       // Apply changes to supporting walls before updating their door and window positions.
@@ -115,7 +115,7 @@ export function GroupProperties({ project, group, snap, apply }: {
         if (typeof id === 'number') {
           const object = next.objects.find(item => item.id === id)!;
           if (Object.keys(changes).length || (nextColor && nextColor !== object.color)) {
-            next = editFurniture(next, id, { ...object, ...changes } satisfies FurnitureFields, false, nextColor);
+            next = editFurniture(next, id, { ...object, ...changes } satisfies FurnitureFields, typed, nextColor);
           }
           const value = chosen('variant');
           if (variant && value && value !== currentVariant && Object.hasOwn(variant[2], value)) {
@@ -129,7 +129,7 @@ export function GroupProperties({ project, group, snap, apply }: {
           if (Object.keys(changes).length || (finish && finish !== currentMaterial(next, id))) {
             const fields = architectureFields(next, id);
             Object.assign(fields, changes);
-            next = editArchitecture(next, id, fields as Record<string, number>, false, finish);
+            next = editArchitecture(next, id, fields as Record<string, number>, typed, finish);
           }
           if (id.kind === 'floors') {
             const variant = field === 'floorVariant' ? String(data.get(field)) : undefined;
@@ -157,7 +157,7 @@ export function GroupProperties({ project, group, snap, apply }: {
       <fieldset className="property-fields" disabled={locked}>
         {keys.map(key => {
           const value = common(members.map(member => member.fields[key]));
-          const shown = ['w', 'd', 'h'].includes(key) ? formatSize : formatMeasurement;
+          const shown = angles.has(key) ? formatMeasurement : formatLength;
           return <label className="property-row" key={key}>
             <span>{propertyLabels[key]}</span>
             {booleanFields.has(key) ? <select name={key} defaultValue={value ?? ''}>

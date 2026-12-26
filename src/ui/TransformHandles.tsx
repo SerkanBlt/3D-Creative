@@ -1,4 +1,4 @@
-import { formatSize } from '../project/precision';
+import { dragSnap, formatLength } from '../project/precision';
 import { handleLayout } from './handleLayout';
 import { snapResize } from '../project/alignment';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -145,7 +145,8 @@ export function TransformHandles({ scene, project, selection, snap, cling, onlyR
     }
     const shouldSnap = drag.handle !== 'rotate' && snap && !event.ctrlKey;
     const nearby = (shouldSnap || (cling && !event.ctrlKey)) ? snapResize(drag.project, drag.selection, drag.target, drag.handle, amount) : undefined;
-    return transformSelection(drag.project, drag.selection, drag.handle, nearby ?? amount, shouldSnap && nearby === undefined);
+    return transformSelection(drag.project, drag.selection, drag.handle, nearby ?? amount,
+      drag.handle === 'rotate' || nearby !== undefined ? false : dragSnap(snap, event.ctrlKey));
   }
 
   function move(event: PointerEvent<HTMLButtonElement>) {
@@ -178,8 +179,9 @@ export function TransformHandles({ scene, project, selection, snap, cling, onlyR
     const target = transformTarget(project, selection);
     if (!sign || !target) return;
     event.preventDefault();
-    const amount = handle === 'rotate' ? target.orthogonal ? 90 : 15 : .05;
-    apply(transformSelection(project, selection, handle, amount * sign, false));
+    const fine = handle !== 'rotate' && !snap && event.ctrlKey;
+    const amount = handle === 'rotate' ? target.orthogonal ? 90 : 15 : fine ? .001 : .05;
+    apply(transformSelection(project, selection, handle, amount * sign, fine && 'fine'));
   }
 
   return (
@@ -193,7 +195,7 @@ export function TransformHandles({ scene, project, selection, snap, cling, onlyR
             if (event.ctrlKey || (event.detail > 0 && rotationGesture.current)) return;
             apply(transformSelection(project, selection, 'rotate', 90, false));
           } : undefined}>
-          {size !== undefined && <span className="handle-size">{size < .05 ? formatSize(size) : size.toFixed(2)} m</span>}
+          {size !== undefined && <span className="handle-size">{formatLength(size)} m</span>}
         </IconButton>
       ))}
     </div>

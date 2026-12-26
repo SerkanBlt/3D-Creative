@@ -1,4 +1,4 @@
-import { roundMeasurement } from './precision';
+import { minSize, toStep, type Snap } from './precision';
 import { doorPose } from './doorPose';
 import { architectureFields, editArchitecture, type Selection } from './architecture';
 import { editFurniture } from './editor';
@@ -60,27 +60,29 @@ export function transformTarget(project: Project, selection: Selection): Transfo
 }
 
 export function transformSelection(
-  project: Project, selection: Selection, handle: TransformHandle, amount: number, snap: boolean,
+  project: Project, selection: Selection, handle: TransformHandle, amount: number, snap: Snap,
 ): Project {
   const target = transformTarget(project, selection);
   if (selection === null || !target?.handles.includes(handle) || !Number.isFinite(amount) || !amount) return project;
-  const step = (value: number) => roundMeasurement(snap ? Math.round(value * 20) / 20 : value);
-  const rotation = target.orthogonal ? Math.round(amount / 90) * 90 : snap ? Math.round(amount / 15) * 15 : amount;
+  const step = (value: number) => toStep(value, snap);
+  const stored = snap === 'fine' ? snap : false;
+  const smallest = snap === 'fine' ? minSize : .05;
+  const rotation = target.orthogonal ? Math.round(amount / 90) * 90 : snap === true ? Math.round(amount / 15) * 15 : amount;
   const horizontal = handle === 'left' || handle === 'right';
   const sign = handle === 'left' || handle === 'back' ? -1 : 1;
 
   if (typeof selection === 'number') {
     const item = project.objects.find(object => object.id === selection)!;
-    if (handle === 'rotate') return rotation ? editFurniture(project, selection, { ...item, a: item.a + rotation }, false) : project;
-    if (handle === 'elevate') return editFurniture(project, selection, { ...item, z: clamp(step(item.z + amount), -10, 10) }, false);
-    if (handle === 'height') return editFurniture(project, selection, { ...item, h: clamp(step(item.h + amount), Math.min(.05, item.h), 10) }, false);
+    if (handle === 'rotate') return rotation ? editFurniture(project, selection, { ...item, a: item.a + rotation }, stored) : project;
+    if (handle === 'elevate') return editFurniture(project, selection, { ...item, z: clamp(step(item.z + amount), -10, 10) }, stored);
+    if (handle === 'height') return editFurniture(project, selection, { ...item, h: clamp(step(item.h + amount), Math.min(smallest, item.h), 10) }, stored);
     const dimension = horizontal ? 'w' : 'd';
-    const size = clamp(step(item[dimension] + amount), Math.min(.05, item[dimension]), 10);
+    const size = clamp(step(item[dimension] + amount), Math.min(smallest, item[dimension]), 10);
     const shift = sign * (size - item[dimension]) / 2;
     const a = radians(item.a) + (horizontal ? 0 : Math.PI / 2);
     return editFurniture(project, selection, {
       ...item, [dimension]: size, x: item.x + Math.cos(a) * shift, y: item.y + Math.sin(a) * shift,
-    }, false);
+    }, stored);
   }
 
   const { kind, index } = selection;
@@ -88,7 +90,7 @@ export function transformSelection(
   for (const [key, value] of Object.entries(architectureFields(project, selection))) {
     if (typeof value === 'number') values[key] = value;
   }
-  const apply = (next: Project = project) => editArchitecture(next, selection, values, false);
+  const apply = (next: Project = project) => editArchitecture(next, selection, values, stored);
 
   if (handle === 'elevate') {
     const key = kind === 'windows' ? 'sill' : 'z';

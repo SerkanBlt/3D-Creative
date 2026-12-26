@@ -1,6 +1,6 @@
 import { errorText } from './messages';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { formatMeasurement, formatSize } from '../project/precision';
+import { formatLength, formatMeasurement } from '../project/precision';
 import { useLiveProperties } from './liveProperties';
 import { Icon, IconButton, type IconName } from './IconButton';
 
@@ -12,6 +12,7 @@ export const propertyLabels: Record<string, string> = {
   sill: 'Denizlik yüksekliği (m)', height: 'Pencere yüksekliği (m)', isOpen: 'Kapı açık', windowOpen: 'Pencere açık',
 };
 const transformFields = new Set(['x', 'y', 'z', 'a', 'closed', 'open', 'offset', 'isOpen', 'windowOpen']);
+export const angles = new Set(['a', 'closed', 'open']);
 const toggles = new Set(['isOpen', 'windowOpen']);
 export interface MotionSlots {
   transform: HTMLDivElement;
@@ -82,7 +83,7 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
   }
 
   const form = useLiveProperties(save, locked);
-  const shown = (key: string, value: number | undefined) => (['w', 'd', 'h'].includes(key) ? formatSize : formatMeasurement)(value);
+  const shown = (key: string, value: number | undefined) => (angles.has(key) ? formatMeasurement : formatLength)(value);
   const row = ([key, value]: [string, number | undefined]) => (
     register && ['x','y','z','w','d','h','a','len','width','height','sill'].includes(key)
       ? <input key={key} type="hidden" name={key} value={value ?? ''} /> :
