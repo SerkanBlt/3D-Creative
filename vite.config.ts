@@ -9,7 +9,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (/three\/examples\/jsm\/loaders\/(OBJ|STL|GLTF)Loader/.test(id)) return 'model-loaders';
+          if (/three\/examples\/jsm\/(loaders\/(OBJ|STL|GLTF|DRACO)Loader|libs\/meshopt_decoder)/.test(id)) return 'model-loaders';
           if (id.endsWith('/three/build/three.core.js')) return 'three-core';
           if (id.includes('/node_modules/three/')) return 'three-renderer';
         },

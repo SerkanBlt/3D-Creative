@@ -1,20 +1,36 @@
-import {Box3,BufferGeometry,Color,LoadingManager,Mesh,MeshStandardMaterial,Vector3,type Object3D} from 'three';
+import {Box3,BufferGeometry,Color,Float32BufferAttribute,LoadingManager,Mesh,MeshStandardMaterial,Vector3,type Object3D,type Texture} from 'three';
 import {pack,validateAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
-import {decodeTextures,encodeImage,textureSide} from '../project/modelTextures';
+import {decodeTextures,encodeImage,textureSide,type Source} from '../project/modelTextures';
+import {loadGltf} from './loadGltf';
+
+// KTX2 textures arrive as decoded RGBA levels instead of a drawable image.
+function drawable(map:Texture):Source{
+  const {width:w,height:h,data}=map.image as {width:number;height:number;data?:ArrayLike<number>};
+  const level=map.mipmaps?.[0] as {width:number;height:number;data:Uint8Array}|undefined;
+  const pixels=level?.data??data;
+  if(!pixels)return map.image as Source;
+  const {width,height}=level??{width:w,height:h};
+  if(!(pixels instanceof Uint8Array)||pixels.length!==width*height*4)
+    throw Error('Bu KTX2 doku biçimi desteklenmiyor. ETC1S veya UASTC kullanın.');
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h; // block padding outside the original size is cropped
+  canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels),width,height),0,0);
+  return canvas;
+}
 
 // Loaders reuse one image across materials. Encode it once so all parts share the same texture.
 async function textures(root:Object3D){
-  const sources=new Set<HTMLImageElement|ImageBitmap>();
+  const sources=new Map<{width:number;height:number},Texture>();
   root.traverseVisible(obj=>{
     if(!(obj instanceof Mesh))return;
     for(const m of [obj.material].flat())if(m.map){
       if(!m.map.image?.width)throw Error('Model dokusu okunamadı.');
-      sources.add(m.map.image);
+      sources.set(m.map.image,m.map);
     }
   });
-  const side=textureSide([...sources]);
+  const side=textureSide([...sources.keys()]);
   const images=new Map<unknown,ModelImage>();
-  for(const source of sources)images.set(source,await encodeImage(source,side));
+  for(const [image,map] of sources)images.set(image,await encodeImage(drawable(map),side));
   return images;
 }
 
@@ -25,13 +41,12 @@ export async function importModel(file:File){
   if(file.size>limit*1024*1024)throw Error('Model dosyası en fazla '+limit+' MB olabilir.');
   const manager=new LoadingManager();
   manager.setURLModifier(url=>{
-    if(!/^(blob:|data:)/i.test(url))throw Error('Harici kaynakları model dosyasına gömün.');
+    if(!/^(blob:|data:|\.\/(draco|basis)\/)/i.test(url))throw Error('Harici kaynakları model dosyasına gömün.');
     return url;
   });
   let root:Object3D;
   if(ext==='glb'||ext==='gltf'){
-    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
-    root=(await new GLTFLoader(manager).parseAsync(await file.arrayBuffer(),'')).scene;
+    root=await loadGltf(await file.arrayBuffer(),manager);
   }else if(ext==='obj'){
     const {OBJLoader}=await import('three/addons/loaders/OBJLoader.js');
     root=new OBJLoader(manager).parse(await file.text());
@@ -43,6 +58,15 @@ export async function importModel(file:File){
   const model=await extractModel(root,file.name.replace(/\.[^.]+$/,''));
   await decodeTextures([model.asset]);
   return model;
+}
+
+// Quantized attributes cannot hold transformed coordinates.
+function floats(g:BufferGeometry,key:'position'|'normal'){
+  const source=g.getAttribute(key);
+  if(!source||source.array instanceof Float32Array)return;
+  const target=new Float32BufferAttribute(source.count*3,3);
+  for(let i=0;i<source.count;i++)target.setXYZ(i,source.getX(i),source.getY(i),source.getZ(i));
+  g.setAttribute(key,target);
 }
 
 export async function extractModel(root:Object3D,name:string){
@@ -57,6 +81,8 @@ export async function extractModel(root:Object3D,name:string){
       if('isSkinnedMesh' in obj||'isInstancedMesh' in obj)throw Error('Modeli statik geometriye dönüştürün.');
       const g:BufferGeometry=obj.geometry.clone();
       geometries.add(g);
+      floats(g,'position');floats(g,'normal');
+      g.deleteAttribute('tangent');
       g.applyMatrix4(obj.matrixWorld);
       if(!g.attributes.normal)g.computeVertexNormals();
       const {position,normal,uv}=g.attributes;

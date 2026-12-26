@@ -3,7 +3,7 @@ import {pack,unpack,type ModelAsset,type ModelImage,type ModelPart} from './mode
 export const maxTextureSide=2048;
 // 64 million pixels take 256 MB as RGBA. Models above this get proportionally smaller textures.
 const pixelBudget=64*1024*1024;
-type Source=HTMLImageElement|ImageBitmap;
+export type Source=HTMLImageElement|ImageBitmap|HTMLCanvasElement;
 
 export function textureSide(sizes:{width:number;height:number}[]){
   let side=maxTextureSide;
