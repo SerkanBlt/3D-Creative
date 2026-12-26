@@ -1,8 +1,15 @@
 import {migrateProject,parseProject} from './project';
+import {decodeTextures} from './modelTextures';
+
+export async function readProject(file:File){
+  const project=await readDocument(file);
+  await decodeTextures(project.objects.map(item=>item.asset));
+  return project;
+}
 
 // For small plans a worker startup costs more than parsing the document.
 // Large files are read and parsed off the UI thread before one atomic open.
-export async function readProject(file:File){
+async function readDocument(file:File){
   if(file.size<512*1024 || typeof Worker==='undefined')return parseProject(await file.text());
   let worker:Worker|undefined;
   try{

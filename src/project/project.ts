@@ -1,5 +1,6 @@
 import {configurationError} from './configuration';
 import {validateAsset,type ModelAsset} from './modelAsset';
+import {isTexture,linkTextures,textureTable} from './modelTextures';
 import { validateMotion, type Motion } from './motion';
 import { basinTypes, chairTypes, fridgeTypes, sofaTypes, tableTypes, toiletTypes, variantKey } from './modelVariants';
 import { readFloorVariant } from './materials';
@@ -74,7 +75,7 @@ function windowHeight(row: RecordValue) {
 }
 
 export function migrateProject(input: unknown): Project {
-  const data = record(input, 'Geçersiz proje dosyası.');
+  const { textures, ...data } = record(input, 'Geçersiz proje dosyası.');
   const legacy = data.format === undefined && [1, 2, 3, 4].some(version => version === data.version);
   if (!legacy && (data.format !== 'daire-project' || data.version !== 7 || data.units !== 'm')) {
     throw new Error('Desteklenmeyen proje biçimi veya sürümü.');
@@ -97,7 +98,7 @@ export function migrateProject(input: unknown): Project {
       h: number(row.h, Math.min(area.w, area.d) < .09 ? .85 : 2.6, .05, 2.6) };
   }));
   const objects = unique(list('objects').map((value): Furniture => {
-    const row = record(value, 'Geçersiz mobilya.');
+    const row = linkTextures(record(value, 'Geçersiz mobilya.'), textures);
     if (!safeID(row.id) || typeof row.name !== 'string' || !color(row.color)) {
       throw new Error('Geçersiz mobilya kimliği, adı veya rengi.');
     }
@@ -181,7 +182,11 @@ export function parseProject(text: string) {
 }
 
 export function serializeProject(project: Project) {
-  return JSON.stringify(project, null, 2) + '\n';
+  const table = textureTable();
+  // JSON.stringify visits textures last, after the parts above have filled the list.
+  return JSON.stringify({ ...project, textures: table.textures }, (key, value: unknown) =>
+    key === 'image' && isTexture(value) ? table.index(value)
+      : value === table.textures && !table.textures.length ? undefined : value, 2) + '\n';
 }
 
 export function newProject() {

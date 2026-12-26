@@ -1,19 +1,28 @@
-import {Box3,BufferGeometry,Color,LoadingManager,Mesh,MeshStandardMaterial,Vector3,type Object3D,type Texture} from 'three';
-import {pack,validateAsset,type ModelPart} from '../project/modelAsset';
+import {Box3,BufferGeometry,Color,LoadingManager,Mesh,MeshStandardMaterial,Vector3,type Object3D} from 'three';
+import {pack,validateAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
+import {decodeTextures,encodeImage,textureSide} from '../project/modelTextures';
 
-function pixels(map:Texture){
-  const source=map.image as HTMLImageElement|ImageBitmap;
-  const canvas=document.createElement('canvas');
-  if(!source||!source.width||source.width>8192||source.height>8192)throw Error('Model dokusu okunamadı veya çok büyük.');
-  canvas.width=source.width;canvas.height=source.height;
-  const ctx=canvas.getContext('2d')!;
-  ctx.drawImage(source,0,0);
-  return {w:canvas.width,h:canvas.height,rgba:pack(new Uint8Array(ctx.getImageData(0,0,canvas.width,canvas.height).data.buffer))};
+// Loaders reuse one image across materials. Encode it once so all parts share the same texture.
+async function textures(root:Object3D){
+  const sources=new Set<HTMLImageElement|ImageBitmap>();
+  root.traverseVisible(obj=>{
+    if(!(obj instanceof Mesh))return;
+    for(const m of [obj.material].flat())if(m.map){
+      if(!m.map.image?.width)throw Error('Model dokusu okunamadı.');
+      sources.add(m.map.image);
+    }
+  });
+  const side=textureSide([...sources]);
+  const images=new Map<unknown,ModelImage>();
+  for(const source of sources)images.set(source,await encodeImage(source,side));
+  return images;
 }
 
 export async function importModel(file:File){
-  if(file.size>64*1024*1024)throw Error('Model dosyası en fazla 64 MB olabilir.');
   const ext=file.name.split('.').pop()?.toLowerCase();
+  // Embedded textures shrink on import. OBJ and STL files consist of geometry alone.
+  const limit=ext==='glb'||ext==='gltf'?256:64;
+  if(file.size>limit*1024*1024)throw Error('Model dosyası en fazla '+limit+' MB olabilir.');
   const manager=new LoadingManager();
   manager.setURLModifier(url=>{
     if(!/^(blob:|data:)/i.test(url))throw Error('Harici kaynakları model dosyasına gömün.');
@@ -31,15 +40,18 @@ export async function importModel(file:File){
     root=new Mesh(new STLLoader(manager).parse(await file.arrayBuffer()),new MeshStandardMaterial());
     root.rotation.x=-Math.PI/2;
   }else throw Error('GLB, gömülü glTF, OBJ veya STL seçin.');
-  return extractModel(root,file.name.replace(/\.[^.]+$/,''));
+  const model=await extractModel(root,file.name.replace(/\.[^.]+$/,''));
+  await decodeTextures([model.asset]);
+  return model;
 }
 
-export function extractModel(root:Object3D,name:string){
+export async function extractModel(root:Object3D,name:string){
   root.updateMatrixWorld(true);
   const bounds=new Box3(),point=new Vector3();
   const parts:ModelPart[]=[];
   const geometries=new Set<BufferGeometry>();
   try{
+    const images=await textures(root);
     root.traverseVisible(obj=>{
       if(!(obj instanceof Mesh))return;
       if('isSkinnedMesh' in obj||'isInstancedMesh' in obj)throw Error('Modeli statik geometriye dönüştürün.');
@@ -68,7 +80,7 @@ export function extractModel(root:Object3D,name:string){
         }
         parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),data:pack(new Uint8Array(data.buffer)),
           color:'#'+(m.color??new Color()).getHexString(),roughness:m.roughness??.7,metalness:m.metalness??0,
-          opacity:m.opacity??1,image:m.map?pixels(m.map):undefined});
+          opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
       }
     });
     const asset={parts};

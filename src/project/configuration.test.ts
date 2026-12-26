@@ -32,13 +32,13 @@ it('yalnız seçilen masa ayağını değiştirir, kuralı yükler ve geçersiz 
   expect(()=>parseProject(serializeProject({...project,objects:[{...item,w:4}]}))).toThrow(/Genişlik/);
   expect(updateEditor(next,{type:'undo'}).current.project).toBe(project);
 });
-it('harici geometriyi dönüşümleriyle birlikte JSON içinde tutar',()=>{
+it('harici geometriyi dönüşümleriyle birlikte JSON içinde tutar',async()=>{
   const root=new Group();
   for(const x of [-1,1]){
     const part=new Mesh(new BoxGeometry(),new MeshStandardMaterial({color:'#7799aa'}));
     part.position.x=x;root.add(part);
   }
-  const imported=extractModel(root,'Model');
+  const imported=await extractModel(root,'Model');
   const {project}=updateEditor(createEditor(newProject()),{type:'add',imported}).current;
   const loaded=parseProject(serializeProject(project));
   expect(loaded.objects[0].w).toBe(3);

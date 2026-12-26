@@ -25,7 +25,10 @@ export function copyItems(project: Project, group: Selection[]): SceneClipboard 
       }
     }
   }
-  return structuredClone(result);
+  // Imported models are immutable. Sharing them keeps their decoded geometry and textures usable.
+  const { objects, ...rest } = result;
+  return { ...structuredClone(rest), objects: objects.map(({ asset, components, ...item }) =>
+    ({ ...structuredClone(item), ...(asset && { asset }), ...(components && { components }) })) };
 }
 
 export function pasteItems(project: Project, copied: SceneClipboard, shift: number) {

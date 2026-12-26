@@ -1,5 +1,6 @@
 import type {Furniture} from './schema';
 import {migrateProject,newProject} from './project';
+import {decodeTextures} from './modelTextures';
 
 function access<T>(write:boolean,request:(store:IDBObjectStore)=>IDBRequest<T>){
   return new Promise<T>((resolve,reject)=>{
@@ -28,6 +29,7 @@ export async function loadModel(name:string){
   const raw=await access(false,s=>s.get(name));
   if(!raw)throw Error('Malzeme bulunamadı.');
   const item=migrateProject({...newProject(),objects:[raw]}).objects[0];
+  await decodeTextures([item.asset]);
   const {id,x,y,z,a,...fields}=item;
   return fields;
 }

@@ -37,9 +37,9 @@ it('two adjacent edges',()=>{
   expect([...next.links].filter(([,ids])=>ids.length!==2)).toEqual([]);
 });
 
-it('freeform asset preserves selected bevel and polygon topology through project JSON',()=>{
+it('freeform asset preserves selected bevel and polygon topology through project JSON',async()=>{
   const obj=new Mesh(new TetrahedronGeometry(.4));
-  const model=extractModel(obj,'Piramit');
+  const model=await extractModel(obj,'Piramit');
   const item={...model,id:1,x:0,y:0,z:0,a:0};
   const plan=studioPlan(item);
   const mesh=plan.children[0] as Mesh;
