@@ -1,25 +1,44 @@
-import {useRef,useState} from 'react';
+import {useRef,useState,type ChangeEvent} from 'react';
 import {IconButton} from './IconButton';
 import type {importModel} from '../scene/importModel';
 
 export function ModelImport({add,full}:{add:(model:Awaited<ReturnType<typeof importModel>>)=>void;full:boolean}){
-  const ref=useRef<HTMLInputElement>(null);
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  return <>
-    <IconButton label="3D model içe aktar" title="3D model içe aktar · GLB, gömülü glTF, OBJ, STL" icon="importModel"
-      loading={busy} disabled={busy||full} onClick={()=>ref.current?.click()}/>
-    <input hidden ref={ref} type="file" aria-label="3D model dosyası" accept=".glb,.gltf,.obj,.stl" onChange={async e=>{
-      const input=e.currentTarget,file=input.files?.[0];
-      if(!file)return;
-      input.value='';
-      setError('');setBusy(true);
+  const ref=useRef<HTMLInputElement>(null),folder=useRef<HTMLInputElement>(null);
+  // A glTF waits here until its missing files are selected.
+  const waiting=useRef<{main:File;files:File[]}>(undefined);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[incomplete,setIncomplete]=useState(false);
+  async function load(e:ChangeEvent<HTMLInputElement>){
+    const input=e.currentTarget,picked=[...input.files??[]],folderPicked=input===folder.current;
+    if(!picked.length)return;
+    input.value='';
+    setError('');setIncomplete(false);setBusy(true);
+    try{
+      const [{importModel},{MissingFiles,isModelFile}]=await Promise.all([import('../scene/importModel'),import('../scene/modelFiles')]);
+      const models=folderPicked?[]:picked.filter(isModelFile);
+      if(models.length>1)throw Error('Tek seferde bir model seçin.');
+      const previous=models.length?undefined:waiting.current;
+      const main=models[0]??previous?.main;
+      if(!main)throw Error('GLB, glTF, OBJ veya STL seçin.');
+      const files=[...previous?.files??[],...picked];
+      waiting.current=undefined;
       try{
-        const {importModel}=await import('../scene/importModel');
-        const model=await importModel(file);
+        const model=await importModel(main,files);
         if(input.isConnected)add(model);
-      }catch(err){setError(err instanceof Error?err.message:'Model okunamadı.');}
-      finally{setBusy(false);}
-    }}/>
-    {error&&<p className="message scene-error" role="alert">{error}</p>}
+      }catch(err){
+        if(err instanceof MissingFiles){waiting.current={main,files};setIncomplete(true);}
+        throw err;
+      }
+    }catch(err){setError(err instanceof Error?err.message:'Model okunamadı.');}
+    finally{setBusy(false);}
+  }
+  return <>
+    <IconButton label="3D model içe aktar" title="3D model içe aktar · GLB, glTF, OBJ, STL. glTF için .bin ve doku dosyalarını birlikte seçin." icon="importModel"
+      loading={busy} disabled={busy||full} onClick={()=>ref.current?.click()}/>
+    <input hidden multiple ref={ref} type="file" aria-label="3D model dosyası" onChange={load}
+      accept=".glb,.gltf,.obj,.stl,.bin,.png,.jpg,.jpeg,.webp,.avif,.ktx2"/>
+    <input hidden ref={folder} type="file" webkitdirectory="" aria-label="Model klasörü" onChange={load}/>
+    {error&&<p className="message scene-error" role="alert">{error}
+      {incomplete&&<button type="button" className="message-action" disabled={busy||full} onClick={()=>folder.current?.click()}>Model klasörünü seç</button>}
+    </p>}
   </>;
 }

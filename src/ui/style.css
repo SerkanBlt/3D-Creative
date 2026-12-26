@@ -186,6 +186,7 @@ aside li svg { color: var(--muted); }
 .property-row input[type="checkbox"] { justify-self: start; margin: 0; accent-color: var(--accent); }
 .message { margin: .55rem .65rem 0; padding: .48rem; color: #ffe0d3; background: #502d27; border-radius: .3rem; }
 .scene-error { position: absolute; top: 3.2rem; }
+.message-action { display: block; margin-top: .45rem; padding: .3rem .6rem; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: .3rem; font: inherit; cursor: pointer; }
 .properties .message { margin: .35rem 0 0; }
 @media (max-width: 760px) {
   .content { grid-template-columns: 1fr; }
@@ -407,7 +408,8 @@ aside li svg { color: var(--muted); }
   border-bottom: 1px solid var(--line);
 }
 .scene-popup p { margin: .45rem 0 0; color: var(--muted); }
-.scene-popup .quick-add { margin-bottom: .6rem; }
+.scene-popup .quick-add { flex-wrap: wrap; margin-bottom: .6rem; }
+.quick-add .scene-error { position: static; order: 1; flex-basis: 100%; margin: 0; }
 .panel-search { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .55rem; }
 .panel-search :is(input, select) {
   width: 100%;

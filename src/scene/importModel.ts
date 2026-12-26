@@ -1,7 +1,8 @@
-import {Box3,BufferGeometry,Color,Float32BufferAttribute,LoadingManager,Mesh,MeshStandardMaterial,Vector3,type Object3D,type Texture} from 'three';
+import {Box3,Color,InstancedMesh,LoadingManager,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Vector3,type BufferGeometry,type Object3D,type Texture} from 'three';
 import {pack,validateAsset,type ModelImage,type ModelPart} from '../project/modelAsset';
 import {decodeTextures,encodeImage,textureSide,type Source} from '../project/modelTextures';
 import {loadGltf} from './loadGltf';
+import {maxGltfBytes} from './modelFiles';
 
 // KTX2 textures arrive as decoded RGBA levels instead of a drawable image.
 function drawable(map:Texture):Source{
@@ -34,11 +35,11 @@ async function textures(root:Object3D){
   return images;
 }
 
-export async function importModel(file:File){
+export async function importModel(file:File,files:File[]=[]){
   const ext=file.name.split('.').pop()?.toLowerCase();
   // Embedded textures shrink on import. OBJ and STL files consist of geometry alone.
-  const limit=ext==='glb'||ext==='gltf'?256:64;
-  if(file.size>limit*1024*1024)throw Error('Model dosyası en fazla '+limit+' MB olabilir.');
+  const limit=ext==='glb'||ext==='gltf'?maxGltfBytes:64*1024*1024;
+  if(file.size>limit)throw Error('Model dosyası en fazla '+limit/1024/1024+' MB olabilir.');
   const manager=new LoadingManager();
   manager.setURLModifier(url=>{
     if(!/^(blob:|data:|\.\/(draco|basis)\/)/i.test(url))throw Error('Harici kaynakları model dosyasına gömün.');
@@ -46,7 +47,7 @@ export async function importModel(file:File){
   });
   let root:Object3D;
   if(ext==='glb'||ext==='gltf'){
-    root=await loadGltf(await file.arrayBuffer(),manager);
+    root=await loadGltf(file,files,manager);
   }else if(ext==='obj'){
     const {OBJLoader}=await import('three/addons/loaders/OBJLoader.js');
     root=new OBJLoader(manager).parse(await file.text());
@@ -54,58 +55,67 @@ export async function importModel(file:File){
     const {STLLoader}=await import('three/addons/loaders/STLLoader.js');
     root=new Mesh(new STLLoader(manager).parse(await file.arrayBuffer()),new MeshStandardMaterial());
     root.rotation.x=-Math.PI/2;
-  }else throw Error('GLB, gömülü glTF, OBJ veya STL seçin.');
+  }else throw Error('GLB, glTF, OBJ veya STL seçin.');
   const model=await extractModel(root,file.name.replace(/\.[^.]+$/,''));
   await decodeTextures([model.asset]);
   return model;
 }
 
-// Quantized attributes cannot hold transformed coordinates.
-function floats(g:BufferGeometry,key:'position'|'normal'){
-  const source=g.getAttribute(key);
-  if(!source||source.array instanceof Float32Array)return;
-  const target=new Float32BufferAttribute(source.count*3,3);
-  for(let i=0;i<source.count;i++)target.setXYZ(i,source.getX(i),source.getY(i),source.getZ(i));
-  g.setAttribute(key,target);
+// One part per instance colour keeps large repeated models within the part limit.
+function placements(obj:Mesh){
+  if(!(obj instanceof InstancedMesh))return [{color:new Color(),matrices:[obj.matrixWorld]}];
+  const groups=new Map<string,{color:Color;matrices:Matrix4[]}>();
+  for(let i=0;i<obj.count;i++){
+    const color=new Color(),matrix=new Matrix4();
+    if(obj.instanceColor)color.fromBufferAttribute(obj.instanceColor,i);
+    obj.getMatrixAt(i,matrix);
+    const key=color.getHexString(),group=groups.get(key)??{color,matrices:[]};
+    group.matrices.push(matrix.premultiply(obj.matrixWorld));
+    groups.set(key,group);
+  }
+  return [...groups.values()];
 }
 
 export async function extractModel(root:Object3D,name:string){
   root.updateMatrixWorld(true);
-  const bounds=new Box3(),point=new Vector3();
+  const bounds=new Box3(),point=new Vector3(),direction=new Vector3(),normals=new Matrix3();
   const parts:ModelPart[]=[];
-  const geometries=new Set<BufferGeometry>();
   try{
     const images=await textures(root);
     root.traverseVisible(obj=>{
       if(!(obj instanceof Mesh))return;
-      if('isSkinnedMesh' in obj||'isInstancedMesh' in obj)throw Error('Modeli statik geometriye dönüştürün.');
-      const g:BufferGeometry=obj.geometry.clone();
-      geometries.add(g);
-      floats(g,'position');floats(g,'normal');
-      g.deleteAttribute('tangent');
-      g.applyMatrix4(obj.matrixWorld);
+      if('isSkinnedMesh' in obj)throw Error('Modeli statik geometriye dönüştürün.');
+      const g:BufferGeometry=obj.geometry;
       if(!g.attributes.normal)g.computeVertexNormals();
       const {position,normal,uv}=g.attributes;
       const count=g.index?.count??position.count;
       const groups=Array.isArray(obj.material)&&g.groups.length?g.groups:[{start:0,count,materialIndex:0}];
-      for(const group of groups){
+      const placed=placements(obj);
+      for(const group of groups)for(const {color,matrices} of placed){
         if(!group.count)continue;
-        if(group.count%3||group.count>2100000||group.start+group.count>count)throw Error('Geçersiz veya çok büyük model parçası.');
+        if(group.count%3||group.count*matrices.length>2100000||group.start+group.count>count)throw Error('Geçersiz veya çok büyük model parçası.');
         const m:MeshStandardMaterial=Array.isArray(obj.material)?obj.material[group.materialIndex??0]:obj.material;
-        const data=new Float32Array(group.count*8);
-        const reverse=obj.matrixWorld.determinant()<0;
+        const data=new Float32Array(group.count*matrices.length*8);
         m.map?.updateMatrix();
-        for(let i=0;i<group.count;i++){
-          const offset=group.start+i+(reverse?[0,1,-1][i%3]:0);
-          const j=g.index?.getX(offset)??offset;
-          point.fromBufferAttribute(position,j);
-          bounds.expandByPoint(point);
-          const u=uv?.getX(j)??0,v=uv?.getY(j)??0,e=m.map?.matrix.elements;
-          data.set([point.x,point.y,point.z,normal.getX(j),normal.getY(j),normal.getZ(j),
-            e?e[0]*u+e[3]*v+e[6]:u,e?e[1]*u+e[4]*v+e[7]:v],i*8);
+        const e=m.map?.matrix.elements;
+        let k=0;
+        for(const matrix of matrices){
+          const reverse=matrix.determinant()<0;
+          normals.getNormalMatrix(matrix);
+          for(let i=0;i<group.count;i++,k+=8){
+            const offset=group.start+i+(reverse?[0,1,-1][i%3]:0);
+            const j=g.index?.getX(offset)??offset;
+            // Transform copies because quantized attributes cannot hold the results.
+            point.fromBufferAttribute(position,j).applyMatrix4(matrix);
+            direction.fromBufferAttribute(normal,j).applyNormalMatrix(normals);
+            bounds.expandByPoint(point);
+            const u=uv?.getX(j)??0,v=uv?.getY(j)??0;
+            data.set([point.x,point.y,point.z,direction.x,direction.y,direction.z,
+              e?e[0]*u+e[3]*v+e[6]:u,e?e[1]*u+e[4]*v+e[7]:v],k);
+          }
         }
         parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),data:pack(new Uint8Array(data.buffer)),
-          color:'#'+(m.color??new Color()).getHexString(),roughness:m.roughness??.7,metalness:m.metalness??0,
+          color:'#'+(m.color??new Color()).clone().multiply(color).getHexString(),roughness:m.roughness??.7,metalness:m.metalness??0,
           opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
       }
     });
@@ -117,7 +127,6 @@ export async function extractModel(root:Object3D,name:string){
     const dim=(n:number)=>Math.min(10,Math.max(.05,Math.round(n*scale*1000)/1000));
     return {asset,w:dim(size.x),d:dim(size.z),h:dim(size.y),name,color:'#ffffff'};
   }finally{
-    geometries.forEach(g=>g.dispose());
     root.traverse(obj=>{
       if(!(obj instanceof Mesh))return;
       obj.geometry.dispose();
