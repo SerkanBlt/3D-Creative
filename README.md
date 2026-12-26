@@ -1,4 +1,4 @@
-# 3D Daire Planlayıcı V7.3
+# Frexi V7.3
 
 React, TypeScript, Vite ve Three.js ile çalışan plan görüntüleyici. Uygulama boş bir sahneyle başlar. JSON aç düğmesiyle kendi proje dosyanızı yükleyebilir, 2D plan ve 3D Orbit arasında geçebilir ve ayrı bir V7 proje dosyası indirebilirsiniz. 3D Orbit'te sol tuşla döndürün, sağ tuşla kaydırın ve tekerlekle yakınlaştırın.
 
@@ -40,7 +40,7 @@ npm.cmd run desktop:dev
 npm.cmd run desktop:build
 ```
 
-Yayımlanan Windows x64 uygulaması `desktop/publish/win-x64/` altında oluşur. Bu klasör .NET çalışma zamanını ve web dosyalarını içerir. Klasörü bütün olarak taşıyıp `DairePlanlayici.Desktop.exe` dosyasını açın. WebView2 çalışma zamanı Windows’ta kurulu olmalıdır. NSIS’in `makensis` komutu erişilebilirse `npm.cmd run desktop:installer` ile `desktop/publish/DairePlanlayici-Windows-x64-Setup.exe` oluşturulur. Kurulum dosyası mevcut WebView2 çalışma zamanını kullanır. Web sürümü için `npm.cmd run build` ve GitHub Pages akışı kullanılmaya devam eder.
+Yayımlanan Windows x64 uygulaması `desktop/publish/win-x64/` altında oluşur. Bu klasör .NET çalışma zamanını ve web dosyalarını içerir. Klasörü bütün olarak taşıyıp `Frexi.exe` dosyasını açın. WebView2 çalışma zamanı Windows’ta kurulu olmalıdır. NSIS’in `makensis` komutu erişilebilirse `npm.cmd run desktop:installer` ile `desktop/publish/Frexi-Windows-x64-Setup.exe` oluşturulur. Kurulum dosyası mevcut WebView2 çalışma zamanını kullanır. Web sürümü için `npm.cmd run build` ve GitHub Pages akışı kullanılmaya devam eder.
 
 ## Proje yapısı
 
@@ -58,7 +58,7 @@ Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JS
 
 ## Düzenleme ve dosya kaydı
 
-Öğeyi seçip **Dönüştür** aracını açın. Kenar tutamaçları karşı kenarı sabit tutar. Renkli tutamaçlarla döndürebilir, öğeyi yükseltebilir veya yüksekliğini değiştirebilirsiniz. Mobilyalar ve kapılar serbestçe döner. Duvar, zemin ve bağımsız pencereler 90° adımlarla döner. Duvara bağlı pencere, duvarla birlikte döner. **Taşı** modunda döndürme tutamacı görünür. **Shift + tıklama** ile sahnede veya listede birden fazla öğe seçip birlikte taşıyabilirsiniz. Duvara bağlı bir açıklık tek başına seçilirse grubu duvar doğrultusunda sınırlar. Duvar da seçiliyse açıklık duvarla birlikte taşınır. **Snap** konumu 5 cm aralıklarına yuvarlar. Kenardan boyutlandırırken yakın bir kenar bulursa öğeyi o kenara hizalar. **Cling** yakındaki öğe kenarlarına hizalar ve kehribar çizgi gösterir. Ctrl basılıyken iki hizalama da geçici olarak devre dışı kalır. Üstteki panel simgesi sağ paneli gizler veya geri açar. Araç çubuğundaki **Sahne İçeriği** panelinden bir öğe seçmek kamerayı o öğeye taşır ve Orbit görünümünde hafifçe döndürür. Sahne odaktayken **1–8**, sol üst araç çubuğundaki ilk sekiz düğmeyi sırayla çalıştırır. **5** tuşunu basılı tutup **Alt+Ok** tuşuna basarak otomatik uçuşu başlatabilirsiniz. **Ctrl+C** seçili öğeleri kopyalar, **Ctrl+V** kopyaları 25 cm ötede oluşturur. **Ctrl+Z** geri alır, **Ctrl+Y** veya **Ctrl+Shift+Z** yineleme yapar.
+Öğeyi seçip **Dönüştür** aracını açın. Kenar tutamaçları karşı kenarı sabit tutar. Renkli tutamaçlarla döndürebilir, öğeyi yükseltebilir veya yüksekliğini değiştirebilirsiniz. Mobilyalar ve kapılar serbestçe döner. Duvar, zemin ve bağımsız pencereler 90° adımlarla döner. Duvara bağlı pencere, duvarla birlikte döner. **Taşı** modunda döndürme tutamacı görünür. **Shift + tıklama** ile sahnede veya listede birden fazla öğe seçip birlikte taşıyabilirsiniz. Duvara bağlı bir açıklık tek başına seçilirse grubu duvar doğrultusunda sınırlar. Duvar da seçiliyse açıklık duvarla birlikte taşınır. **Snap** konumu 5 cm aralıklarına yuvarlar. Kenardan boyutlandırırken yakın bir kenar bulursa öğeyi o kenara hizalar. **Cling** yakındaki öğe kenarlarına hizalar ve kehribar çizgi gösterir. Ctrl basılıyken iki hizalama da geçici olarak devre dışı kalır. Üstteki panel simgesi sağ paneli gizler veya geri açar. Araç çubuğundaki **Sahne İçeriği** panelinden bir öğe seçmek kamerayı o öğeye taşır ve Orbit görünümünde hafifçe döndürür. Sahne odaktayken **1–7**, sol üst araç çubuğundaki ilk yedi düğmeyi sırayla çalıştırır. **4** tuşunu basılı tutup **Alt+Ok** tuşuna basarak otomatik uçuşu başlatabilirsiniz. **Ctrl+C** seçili öğeleri kopyalar, **Ctrl+V** kopyaları 25 cm ötede oluşturur. **Ctrl+Z** geri alır, **Ctrl+Y** veya **Ctrl+Shift+Z** yineleme yapar.
 
 **Kaydet** mevcut dosya bağlantısını kullanır. **Farklı Kaydet** yeni dosya seçmenizi sağlar. Dosya yazma erişimi sunmayan tarayıcılarda kayıt, benzer adla yeni bir JSON indirmesi olarak yapılır. Öğeye özel kaplama seçenekleri özellik panelinin **Malzeme** bölümündedir.
 

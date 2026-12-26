@@ -2,7 +2,7 @@ import {expect,test} from '@playwright/test';
 import {readFile} from 'node:fs/promises';
 
 test.beforeEach(async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   await page.getByLabel('Proje dosyası').setInputFiles('tests/fixtures/sentetik-plan.json');
 });

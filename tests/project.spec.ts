@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }, testInfo) => {
   if (!testInfo.title.startsWith('tanıtım ')) {
-    await page.addInitScript(() => localStorage.setItem('daire-planner-welcome-tour-v1', 'dismissed'));
+    await page.addInitScript(() => localStorage.setItem('frexi-welcome-tour-v1', 'dismissed'));
   }
 });
 
@@ -1195,13 +1195,13 @@ test('çoklu seçimde ortak alanları düzenler ve ayrı değerleri korur', asyn
 
 test('tanıtım ilk açılışta görünür, ileri ve geri gider ve tercih hatırlanır', async ({ page }) => {
   await page.goto('/');
-  const tour = page.getByRole('dialog', { name: '3D Daire Planlayıcı’ya hoş geldin' });
+  const tour = page.getByRole('dialog', { name: 'Frexi’ye hoş geldin' });
   await expect(tour).toBeVisible();
   const preview = tour.getByRole('img', { name: /örnek sahnesi/ });
   await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(100);
   await tour.getByRole('button', { name: 'İlerle' }).click();
   const dialog = page.locator('.welcome-tour');
-  await expect(dialog.getByRole('heading', { name: 'Yeni sahne' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Projeni aç ve kaydet' })).toBeVisible();
   await expect(dialog.locator('.tour-highlight')).toBeVisible();
   await dialog.getByRole('button', { name: 'Geri' }).click();
   await expect(tour).toBeVisible();

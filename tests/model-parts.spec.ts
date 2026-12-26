@@ -31,7 +31,7 @@ test('500 parçadan fazla parçası olan modeli birleştirerek açar ve kaydeder
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-    localStorage.setItem('daire-planner-welcome-tour-v1','dismissed');
+    localStorage.setItem('frexi-welcome-tour-v1','dismissed');
     Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});
   });
   await page.goto('/');

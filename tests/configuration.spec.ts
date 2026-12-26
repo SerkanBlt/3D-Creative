@@ -4,7 +4,7 @@ test('model aktarımı, parça değişimi, kural düzenleme ve yeniden açma',as
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-    localStorage.setItem('daire-planner-welcome-tour-v1','dismissed');
+    localStorage.setItem('frexi-welcome-tour-v1','dismissed');
     Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});
   });
   await page.goto('/');
@@ -57,7 +57,7 @@ test('GLB ve STL dosyalarını isteğe bağlı yükler',async({page})=>{
   const errors:string[]=[],requests:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{if(r.url().includes('model-loaders-'))requests.push(r.url());});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const add=page.getByRole('button',{name:'Yeni Malzeme',exact:true});
   await add.click();
@@ -75,7 +75,7 @@ test('GLB ve STL dosyalarını isteğe bağlı yükler',async({page})=>{
 test('Material Studio bağımsız katalog ve parça kaydı',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('Yeni Malzeme').click();
@@ -105,7 +105,7 @@ test('Material Studio tutamaç, gruplama, çoğaltma ve silme',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:1150,height:740});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   await b('Yeni Malzeme').click();
@@ -147,7 +147,7 @@ test('Material Studio tutamaç, gruplama, çoğaltma ve silme',async({page})=>{
 test('Stüdyo hizalama, bağımsız geçmiş, tam ekran ve sahneye dönüş',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   await b('Yeni Malzeme').click();
@@ -184,7 +184,7 @@ test('Stüdyo görünüşleri, kenar ayarı, boş seçim ve Cling çizgileri',as
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:1150,height:740});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   await b('Yeni Malzeme').click();
@@ -218,7 +218,7 @@ test('Stüdyo görünüşleri, kenar ayarı, boş seçim ve Cling çizgileri',as
 test('Studio paneli içinde büyütme, yüz ve kenar modelleme',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('Yeni Malzeme').click();
@@ -251,7 +251,7 @@ test('Studio paneli içinde büyütme, yüz ve kenar modelleme',async({page})=>{
 test('Modelleme sürüklemesi anlık çizilir, Esc ile iptal edilir ve tek adımda geri alınır',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('Yeni Malzeme').click();
@@ -298,7 +298,7 @@ test('Vertex, Edge ve Face vurgusu, seçim, taşıma ve çoklu seçim',async({pa
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.setViewportSize({width:1150,height:740});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   await b('Yeni Malzeme').click();
@@ -340,7 +340,7 @@ test('Vertex, Edge ve Face vurgusu, seçim, taşıma ve çoklu seçim',async({pa
 
 test('Kutu seçimi ve 1/2/3 kısayolları',async({page})=>{
   await page.setViewportSize({width:1150,height:740});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   await b('Yeni Malzeme').click();
@@ -391,7 +391,7 @@ test('Kutu seçimi ve 1/2/3 kısayolları',async({page})=>{
 });
 
 test('Yüzü renklendirir, ayırır ve katalogdan geri yükler',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   await b('Yeni Malzeme').click();
@@ -418,7 +418,7 @@ test('Yüzü renklendirir, ayırır ve katalogdan geri yükler',async({page})=>{
 });
 
 test('Menteşeli kapı açılma yönünü değiştirir',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   await page.getByRole('button',{name:'Yeni Malzeme',exact:true}).click();
   await page.getByRole('button',{name:'Kapı ekle',exact:true}).click();
@@ -432,7 +432,7 @@ test('Yüz kaplamasının ölçeği, yönü ve konumu katalogda korunur',async({
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(/GPUValidationError|while validating|error while parsing/i.test(m.text())||m.type()==='error'&&/shader|texture|WebGL|TSL/i.test(m.text()))errors.push(m.text().slice(0,500));});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   const studio=page.getByRole('dialog',{name:'Material Studio'});
@@ -480,7 +480,7 @@ test('Görsel kaplamayı yüz üzerinde düzenler, iptal eder ve katalogdan yük
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(/GPUValidationError|while validating|error while parsing/i.test(m.text())||m.type()==='error'&&/shader|texture|WebGL|TSL/i.test(m.text()))errors.push(m.text().slice(0,500));});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const b=(name:string)=>page.getByRole('button',{name,exact:true});
   const studio=page.getByRole('dialog',{name:'Material Studio'});

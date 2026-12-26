@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../IconButton';
 import { previewImage, previewTarget, tourSteps } from './steps';
+import mark from '../brand/mark.svg';
+import wordmark from '../brand/wordmark.svg';
 import './tour.css';
 
-export const tourPreferenceKey = 'daire-planner-welcome-tour-v1';
+export const tourPreferenceKey = 'frexi-welcome-tour-v1';
 
 export function shouldShowTour() {
   try { return localStorage.getItem(tourPreferenceKey) !== 'dismissed'; }
@@ -23,6 +25,12 @@ export function WelcomeTour({ close }: { close: () => void }) {
     return () => panel?.close();
   }, []);
 
+  useEffect(() => {
+    // Load the next picture early so that it does not flash in.
+    const next = tourSteps[index + 1];
+    if (next) new Image().src = previewImage(next.preview);
+  }, [index]);
+
   function finish(completed = false) {
     if (remember || completed) {
       try { localStorage.setItem(tourPreferenceKey, 'dismissed'); }
@@ -39,7 +47,8 @@ export function WelcomeTour({ close }: { close: () => void }) {
       onCancel={event => { event.preventDefault(); finish(); }}>
       <div className="tour-body">
         <div className="tour-preview">
-          <img src={previewImage(step.preview)} alt="3D Daire Planlayıcı uygulamasının örnek sahnesi" />
+          <img src={previewImage(step.preview)} alt="Frexi uygulamasının örnek sahnesi" />
+          {step.preview === 'hero' && <div className="tour-brand" aria-hidden="true"><img src={mark} alt="" /><img src={wordmark} alt="" /></div>}
           {target && <div className="tour-highlight" aria-hidden="true" style={{
             left: target[0] + '%', top: target[1] + '%',
             width: target[2] + '%', height: target[3] + '%',

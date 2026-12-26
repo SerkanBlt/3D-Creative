@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test';
 
 test.beforeEach(async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
 });
 
 test('WebGPU bağlantı hatası Solid görünümünde projeyi korur',async({page})=>{

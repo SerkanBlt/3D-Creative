@@ -4,7 +4,7 @@ test('onay, uyarı ve hata mesajları tarayıcı penceresi açmadan uygulamada g
   const native:string[]=[];
   page.on('dialog',d=>{native.push(d.message());void d.dismiss();});
   await page.addInitScript(()=>{
-    localStorage.setItem('daire-planner-welcome-tour-v1','dismissed');
+    localStorage.setItem('frexi-welcome-tour-v1','dismissed');
     Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});
   });
   await page.goto('/');

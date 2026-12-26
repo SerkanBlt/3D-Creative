@@ -4,7 +4,7 @@ import fixture from './fixtures/sentetik-plan.json' with {type:'json'};
 test('ortak çizelgede hareket düzenleme ve önizleme',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const key={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:0,wait:0,curve:false,ease:'linear'};
   const motionTrack={keys:[key,{...key,x:1,time:2}],repeat:'once'};
@@ -40,7 +40,7 @@ test('ortak çizelgede hareket düzenleme ve önizleme',async({page})=>{
 });
 
 test('otomatik kayıt sahne sürüklemesini yakalar',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const data={version:4,floors:[{x:0,y:0,z:0,w:5,d:5}],walls:[],objects:[],doors:[],windows:[],labels:[]};
   await page.getByLabel('Proje dosyası').setInputFiles({name:'floor.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
@@ -69,7 +69,7 @@ test('otomatik kayıt sahne sürüklemesini yakalar',async({page})=>{
 });
 
 test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzenler',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('Yeni Malzeme').click();

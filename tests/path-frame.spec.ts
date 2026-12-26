@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 test('Hibrit mod hareket boyunca ışığı ve çözünürlüğü korur ve ayrı görüntü katmanları verir',async({page})=>{
   test.setTimeout(90000);
   page.setDefaultTimeout(15000);
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{

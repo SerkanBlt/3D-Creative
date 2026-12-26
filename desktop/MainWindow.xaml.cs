@@ -8,6 +8,7 @@ namespace DairePlanlayici.Desktop;
 
 public partial class MainWindow : Window
 {
+    // The host and the data folder keep the original name. They hold the catalog and settings of existing users.
     private const string Host = "daireplanlayici.local";
     private const string Filter = "Proje JSON (*.json)|*.json";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

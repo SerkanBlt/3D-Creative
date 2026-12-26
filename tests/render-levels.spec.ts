@@ -4,7 +4,7 @@ test('render modları tam ekranın solunda, sahne ve animasyon zamanı sabit kal
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error' && /WebGL|shader/i.test(m.text()))errors.push(m.text());});
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await expect(button('Solid')).toHaveAttribute('aria-pressed','true');

@@ -2,7 +2,7 @@ import {expect,test} from '@playwright/test';
 import fixture from './fixtures/sentetik-plan.json' with {type:'json'};
 
 test('WebGPU Bake gezinme, animasyon ve kapı hareketlerinde korunur',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await page.goto('/');
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await expect(button('Cycles Bake')).toHaveCount(0);

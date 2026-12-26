@@ -6,7 +6,7 @@ for(const [snap,cling,ctrl,expected,motion] of [
   [true,false,false,.55,true],[false,true,false,.63,true],[true,true,false,.63,true],
 ] as const){
   test(`${motion?"Animasyon":"Taşı"} · Snap ${snap} Cling ${cling} Ctrl ${ctrl}`,async({page})=>{
-    await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+    await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
     await page.goto('/');
     const fixture={version:4,floors:[],walls:[],doors:[],windows:[],labels:[],view:{is2D:true,snap,cling},
       objects:[0,1.63].map((x,i)=>({id:i+1,name:'Kutu '+i,x,y:0,z:0,w:1,d:.6,h:.75,a:0,color:'#668975'}))};

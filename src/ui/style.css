@@ -25,6 +25,9 @@ h1 { margin: 0; font-size: clamp(1rem, 2.5vw, 1.22rem); letter-spacing: -.025em;
 @media (max-width: 720px) {
   .project-filename { position: static; transform: none; order: 3; max-width: 100%; flex-basis: 100%; text-align: center; }
 }
+h1 { display: flex; align-items: center; }
+.brand-mark { height: 1.9rem; margin-block: -.3rem; }
+.brand-name { height: 1.12rem; margin: 0 .1rem .16rem .4rem; }
 h1 small { margin-left: .45em; font-size: .68em; font-weight: 550; color: var(--muted); }
 button, input, select { font: inherit; color: inherit; }
 button {

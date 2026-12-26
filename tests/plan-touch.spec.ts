@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test.use({ hasTouch: true });
 
 test('2D planda dokunma, kaydırma ve iki parmakla yakınlaştırma', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('daire-planner-welcome-tour-v1', 'dismissed'));
+  await page.addInitScript(() => localStorage.setItem('frexi-welcome-tour-v1', 'dismissed'));
   await page.goto('/');
   const data = { version: 4, floors: [{ x: 0, y: 0, z: 0, w: 5, d: 5 }], walls: [], objects: [], doors: [], windows: [], labels: [] };
   await page.getByLabel('Proje dosyası').setInputFiles({

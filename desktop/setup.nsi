@@ -1,7 +1,8 @@
 Unicode true
 RequestExecutionLevel user
-Name "3D Daire Planlayıcı"
-OutFile "publish\DairePlanlayici-Windows-x64-Setup.exe"
+Name "Frexi"
+OutFile "publish\Frexi-Windows-x64-Setup.exe"
+; Keep the original folder and registry key so that Frexi replaces an earlier installation.
 InstallDir "$LOCALAPPDATA\Programs\DairePlanlayici"
 Icon "App.ico"
 UninstallIcon "App.ico"
@@ -45,15 +46,17 @@ Section
   SetOutPath "$INSTDIR"
   File /r "publish\win-x64\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$SMPROGRAMS\3D Daire Planlayıcı.lnk" "$INSTDIR\DairePlanlayici.Desktop.exe"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "3D Daire Planlayıcı"
+  Delete "$INSTDIR\DairePlanlayici.Desktop.*"
+  Delete "$SMPROGRAMS\3D Daire Planlayıcı.lnk"
+  CreateShortcut "$SMPROGRAMS\Frexi.lnk" "$INSTDIR\Frexi.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Frexi"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "SerkanBlt"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
 
 Section "Uninstall"
   StrCmp "$INSTDIR" "$LOCALAPPDATA\Programs\DairePlanlayici" 0 unexpected_path
-  Delete "$SMPROGRAMS\3D Daire Planlayıcı.lnk"
+  Delete "$SMPROGRAMS\Frexi.lnk"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
   RMDir /r "$INSTDIR"
   Goto done

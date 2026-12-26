@@ -53,7 +53,7 @@ test('büyük ortak dokuyu küçültür, bir kez kaydeder ve yeniden açınca g�
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
-    localStorage.setItem('daire-planner-welcome-tour-v1','dismissed');
+    localStorage.setItem('frexi-welcome-tour-v1','dismissed');
     Object.defineProperty(window,'showSaveFilePicker',{value:undefined,configurable:true});
   });
   await page.goto('/');

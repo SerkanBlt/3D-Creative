@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test';
 
 test('Photorealistic ışığı gezinirken yeniden hazırlamaz ve PNG motorunu yüklemez',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   const errors:string[]=[];
   const exportRequests:string[]=[];
   page.on('request',r=>{if(r.url().includes('PhotoExport-'))exportRequests.push(r.url());});

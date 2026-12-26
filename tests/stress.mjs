@@ -23,7 +23,7 @@ const browser=await chromium.launch({channel:'chrome'});
 try{
   const p=await browser.newPage({viewport:{width:1440,height:900}});
   p.on('pageerror',e=>console.error(e.message));
-  await p.addInitScript(()=>localStorage.setItem('daire-planner-welcome-tour-v1','dismissed'));
+  await p.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
   await p.goto('http://127.0.0.1:4319');
   await p.getByLabel('Proje dosyası').setInputFiles({name:'stress.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(project))});
   const canvas=p.locator('canvas').first();

@@ -1,4 +1,6 @@
 import { askConfirm } from './messages';
+import mark from './brand/mark.svg';
+import wordmark from './brand/wordmark.svg';
 import {lazy,Suspense} from 'react';
 import type {Furniture} from '../project/schema';
 import {loadModel} from '../project/studioCatalog';
@@ -350,7 +352,7 @@ export function App() {
       </Suspense>}
       <header>
         <div className="app-heading">
-          <h1>3D Daire Planlayıcı <small>V7.3</small></h1>
+          <h1><img className="brand-mark" src={mark} alt="" /><img className="brand-name" src={wordmark} alt="Frexi" /> <small>V7.3</small></h1>
           <IconButton icon="info" className="tour-info" label="Tanıtım turu"
             title="Uygulama kullanımı tanıtım turu için tıklayınız" onClick={() => setShowTour(true)} />
         </div>
