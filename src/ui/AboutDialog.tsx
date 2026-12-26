@@ -1,0 +1,33 @@
+import {useEffect,useRef} from 'react';
+import {creditText,license,reencoded,usedModels} from '../library/credits';
+import {cacheKey,sources} from '../library/sources';
+import type {Project} from '../project/schema';
+import {IconButton} from './IconButton';
+
+export function AboutDialog({project,close}:{project:Project;close:()=>void}){
+  const ref=useRef<HTMLDialogElement>(null),used=usedModels(project);
+  useEffect(()=>{ref.current?.showModal();},[]);
+  function save(){
+    const link=document.createElement('a'),url=URL.createObjectURL(new Blob(['\uFEFF'+creditText(project)],{type:'text/plain'}));
+    link.href=url;
+    link.download='model-atiflari.txt';
+    link.click();
+    window.setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }
+  const external={target:'_blank',rel:'noreferrer'};
+  return <dialog ref={ref} className="save-dialog about-dialog" aria-label="Hakkında" onClose={close}
+    onKeyDown={e=>e.stopPropagation()} onKeyUp={e=>e.stopPropagation()}>
+    <div className="about-heading"><h2>Frexi hakkında</h2><IconButton icon="close" label="Hakkında penceresini kapat" onClick={()=>ref.current?.close()}/></div>
+    <p>Frexi V7.3 ile mekânları planlayabilir, 3D modellerle döşeyebilir ve görselleştirebilirsiniz.</p>
+    <h3>Model kütüphanesi</h3>
+    <ul>{Object.values(sources).map(s=><li key={s.repo}><b>{s.author}</b> · <a href={s.url} {...external}>{s.dataset}</a></li>)}</ul>
+    <p>Modeller <a href={license.url} {...external}>{license.name}</a> lisansıyla kullanılır. Dosyalar {reencoded}; <a href="https://huggingface.co/codepawl" {...external}>Hugging Face</a> üzerinden indirilir. Frexi modelleri sahneye eklerken dokuları ve geometriyi küçültebilir.</p>
+    <p>Amazon, Google, NVIDIA ve CodePawl, Frexi ile bağlantılı değildir ve Frexi'yi onaylamaz. Marka ve ürün adları sahiplerine aittir.</p>
+    <h3>Bu sahnede kullanılan modeller</h3>
+    {used.length?<>
+      <ul className="about-models">{used.map(model=><li key={cacheKey(model)}>{model.title} · {sources[model.source].author}</li>)}</ul>
+      <p>Sahneyi veya görüntülerini paylaşırken bu listeyi de ekleyin. Liste proje dosyasında da bulunur.</p>
+      <div className="actions"><button type="button" className="primary" onClick={save}>Atıf listesini indir</button></div>
+    </>:<p>Kütüphaneden eklenmiş model yok.</p>}
+  </dialog>;
+}

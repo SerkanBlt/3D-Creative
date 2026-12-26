@@ -5,7 +5,14 @@ import {lazy,Suspense} from 'react';
 import type {Furniture} from '../project/schema';
 import {loadModel} from '../project/studioCatalog';
 const MaterialStudio=lazy(()=>import('./MaterialStudio'));
+const LibraryPanel=lazy(()=>import('./LibraryPanel').then(module=>({default:module.LibraryPanel})));
 import {ModelImport} from './ModelImport';
+import './library.css';
+import {AboutDialog} from './AboutDialog';
+import {LibraryStatus} from './LibraryStatus';
+import {libraryDragType,readLibraryDrag} from './libraryDrag';
+import {useLibraryModels} from './useLibraryModels';
+import {cacheKey} from '../library/sources';
 import type { BakeStatus } from '../scene/SceneBake';
 import { PhotoPanel } from './PhotoPanel';
 import { MotionTimeline } from './MotionTimeline';
@@ -81,6 +88,10 @@ export function App() {
   const [studio,openStudio]=useState<{item:Furniture;scene:boolean;blank?:boolean}>();
   const [catalogRevision,refreshCatalog]=useReducer((v:number)=>v+1,0);
   const [openPanel, setOpenPanel] = useState<'new' | 'content' | null>(null);
+  const [newTab, setNewTab] = useState<'catalog' | 'library'>('catalog');
+  const [libraryOpened, setLibraryOpened] = useState(false);
+  const [embedModels, setEmbedModels] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const newMaterialButton = useRef<HTMLButtonElement>(null);
   const sceneContentButton = useRef<HTMLButtonElement>(null);
   const sceneContentPopup = useRef<HTMLElement>(null);
@@ -95,6 +106,10 @@ export function App() {
   const [flightState, setFlightState] = useState(emptyFlight);
   const [newScenePending, setNewScenePending] = useState(false);
   const [openRevision, setOpenRevision] = useState(0);
+  const library = useLibraryModels(project, openRevision,
+    (imported, position) => dispatch({ type: 'add', imported, position }), assets => send({ type: 'hydrate', assets }));
+  const libraryBusy = new Set(library.downloads.filter(item => !item.error).map(item => cacheKey(item.model)));
+  const full = project.objects.length + libraryBusy.size >= 500;
   const appliedRevision = useRef(-1);
   const [mode, setMode] = useState<'plan' | 'orbit' | 'flight'>(project.view.is2D ? 'plan' : 'orbit');
   const [sceneError, setSceneError] = useState('');
@@ -144,7 +159,8 @@ export function App() {
     setOpenRevision(revision => revision + 1);
     setMode(next.view.is2D ? 'plan' : 'orbit');
     setSettings(sceneSettings(next.view));
-  }, () => serializeProject({ ...project, view: { ...project.view, ...settings, is2D: mode === 'plan' } }));
+    setEmbedModels(!!next.embedModels);
+  }, () => serializeProject({ ...project, embedModels: embedModels || undefined, view: { ...project.view, ...settings, is2D: mode === 'plan' } }));
 
   async function startNewScene() {
     if (newScenePending || files.pendingSave) return;
@@ -250,7 +266,7 @@ export function App() {
     document.getElementById(openPanel === 'new' ? 'new-material-panel' : 'scene-content-panel')?.focus({ preventScroll: true });
     function dismissOutside(event: PointerEvent) {
       const target = event.target;
-      if (!(target instanceof Element) || target.closest('.scene-popup')
+      if (!(target instanceof Element) || target.closest('.scene-popup, .library-status, dialog')
         || newMaterialButton.current?.contains(target) || sceneContentButton.current?.contains(target)) return;
       setOpenPanel(null);
     }
@@ -275,7 +291,7 @@ export function App() {
     function clearFlightKey() { flightKeyHeld.current = false; scene.current?.stopNavigation(); }
 
     function shortcuts(event: KeyboardEvent) {
-      if (showTour || event.defaultPrevented) return;
+      if (showTour || showAbout || event.defaultPrevented) return;
       const modified = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (modified && key === 's' && !event.altKey) {
@@ -329,7 +345,7 @@ export function App() {
       window.removeEventListener('keyup', releaseFlightKey);
       window.removeEventListener('blur', clearFlightKey);
     };
-  }, [files.save, group, project, showTour, newScenePending]);
+  }, [files.save, group, project, showTour, showAbout, newScenePending]);
 
   function toggleAutoFlight() {
     if (flightState.status === 'auto') scene.current?.flight.stopAuto();
@@ -353,6 +369,7 @@ export function App() {
       <header>
         <div className="app-heading">
           <h1><img className="brand-mark" src={mark} alt="" /><img className="brand-name" src={wordmark} alt="Frexi" /> <small>V7.3</small></h1>
+          <IconButton icon="copyright" className="tour-info" label="Hakkında" title="Hakkında · Model kaynakları ve lisanslar" onClick={() => setShowAbout(true)} />
           <IconButton icon="info" className="tour-info" label="Tanıtım turu"
             title="Uygulama kullanımı tanıtım turu için tıklayınız" onClick={() => setShowTour(true)} />
         </div>
@@ -439,8 +456,17 @@ export function App() {
               <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
               <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
             </div>
-            <aside id="new-material-panel" className="scene-popup" tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
+            <aside id="new-material-panel" className="scene-popup" data-library={newTab === 'library'} tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
               <h2>Yeni Malzeme</h2>
+              <div className="panel-tabs" role="group" aria-label="Malzeme kaynağı">
+                <button type="button" aria-pressed={newTab === 'catalog'} onClick={() => setNewTab('catalog')}>Katalog</button>
+                <button type="button" aria-pressed={newTab === 'library'} onClick={() => { setNewTab('library'); setLibraryOpened(true); }}>Model Kütüphanesi</button>
+              </div>
+              {libraryOpened && <div hidden={newTab !== 'library'}><Suspense fallback={<p role="status">Kütüphane açılıyor…</p>}>
+                <LibraryPanel active={openPanel === 'new' && newTab === 'library'} full={full} busy={libraryBusy} embed={embedModels} setEmbed={setEmbedModels}
+                  add={model => library.start(model)} showAbout={() => setShowAbout(true)} />
+              </Suspense></div>}
+              <div hidden={newTab !== 'catalog'}>
               <div className="actions quick-add" role="group" aria-label="Temel öğeler">
                 <IconButton icon="studio" label="Yeni Material Studio tasarımı" onClick={()=>{
                   setOpenPanel(null);
@@ -463,15 +489,23 @@ export function App() {
               }} full={project.objects.length >= 500}
                 addShape={shape => dispatch({ type: 'add', shape })}
                 addWithKeyboard={model => { if (mode !== 'flight') dispatch({ type: 'add', model }); }} />
+              </div>
             </aside>
           </div>
           <div className="viewport" data-measuring={measuring && mode!=='flight'} data-move-tool={moveTool && mode !== 'flight'} data-flight={mode === 'flight'} ref={viewport}
             onDragOver={event => {
-              if (mode !== 'flight' && event.dataTransfer.types.includes(catalogDragType)) {
+              if (mode !== 'flight' && [catalogDragType, libraryDragType].some(type => event.dataTransfer.types.includes(type))) {
                 event.preventDefault();
                 event.dataTransfer.dropEffect = 'copy';
               }
             }} onDrop={event => {
+              if (event.dataTransfer.types.includes(libraryDragType)) {
+                event.preventDefault();
+                const item = readLibraryDrag(event.dataTransfer);
+                const position = scene.current?.placementAt(event.clientX, event.clientY);
+                if (mode !== 'flight' && position && item && !full) library.start(item, position);
+                return;
+              }
               if (!event.dataTransfer.types.includes(catalogDragType)) return;
               event.preventDefault();
               const model = event.dataTransfer.getData(catalogDragType);
@@ -492,6 +526,7 @@ export function App() {
             {(bake.fallback || (isBake(renderLevel) && bake.ready)) && bake.label
               ? <p key={renderLevel} className="stage-message stage-notice" role="status">{bake.label}</p>
               : files.status && <p key={files.noticeId} className="stage-message stage-notice" role="status">{files.status}</p>}
+            <LibraryStatus {...library} />
             {mode === 'flight' && scene.current && <FlightTimeline controls={scene.current.flight} state={flightState} />}
             {measuring && mode!=='flight' && <p className="stage-message" role="status">İki nokta seçin · Esc ölçümü temizler</p>}
             {(animating ? !!alignment : moveTool) && mode !== 'flight' && <p className="stage-message">
@@ -556,7 +591,7 @@ export function App() {
             />
           )}
           {furniture && !animating && <div className="actions studio-launch"><IconButton icon="studio" label="Material Studio"
-            disabled={locked} onClick={()=>openStudio({item:furniture,scene:true})}/></div>}
+            disabled={locked||!!furniture.library&&!furniture.asset} onClick={()=>openStudio({item:furniture,scene:true})}/></div>}
           </MotionPanelContext.Provider>
         </aside>}
       </div>
@@ -566,6 +601,7 @@ export function App() {
           onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
           onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
       </aside>
+      {showAbout && <AboutDialog project={project} close={() => setShowAbout(false)} />}
       {showTour && <WelcomeTour close={() => setShowTour(false)} />}
     </main>
   );

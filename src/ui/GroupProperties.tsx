@@ -10,7 +10,7 @@ import { applyDoorMotion, applyFurnitureOptions } from '../project/openingState'
 import { applyWindowOptions } from '../project/windowLayout';
 import type { Furniture, Project } from '../project/schema';
 import { currentMaterial } from './ArchitectureProperties';
-import { formatMeasurement } from '../project/precision';
+import { formatMeasurement, formatSize } from '../project/precision';
 import { isItemLocked } from '../project/itemLock';
 import { useLiveProperties } from './liveProperties';
 import { propertyLabels } from './PropertyPanel';
@@ -157,11 +157,12 @@ export function GroupProperties({ project, group, snap, apply }: {
       <fieldset className="property-fields" disabled={locked}>
         {keys.map(key => {
           const value = common(members.map(member => member.fields[key]));
+          const shown = ['w', 'd', 'h'].includes(key) ? formatSize : formatMeasurement;
           return <label className="property-row" key={key}>
             <span>{propertyLabels[key]}</span>
             {booleanFields.has(key) ? <select name={key} defaultValue={value ?? ''}>
               <option value="">Farklı değerler</option><option value="0">Kapalı</option><option value="1">Açık</option>
-            </select> : <input type="number" name={key} step="any" defaultValue={formatMeasurement(value)} data-saved-value={formatMeasurement(value)} placeholder={value === undefined ? 'Farklı' : undefined} />}
+            </select> : <input type="number" name={key} step="any" defaultValue={shown(value)} data-saved-value={shown(value)} placeholder={value === undefined ? 'Farklı' : undefined} />}
           </label>;
         })}
         {sharedColor && <label className="property-row"><span>Renk{!initialColor ? ' · Farklı' : ''}</span>

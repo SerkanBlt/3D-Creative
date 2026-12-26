@@ -78,6 +78,17 @@ Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. Sah
 
 **Mobilya kataloğu** koltuk, masa, sandalye, yatak ve dolap modellerini içerir. Katalogdan eklenen mobilyaların genişlik, derinlik, yükseklik ve rengini mevcut özellik panelinden düzenleyebilirsiniz. Araç çubuğundaki **Yeni Malzeme** düğmesi katalogları ve temel öğe ekleme araçlarını açar. Kataloglar başlangıçta kapalıdır. Modelin üzerine gelerek varsayılan ölçülerini görebilir, modeli sahnedeki konuma sürükleyip bırakabilirsiniz. Klavyeyle eklemek için modele odaklanıp Enter veya Boşluk tuşuna basın. Model türü V7 JSON kaydında saklanır. Beyaz eşya ve elektronik ile banyo öğeleri kendi katalog gruplarından eklenir. Banyo kataloğunda küvet, mobilya kataloğunda 1–8 satır ve sütunlu ayarlanabilir raf vardır.
 
+## Model kütüphanesi
+
+**Yeni Malzeme** panelindeki **Model Kütüphanesi** sekmesi, Hugging Face üzerindeki üç açık setten 11.578 modeli arayıp sahneye eklemenizi sağlar. Modele tıklayın veya modeli sahneye sürükleyin.
+
+- Model listesi `src/library/catalog.json` dosyasındadır ve sekme ilk açıldığında yüklenir. Modeller ve küçük resimler depoda bulunmaz; seçilince `codepawl/abo-glb`, `codepawl/scanned-objects-glb` ve `codepawl/simready-glb` setlerinin sabit bir sürümünden indirilir.
+- Listeyi yenilemek için `scripts/library-catalog.mjs` içindeki sürümleri güncelleyip `node scripts/library-catalog.mjs` çalıştırın. Eski projeler kendi sürümlerini kullanmayı sürdürür.
+- Taranmış ürünlerden markalı olanlar başlangıçta gizlidir.
+- İndirilen modeller cihazdaki önbellekte saklanır. Sınır başlangıçta 500 MB'tır; dolunca en uzun süredir kullanılmayan modeller silinir.
+- Proje dosyası yalnızca modelin kaynağını, kimliğini ve sürümünü saklar. **Modelleri projeye göm** seçeneği modelin tamamını dosyaya yazar. Parçaları Material Studio'da değiştirilen modeller her zaman tam saklanır. Yüklenemeyen modelin yerinde aynı boyutta bir kutu görünür.
+- Modeller Amazon (Amazon Berkeley Objects), Google Research (Scanned Objects) ve NVIDIA (SimReady) tarafından [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla yayımlanmış, CodePawl tarafından yeniden kodlanmıştır. Sahnedeki modellerin atıf listesi proje dosyasında ve **Hakkında** penceresindedir.
+
 ## V7.1 modelleme
 
 V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere ekleme, seçme ve sayısal düzenleme aynı işlem geçmişini kullanır. Duvar seçiliyken eklenen pencere duvara bağlanır ve duvarla birlikte konumlanır. Duvar silindiğinde pencere mevcut konumuyla sahnede kalır. 2D Plan veya 3D Orbit'te **Taşı** aracını açıp öğeyi yatay düzlemde sürükleyin. Ctrl hizalamayı geçici olarak kapatır, Esc sürüklemeyi iptal eder. Bir duvar taşınırsa bağlı pencereleri de taşınır. Bağlı bir pencere kendi duvarı boyunca kayar ve açıklık fare bırakıldığında güncellenir.

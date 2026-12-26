@@ -8,6 +8,9 @@ import { readFloorShape } from './floorAppearance';
 import defaults from './legacy-defaults.json';
 import { attachedDoor, wallOpeningArea } from './architecture';
 import type { Furniture, Project } from './schema';
+import { minSize } from './precision';
+import { readRef } from '../library/sources';
+import { attributions } from '../library/credits';
 
 type RecordValue = Record<string, unknown>;
 const isRecord = (value: unknown): value is RecordValue =>
@@ -75,7 +78,7 @@ function windowHeight(row: RecordValue) {
 }
 
 export function migrateProject(input: unknown): Project {
-  const { textures, ...data } = record(input, 'Geçersiz proje dosyası.');
+  const { textures, attributions: _, ...data } = record(input, 'Geçersiz proje dosyası.');
   const legacy = data.format === undefined && [1, 2, 3, 4].some(version => version === data.version);
   if (!legacy && (data.format !== 'daire-project' || data.version !== 7 || data.units !== 'm')) {
     throw new Error('Desteklenmeyen proje biçimi veya sürümü.');
@@ -103,8 +106,10 @@ export function migrateProject(input: unknown): Project {
       throw new Error('Geçersiz mobilya kimliği, adı veya rengi.');
     }
     if(row.asset!==undefined)validateAsset(row.asset as ModelAsset);
-    return { ...row, ...footprint(row, .05, 10), id: row.id, name: row.name, color: row.color,
-      h: required(row, 'h', .05, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10),
+    return { ...row, ...footprint(row, minSize, 10), id: row.id, name: row.name, color: row.color,
+      ...(row.library !== undefined && { library: readRef(row.library) }),
+      ...(row.credits !== undefined && { credits: rows(row.credits, 'credits').map(readRef) }),
+      h: required(row, 'h', minSize, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10),
       tvStand: typeof row.tvStand === 'boolean' ? row.tvStand : undefined,
       showerType: row.showerType === 'curved' || row.showerType === 'oval' ? 'oval' : row.showerType === 'square' ? 'square' : undefined,
       showerSlide: row.showerSlide === 'left' || row.showerSlide === 'right' ? row.showerSlide : undefined,
@@ -156,7 +161,7 @@ export function migrateProject(input: unknown): Project {
   }
   const view = isRecord(data.view) ? data.view : {};
   return {
-    ...data, format: 'daire-project', version: 7, units: 'm', floors, walls, objects, windows, doors,
+    ...data, embedModels: data.embedModels === true || undefined, format: 'daire-project', version: 7, units: 'm', floors, walls, objects, windows, doors,
     labels, colors: [...new Set([
       ...(Array.isArray(data.colors) ? data.colors.filter(color) : []),
       ...objects.map(item => item.color),
@@ -181,10 +186,16 @@ export function parseProject(text: string) {
   return migrateProject(JSON.parse(text.replace(/^\uFEFF/, '')));
 }
 
+// Changes to single parts refer to the stored geometry, so those models are always saved in full.
+const byReference = (item: Furniture) => item.library && !item.components && !item.studioParts && !item.rules?.length;
+
 export function serializeProject(project: Project) {
+  const credits = attributions(project);
+  const objects = project.embedModels ? project.objects
+    : project.objects.map(item => byReference(item) ? { ...item, asset: undefined } : item);
   const table = textureTable();
   // JSON.stringify visits textures last, after the parts above have filled the list.
-  return JSON.stringify({ ...project, textures: table.textures }, (key, value: unknown) =>
+  return JSON.stringify({ ...project, objects, attributions: credits.length ? credits : undefined, textures: table.textures }, (key, value: unknown) =>
     key === 'image' && isTexture(value) ? table.index(value)
       : value === table.textures && !table.textures.length ? undefined : value, 2) + '\n';
 }

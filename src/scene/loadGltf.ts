@@ -4,7 +4,7 @@ import {findResource,maxGltfBytes,MissingFiles} from './modelFiles';
 interface GltfResource {uri?:string}
 interface GltfTexture {source?:number;extensions?:Record<string,{source?:number}>}
 interface GltfMaterial {
-  pbrMetallicRoughness?:{baseColorTexture?:{index:number};metallicRoughnessTexture?:object};
+  pbrMetallicRoughness?:{baseColorTexture?:{index:number};metallicRoughnessTexture?:{index:number};metallicFactor?:number};
   normalTexture?:object;occlusionTexture?:object;emissiveTexture?:object;
   extensions?:Record<string,object>;
 }
@@ -35,22 +35,31 @@ export async function loadGltf(file:File,files:File[],manager:LoadingManager):Pr
   try{
     const loader=new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
     loader.register(parser=>({name:'project-import',async beforeRoot(){
-      // Only the base colour is imported. Skip decoding every other texture.
+      // Only the base colour and the average metalness and roughness are imported. Skip every other texture.
       for(const m of (parser.json.materials??[]) as GltfMaterial[]){
         delete m.normalTexture;delete m.occlusionTexture;delete m.emissiveTexture;
-        delete m.pbrMetallicRoughness?.metallicRoughnessTexture;
         const unlit=m.extensions?.KHR_materials_unlit;
         m.extensions=unlit&&{KHR_materials_unlit:unlit};
       }
       const {buffers=[],images=[],textures=[],materials=[]}=parser.json as {
         buffers?:GltfResource[];images?:GltfResource[];textures?:GltfTexture[];materials?:GltfMaterial[]};
       const used=new Set<GltfResource>(buffers);
-      for(const m of materials){
-        const texture=textures[m.pbrMetallicRoughness?.baseColorTexture?.index??-1];
+      const imageOf=(index=-1):GltfResource|undefined=>{
+        const texture=textures[index];
         // Follow the same preference as GLTFLoader when a texture lists alternatives.
         const extension=['KHR_texture_basisu','EXT_texture_webp','EXT_texture_avif'].map(key=>texture?.extensions?.[key]?.source).find(i=>i!==undefined);
-        const image=images[extension??texture?.source??-1];
+        return images[extension??texture?.source??-1];
+      };
+      for(const {pbrMetallicRoughness:pbr} of materials){
+        const image=imageOf(pbr?.baseColorTexture?.index);
         if(image)used.add(image);
+        if(!pbr?.metallicRoughnessTexture)continue;
+        const surface=imageOf(pbr.metallicRoughnessTexture.index);
+        // A model still opens without this file. The factor alone would turn it into metal.
+        if(!surface||surface.uri&&!/^data:/i.test(surface.uri)&&!findResource(surface.uri,file,files)){
+          delete pbr.metallicRoughnessTexture;
+          pbr.metallicFactor=0;
+        }else used.add(surface);
       }
       link([...used]);
     }}));
@@ -61,6 +70,8 @@ export async function loadGltf(file:File,files:File[],manager:LoadingManager):Pr
       const index=ref?.materials;
       if(index!==undefined&&materials[index].pbrMetallicRoughness?.baseColorTexture&&!(object as Material&{map?:Texture}).map)
         throw Error('Model dokusu okunamadı.');
+      const surface=object as Material&{metalnessMap?:Texture;metalness?:number};
+      if(index!==undefined&&materials[index].pbrMetallicRoughness?.metallicRoughnessTexture&&!surface.metalnessMap)surface.metalness=0;
     }
     return gltf.scene;
   }finally{

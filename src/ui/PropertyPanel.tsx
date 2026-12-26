@@ -1,6 +1,6 @@
 import { errorText } from './messages';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { formatMeasurement } from '../project/precision';
+import { formatMeasurement, formatSize } from '../project/precision';
 import { useLiveProperties } from './liveProperties';
 import { Icon, IconButton, type IconName } from './IconButton';
 
@@ -82,6 +82,7 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
   }
 
   const form = useLiveProperties(save, locked);
+  const shown = (key: string, value: number | undefined) => (['w', 'd', 'h'].includes(key) ? formatSize : formatMeasurement)(value);
   const row = ([key, value]: [string, number | undefined]) => (
     register && ['x','y','z','w','d','h','a','len','width','height','sill'].includes(key)
       ? <input key={key} type="hidden" name={key} value={value ?? ''} /> :
@@ -89,7 +90,7 @@ export function PropertyPanel({ title, locked, rename, itemActions, icon, values
       <span>{propertyLabels[key]}</span>
       {toggles.has(key)
         ? <input type="checkbox" name={key} defaultChecked={value === 1} />
-        : <input type="number" name={key} step="any" required defaultValue={formatMeasurement(value)} data-saved-value={formatMeasurement(value)} />}
+        : <input type="number" name={key} step="any" required defaultValue={shown(key, value)} data-saved-value={shown(key, value)} />}
     </label>
   );
 

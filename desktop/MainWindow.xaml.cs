@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -26,6 +27,18 @@ public partial class MainWindow : Window
         Uri.TryCreate(address, UriKind.Absolute, out var uri) &&
         uri.Scheme == "https" && uri.Host == Host && uri.IsDefaultPort;
 
+    // Licence and source pages of the model library open in the default browser. Other addresses stay blocked.
+    private static readonly HashSet<string> CreditHosts =
+        ["creativecommons.org", "amazon-berkeley-objects.s3.amazonaws.com", "research.google", "huggingface.co"];
+
+    private static void OpenCreditLink(string address)
+    {
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+            !uri.IsDefaultPort || uri.UserInfo != "" || !CreditHosts.Contains(uri.Host)) return;
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception) { /* No default browser is set. */ }
+    }
+
     private async void InitializeBrowser(object sender, RoutedEventArgs args)
     {
         Loaded -= InitializeBrowser;
@@ -45,7 +58,11 @@ public partial class MainWindow : Window
             web.Settings.AreDevToolsEnabled = false;
             web.NavigationStarting += (_, e) => e.Cancel = !IsLocal(e.Uri);
             web.FrameNavigationStarting += (_, e) => e.Cancel = !IsLocal(e.Uri);
-            web.NewWindowRequested += (_, e) => e.Handled = true;
+            web.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                if (e.IsUserInitiated) OpenCreditLink(e.Uri);
+            };
             web.WebMessageReceived += HandleRequest;
             web.ContainsFullScreenElementChanged += SetFullScreen;
             web.SetVirtualHostNameToFolderMapping(Host, assets, CoreWebView2HostResourceAccessKind.Deny);

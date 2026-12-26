@@ -5,6 +5,7 @@ import {packMesh,weld} from '../project/modelMesh';
 import {loadGltf} from './loadGltf';
 import {mergeParts,type MeshPart} from './mergeParts';
 import {maxGltfBytes} from './modelFiles';
+import {minSize} from '../project/precision';
 
 // Bounds the memory used before simplification.
 const maxTriangles=4000000;
@@ -24,6 +25,26 @@ function drawable(map:Texture):Source{
   return canvas;
 }
 
+type Surface={w:number;h:number;data:Uint8ClampedArray};
+// Parts store one metalness and one roughness value, so a small copy of the texture is enough.
+function surfaces(root:Object3D){
+  const read=new Map<unknown,Surface>();
+  root.traverseVisible(obj=>{
+    if(!(obj instanceof Mesh))return;
+    for(const m of [obj.material].flat()){
+      const map:Texture|undefined=m.metalnessMap;
+      if(!(map?.image as {width?:number}|undefined)?.width||!map||read.has(map.image))continue;
+      const source=drawable(map),canvas=document.createElement('canvas');
+      const k=Math.min(1,256/Math.max(source.width,source.height));
+      const w=canvas.width=Math.max(1,Math.round(source.width*k)),h=canvas.height=Math.max(1,Math.round(source.height*k));
+      const ctx=canvas.getContext('2d',{willReadFrequently:true})!;
+      ctx.drawImage(source,0,0,w,h);
+      read.set(map.image,{w,h,data:ctx.getImageData(0,0,w,h).data});
+    }
+  });
+  return read;
+}
+
 // Loaders reuse one image across materials. Encode it once so all parts share the same texture.
 async function textures(root:Object3D){
   const sources=new Map<{width:number;height:number},Texture>();
@@ -40,7 +61,7 @@ async function textures(root:Object3D){
   return images;
 }
 
-export async function importModel(file:File,files:File[]=[],simplify=true){
+export async function importModel(file:File,files:File[]=[],simplify=true,library=false){
   const ext=file.name.split('.').pop()?.toLowerCase();
   // Embedded textures shrink on import. OBJ and STL files consist of geometry alone.
   const limit=ext==='glb'||ext==='gltf'?maxGltfBytes:64*1024*1024;
@@ -64,7 +85,7 @@ export async function importModel(file:File,files:File[]=[],simplify=true){
     root=new Mesh(g,new MeshStandardMaterial({vertexColors:!!g.attributes.color}));
     root.rotation.x=-Math.PI/2;
   }else throw Error('GLB, glTF, OBJ veya STL seçin.');
-  const {triangles,pieces,...model}=await extractModel(root,file.name.replace(/\.[^.]+$/,''),simplify);
+  const {triangles,pieces,...model}=await extractModel(root,file.name.replace(/\.[^.]+$/,''),simplify,library);
   await decodeTextures([model.asset]);
   return {model,triangles,pieces};
 }
@@ -84,13 +105,16 @@ function placements(obj:Mesh){
   return [...groups.values()];
 }
 
-export async function extractModel(root:Object3D,name:string,simplify=false){
+// Rooms can hold many library models, so each one gets a smaller share of the triangles.
+export const libraryBudget=300000;
+// Library models are known to be in metres. Other files may use any unit.
+export async function extractModel(root:Object3D,name:string,simplify=false,library=false){
   root.updateMatrixWorld(true);
   const bounds=new Box3(),point=new Vector3(),direction=new Vector3(),tint=new Color(),normals=new Matrix3();
   let parts:MeshPart[]=[];
   let before=0,slots=new Int32Array(0);
   try{
-    const images=await textures(root);
+    const images=await textures(root),finishes=surfaces(root);
     root.traverseVisible(obj=>{
       if(!(obj instanceof Mesh))return;
       if('isSkinnedMesh' in obj)throw Error('Modeli statik geometriye dönüştürün.');
@@ -120,6 +144,10 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
         const vertexColor=m.vertexColors?g.attributes.color:undefined,colors=vertexColor&&new Uint32Array(used.length*matrices.length);
         m.map?.updateMatrix();
         const e=m.map?.matrix.elements;
+        const finish=finishes.get(m.metalnessMap?.image);
+        m.metalnessMap?.updateMatrix();
+        const f=m.metalnessMap?.matrix.elements;
+        let metal=0,rough=0;
         let k=0,n=0;
         for(const matrix of matrices){
           const offset=k/8;
@@ -133,20 +161,26 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
             bounds.expandByPoint(point);
             if(colors)colors[k/8]=tint.fromBufferAttribute(vertexColor!,j).getHex();
             const u=uv?.getX(j)??0,v=uv?.getY(j)??0;
+            if(finish&&f){
+              const at=(value:number,size:number)=>Math.min(size-1,Math.floor((value-Math.floor(value))*size));
+              const i=(at(f[1]*u+f[4]*v+f[7],finish.h)*finish.w+at(f[0]*u+f[3]*v+f[6],finish.w))*4;
+              rough+=finish.data[i+1];metal+=finish.data[i+2];
+            }
             // Adding zero turns -0 into 0 so equal corners compare equal.
             data.set([point.x,point.y,point.z,direction.x,direction.y,direction.z,
               e?e[0]*u+e[3]*v+e[6]:u,e?e[1]*u+e[4]*v+e[7]:v].map(x=>x+0),k);
             k+=8;
           }
         }
+        const average=(factor:number,sum:number)=>finish?Math.round(factor*sum/255/(k/8)*1000)/1000:factor;
         parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),mesh:weld({data,index,colors}),
-          color:'#'+(m.color??new Color()).clone().multiply(color).getHexString(),roughness:m.roughness??.7,metalness:m.metalness??0,
+          color:'#'+(m.color??new Color()).clone().multiply(color).getHexString(),roughness:average(m.roughness??.7,rough),metalness:average(m.metalness??0,metal),
           opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
       }
     });
     if(simplify){
       const {simplifyModel}=await import('./simplifyModel');
-      const meshes=await simplifyModel(parts.map(p=>({mesh:p.mesh,textured:!!p.image})));
+      const meshes=await simplifyModel(parts.map(p=>({mesh:p.mesh,textured:!!p.image})),library?libraryBudget:undefined);
       parts=parts.map((p,i)=>({...p,mesh:meshes[i]}));
     }
     // Simplify first so the error limit follows the size of each original part.
@@ -156,8 +190,8 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
     validateAsset(asset);
     const size=bounds.getSize(new Vector3()),max=Math.max(size.x,size.y,size.z);
     if(!max)throw Error('Modelin ölçüleri geçersiz.');
-    const scale=max>10?1/max:max<.05?1/max:1;
-    const dim=(n:number)=>Math.min(10,Math.max(.05,Math.round(n*scale*1000)/1000));
+    const scale=max>10?1/max:max<.05&&!library?1/max:1;
+    const dim=(n:number)=>Math.min(10,Math.max(minSize,Math.round(n*scale*1000)/1000));
     return {asset,w:dim(size.x),d:dim(size.z),h:dim(size.y),name,color:'#ffffff',
       pieces:{before:count,after:parts.length},
       triangles:{before,after:parts.reduce((sum,p)=>sum+p.mesh.index.length/3,0)}};
@@ -165,7 +199,7 @@ export async function extractModel(root:Object3D,name:string,simplify=false){
     root.traverse(obj=>{
       if(!(obj instanceof Mesh))return;
       obj.geometry.dispose();
-      for(const m of [obj.material].flat()){m.map?.dispose();m.dispose();}
+      for(const m of [obj.material].flat()){m.map?.dispose();m.metalnessMap?.dispose();m.dispose();}
     });
   }
 }

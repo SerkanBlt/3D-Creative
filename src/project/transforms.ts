@@ -73,9 +73,9 @@ export function transformSelection(
     const item = project.objects.find(object => object.id === selection)!;
     if (handle === 'rotate') return rotation ? editFurniture(project, selection, { ...item, a: item.a + rotation }, false) : project;
     if (handle === 'elevate') return editFurniture(project, selection, { ...item, z: clamp(step(item.z + amount), -10, 10) }, false);
-    if (handle === 'height') return editFurniture(project, selection, { ...item, h: clamp(step(item.h + amount), .05, 10) }, false);
+    if (handle === 'height') return editFurniture(project, selection, { ...item, h: clamp(step(item.h + amount), Math.min(.05, item.h), 10) }, false);
     const dimension = horizontal ? 'w' : 'd';
-    const size = clamp(step(item[dimension] + amount), .05, 10);
+    const size = clamp(step(item[dimension] + amount), Math.min(.05, item[dimension]), 10);
     const shift = sign * (size - item[dimension]) / 2;
     const a = radians(item.a) + (horizontal ? 0 : Math.PI / 2);
     return editFurniture(project, selection, {

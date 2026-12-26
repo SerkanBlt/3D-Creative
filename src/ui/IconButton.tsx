@@ -101,6 +101,7 @@ const paths = {
   sceneList: 'M8 5h13M8 12h13M8 19h13M3 5h1m-1 7h1m-1 7h1',
   info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 8v5m0-8h.01',
   chevron: 'm9 6 6 6-6 6',
+  copyright: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3.2 6.6a4 4 0 1 0 0 4.8',
 } as const;
 
 export type IconName = keyof typeof paths;

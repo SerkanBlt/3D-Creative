@@ -2,6 +2,7 @@ import {useState} from 'react';
 import type {Furniture,Project} from '../project/schema';
 import {choices,configurationError,dimensions,slots,type Component,type Kind,type Rule} from '../project/configuration';
 import {IconButton} from './IconButton';
+import {cacheKey} from '../library/sources';
 
 interface Props {project:Project;item:Furniture;children:React.ReactNode;apply:(next:Furniture)=>void;locked:boolean;slot:number;select:(index:number)=>void}
 export function ConfigurationPanel({item,project,apply,locked,slot,select,children}:Props){
@@ -11,7 +12,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
   const labels=slots(item),rules=item.rules??[];
   const index=slot<labels.length?slot:0;
   const current=item.components?.[index];
-  const sources=project.objects.flatMap(o=>o.asset?.parts.map((part,i)=>({part,title:o.name+' · '+(i+1)+' '+part.name}))??[]);
+  const sources=project.objects.flatMap(o=>o.asset?.parts.map((part,i)=>({part,credits:[...o.library&&o.id!==item.id?[o.library]:[],...o.credits??[]],title:o.name+' · '+(i+1)+' '+part.name}))??[]);
   const save=(next:Furniture)=>{
     const error=configurationError(next);
     warn(error??'');
@@ -21,9 +22,11 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
   };
   function replace(value:string){
     const components={...item.components};
+    let credits=item.credits;
     if(value==='original')components[index]={...current,kind:'original',source:undefined};
     else if(value.startsWith('asset-')){
-      const source=sources[Number(value.slice(6))].part;
+      const {part:source,credits:used}=sources[Number(value.slice(6))];
+      if(used.length)credits=[...new Map([...credits??[],...used].map(ref=>[cacheKey(ref),ref])).values()];
       components[index]={...current,kind:'custom',source:{...source,image:undefined}};
     }else components[index]={...current,source:undefined,kind:value as Component['kind']};
     delete components[index].edge;
@@ -32,7 +35,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
     delete components[index].faceCoverings;
     delete components[index].faceImages;
     delete components[index].beforeBevel;
-    save({...item,components:Object.keys(components).length?components:undefined});
+    save({...item,...(credits&&{credits}),components:Object.keys(components).length?components:undefined});
   }
   const options=labels.map((label,i)=><option key={i} value={i}>{label}</option>);
   const shapes=Object.entries(choices).map(([key,name])=><option key={key} value={key}>{name}</option>);
@@ -69,7 +72,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
           <label className="property-row">Sınırlanan ölçü<select name="axis" defaultValue={rule?.type==='range'?rule.axis:'w'}>
             {Object.entries(dimensions).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>
           {(['min','max'] as const).map(k=><label className="property-row" key={k}>{k==='min'?'En az (m)':'En çok (m)'}
-            <input name={k} type="number" step="any" min=".05" max="10" required defaultValue={rule?.type==='range'?rule[k]:k==='min' ? .05 : 10}/></label>)}
+            <input name={k} type="number" step="any" min=".001" max="10" required defaultValue={rule?.type==='range'?rule[k]:k==='min' ? .05 : 10}/></label>)}
         </>:(['a','b'] as const).map((key,i)=>{
           const field=i?'second':'first';
           return <div key={key}>

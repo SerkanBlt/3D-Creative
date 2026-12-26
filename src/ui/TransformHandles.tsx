@@ -1,3 +1,4 @@
+import { formatSize } from '../project/precision';
 import { handleLayout } from './handleLayout';
 import { snapResize } from '../project/alignment';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -192,7 +193,7 @@ export function TransformHandles({ scene, project, selection, snap, cling, onlyR
             if (event.ctrlKey || (event.detail > 0 && rotationGesture.current)) return;
             apply(transformSelection(project, selection, 'rotate', 90, false));
           } : undefined}>
-          {size !== undefined && <span className="handle-size">{size.toFixed(2)} m</span>}
+          {size !== undefined && <span className="handle-size">{size < .05 ? formatSize(size) : size.toFixed(2)} m</span>}
         </IconButton>
       ))}
     </div>

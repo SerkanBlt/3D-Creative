@@ -3,6 +3,7 @@ import {isFurnitureModel} from './furnitureCatalog';
 import {describeFurniture} from '../scene/furnitureModels';
 import type {Furniture} from './schema';
 import {validateAsset,type ModelPart} from './modelAsset';
+import {minSize} from './precision';
 
 export const choices={original:'Özgün',box:'Düz kenarlı',rounded:'Yuvarlatılmış',cylinder:'Silindirik',custom:'Model parçası'};
 export type Kind=keyof typeof choices;
@@ -86,7 +87,7 @@ export function configurationError(item:Furniture):string|undefined{
   for(const r of rules){
     if(r?.type==='range'){
       if(!Object.hasOwn(dimensions,r.axis)||typeof r.axis!=='string'||!Number.isFinite(r.min)||!Number.isFinite(r.max)||
-        r.min<.05||r.max>10||r.min>r.max)return 'Ölçü sınırları 0,05–10 m aralığında ve sıralı olmalı.';
+        r.min<minSize||r.max>10||r.min>r.max)return 'Ölçü sınırları 0,001–10 m aralığında ve sıralı olmalı.';
       if(item[r.axis]<r.min||item[r.axis]>r.max)return dimensions[r.axis]+' '+r.min+'–'+r.max+' m aralığında olmalı.';
     }else if(r?.type==='exclude'){
       if(!valid(r.a)||!valid(r.b)||r.a===r.b||typeof r.first!=='string'||typeof r.second!=='string'||

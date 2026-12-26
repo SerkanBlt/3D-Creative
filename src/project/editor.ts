@@ -1,6 +1,8 @@
 import {configurationError} from './configuration';
-import { roundMeasurement } from './precision';
+import { minSize, roundMeasurement, roundSize } from './precision';
 import type { Furniture, Project } from './schema';
+import type { ModelAsset } from './modelAsset';
+import { cacheKey } from '../library/sources';
 import { pasteItems, type SceneClipboard } from './clipboard';
 import { furnitureCatalog, type FurnitureModel } from './furnitureCatalog';
 import { isMaterialColor } from './materials';
@@ -16,9 +18,9 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
   if (!furnitureFields.every(key => Number.isFinite(fields[key]))) {
     throw new Error('Bütün ölçü ve konum alanlarına bir sayı girin.');
   }
-  if (fields.w < .05 || fields.w > 10 || fields.d < .05 || fields.d > 10 ||
-      fields.h < .05 || fields.h > 10 || Math.abs(fields.z) > 10) {
-    throw new Error('Boyutlar 0,05–10 m, yükseklik konumu −10–10 m arasında olmalı.');
+  if (fields.w < minSize || fields.w > 10 || fields.d < minSize || fields.d > 10 ||
+      fields.h < minSize || fields.h > 10 || Math.abs(fields.z) > 10) {
+    throw new Error('Boyutlar 0,001–10 m, yükseklik konumu −10–10 m arasında olmalı.');
   }
   const object = project.objects.find(item => item.id === id);
   if (!object) return project;
@@ -30,7 +32,7 @@ export function editFurniture(project: Project, id: number, fields: FurnitureFie
     return roundMeasurement(snap ? Math.round(value*20)/20 : value);
   };
   const next = { x: position('x'), y: position('y'), z: position('z'),
-    w: roundMeasurement(fields.w), d: roundMeasurement(fields.d), h: roundMeasurement(fields.h), a: roundMeasurement(fields.a),
+    w: roundSize(fields.w), d: roundSize(fields.d), h: roundSize(fields.h), a: roundMeasurement(fields.a),
     color: color ?? object.color };
   if (object.color === next.color && furnitureFields.every(key => object[key] === next[key])) return project;
   return { ...project, objects: project.objects.map(item => item.id === id ? { ...item, ...next } : item) };
@@ -51,10 +53,11 @@ export interface Editor {
 
 type Action =
   | { type: 'open'; project: Project }
+  | { type: 'hydrate'; assets: Map<string, ModelAsset> }
   | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
   | { type: 'move'; id: Selection; delta: PlanDelta; snap: boolean; cling?: boolean; group?: Selection[] }
-  | { type: 'add'; imported?: Pick<Furniture,'asset'|'name'|'color'|'w'|'d'|'h'>; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
+  | { type: 'add'; imported?: Pick<Furniture,'asset'|'library'|'name'|'color'|'w'|'d'|'h'>; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'rename'; id: Selection; name: string }
@@ -85,6 +88,23 @@ export function updateEditor(editor: Editor, action: Action): Editor {
   switch (action.type) {
     case 'open':
       return createEditor(action.project);
+    case 'hydrate': {
+      // Downloaded geometry is not an edit. Fill it in everywhere so that undo keeps working.
+      const filled = new Map<Furniture, Furniture>();
+      const fill = (snapshot: Snapshot): Snapshot => {
+        let changed = false;
+        const objects = snapshot.project.objects.map(item => {
+          const asset = item.library && !item.asset ? action.assets.get(cacheKey(item.library)) : undefined;
+          if (!asset) return item;
+          changed = true;
+          let next = filled.get(item);
+          if (!next) filled.set(item, next = { ...item, asset });
+          return next;
+        });
+        return changed ? { ...snapshot, project: { ...snapshot.project, objects } } : snapshot;
+      };
+      return { ...editor, current: fill(editor.current), past: editor.past.map(fill), future: editor.future.map(fill) };
+    }
     case 'select': {
       if (action.id === null) return { ...editor, current: { project, selected: null, group: [] } };
       const contains = group.some(item => sameSelection(item, action.id));

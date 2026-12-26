@@ -38,6 +38,10 @@ export interface Furniture extends Footprint {
   components?: Record<number,import('./configuration').Component>;
   rules?: import('./configuration').Rule[];
   asset?: import('./modelAsset').ModelAsset;
+  // Where the asset comes from. A library item without an asset is waiting for its download.
+  library?: import('../library/sources').LibraryRef;
+  // Library models that parts of this item were taken from.
+  credits?: import('../library/sources').LibraryRef[];
   hidden?: boolean;
   locked?: boolean;
   id: number;
@@ -140,6 +144,8 @@ export interface Project {
   doors: Door[];
   labels: [number, number, string][];
   view: ProjectView;
+  // Library models are saved as references unless this is set.
+  embedModels?: boolean;
   colors: string[];
 }
 

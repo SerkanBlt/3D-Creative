@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sample from '../../tests/fixtures/sentetik-plan.json';
+import { createEditor, editFurniture, updateEditor } from './editor';
 import { migrateProject, newProject, parseProject, serializeProject } from './project';
 
 describe('V6.8 proje geçişi', () => {
@@ -59,3 +60,14 @@ describe('V6.8 proje geçişi', () => {
   });
 });
 
+
+it('ince eşyaları kaydeder ve yeniden açar', () => {
+  // The built-in tablet is 1.8 cm thick.
+  const { project } = updateEditor(createEditor(newProject()), { type: 'add', model: 'tablet' }).current;
+  const item = project.objects[0];
+  expect(item.h).toBeLessThan(.05);
+  expect(parseProject(serializeProject(project)).objects[0].h).toBe(item.h);
+  const thin = editFurniture(project, item.id, { ...item, h: .003 }, false);
+  expect(thin.objects[0].h).toBe(.003);
+  expect(() => editFurniture(project, item.id, { ...item, h: 0 }, false)).toThrow('0,001–10 m');
+});

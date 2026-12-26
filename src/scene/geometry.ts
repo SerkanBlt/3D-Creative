@@ -238,6 +238,16 @@ export function createPlan(project: Project) {
     if (object.hidden) continue;
     const start=plan.children.length;
     if (object.asset) { addAsset(plan,object,object.asset); replaceParts(plan,start,object); continue; }
+    if (object.library) {
+      // Mark the place of a model that is not downloaded yet.
+      const mesh = new Mesh(new BoxGeometry(object.w, object.h, object.d), materials.glass('#9cddad'));
+      mesh.position.set(object.x, object.z + object.h / 2, object.y);
+      mesh.rotation.y = -object.a * Math.PI / 180;
+      mesh.name = object.name;
+      mesh.userData.selection = object.id;
+      plan.add(mesh);
+      continue;
+    }
     if (isFurnitureModel(object.model)) {
       addFurnitureModel(plan, object, object.model, (color, glass) => glass ? materials.glass(color) : materials.solid(color, object.covering));
       replaceParts(plan,start,object);

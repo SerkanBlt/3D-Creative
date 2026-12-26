@@ -1,0 +1,95 @@
+#new-material-panel[data-library="true"] { width: min(23rem, 100%); max-height: calc(100dvh - 9rem); }
+.panel-tabs { display: flex; gap: .25rem; margin-bottom: .55rem; }
+.panel-tabs button { flex: 1; border-color: var(--line); padding: .3rem .4rem; font-size: .8rem; }
+.library { display: grid; gap: .4rem; }
+.library-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+.library-filters :is(input[type="search"], .import-option) { grid-column: 1 / -1; }
+.library :is(input[type="search"], select) {
+  min-width: 0;
+  padding: .32rem .4rem;
+  border: 1px solid var(--line);
+  border-radius: .3rem;
+  background: var(--surface);
+}
+.library-filters :is(input[type="search"], select) { width: 100%; }
+.library { font-size: .8rem; }
+.library .import-option { order: 0; margin: 0; }
+.library-count { margin: 0; color: var(--muted); font-size: .76rem; }
+.library-list {
+  height: clamp(9rem, 100dvh - 31rem, 34rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: .38rem;
+}
+.library-list > p { margin: .6rem; color: var(--muted); }
+.library-item {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  padding: .2rem .4rem;
+  text-align: start;
+  border-radius: 0;
+}
+.library-item:focus-visible { outline-offset: -2px; }
+.library-thumb {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 3.1rem;
+  height: 3.1rem;
+  overflow: hidden;
+  border-radius: .3rem;
+  background: #e9ece9;
+}
+.library-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.library-thumb svg { width: 1.4rem; height: 1.4rem; color: #77857b; }
+.library-text { display: grid; min-width: 0; flex: 1; }
+.library-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: .78rem;
+  line-height: 1.25;
+}
+.library-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: .7rem; }
+.library-details { font-size: .78rem; }
+.library-details summary { display: flex; align-items: center; gap: .3rem; cursor: pointer; list-style: none; }
+.library-details summary::-webkit-details-marker { display: none; }
+.library-details summary svg { width: .85rem; height: .85rem; }
+.library-details[open] summary svg { transform: rotate(90deg); }
+.library-details p { margin: .3rem 0; color: var(--muted); }
+.library-details button { border-color: var(--line); }
+.library-credit { margin: 0; color: var(--muted); font-size: .7rem; }
+.library .message-action { display: inline-block; margin: 0 0 0 .3rem; padding: .05rem .4rem; font-size: inherit; }
+.library-credit a, .about-dialog a { color: var(--accent); }
+.stage-message.library-status { display: flex; align-items: center; gap: .5rem; max-width: min(27rem, 100%); pointer-events: auto; }
+.library-status-text { display: grid; min-width: 0; }
+.library-status button { flex: 0 0 auto; border-color: var(--line); }
+.library-status .icon-button { inline-size: 1.7rem; block-size: 1.7rem; }
+.about-dialog {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1rem;
+}
+.about-dialog::backdrop { background: #0009; }
+.about-dialog :is(h2, h3) { margin: 0; font-size: 1rem; }
+.about-dialog h3 { margin-top: .9rem; font-size: .88rem; }
+.about-dialog :is(p, ul) { margin: .4rem 0; font-size: .82rem; }
+.about-dialog ul { padding-inline-start: 1.1rem; }
+.about-heading { display: flex; justify-content: space-between; align-items: center; }
+.about-models { max-height: 9rem; overflow-y: auto; }
+/* Download messages stay visible and clickable next to the open library. */
+.stage:has(#new-material-panel[data-library="true"]:not([hidden])) .stage-messages { left: min(24.5rem, 100% - 16rem); z-index: 4; }
+@media (max-width: 760px) {
+  #new-material-panel[data-library="true"] { max-height: 38dvh; }
+  .library-list { height: 12rem; }
+  .stage:has(#new-material-panel[data-library="true"]:not([hidden])) .stage-messages { left: .65rem; }
+}
