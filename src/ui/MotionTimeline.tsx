@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { drag, field, letter } from './timeline';
+import { CameraBar, CameraRow } from './CameraTrack';
+import { addView } from '../project/cameraTrack';
 import { sameSelection, type Selection } from '../project/architecture';
 import type { Project } from '../project/schema';
 import { MotionHandles, resizePose } from './MotionHandles';
@@ -13,6 +16,7 @@ interface Props {
   sidebar:MotionSlots|null;
   transform:boolean;
   flying:boolean;
+  plan:boolean;
   scene: SceneManager;
   project:Project;
   selected:Selection;
@@ -20,35 +24,8 @@ interface Props {
   save:(p:Project)=>void;
   close:()=>void;
 }
-function field(label:string,value:number,change:(v:number)=>void,min=-1e8,max=1e8) {
-  return <label className="property-row" key={label}><span>{label}</span><input type="number" key={value} defaultValue={round(value)} step=".001" min={min} max={max}
-    aria-label={label}
-    onKeyDown={e=>{if(e.key==='Enter') e.currentTarget.blur();}}
-    onBlur={e=>{
-      const n=round(e.target.valueAsNumber);
-      e.target.value=String(round(value));
-      if(Number.isFinite(n) && n>=min && n<=max && n!==round(value)) change(n);
-    }}/></label>;
-}
-function drag(e:PointerEvent, move:(x:number,y:number,done:boolean)=>void, cancel:()=>void) {
-  e.stopPropagation();
-  const el=e.currentTarget as HTMLElement | SVGElement;
-  el.setPointerCapture(e.pointerId);
-  const update=(ev:Event)=>{if(ev instanceof window.PointerEvent) move(ev.clientX,ev.clientY,false);};
-  function finish(ev:Event){
-    el.removeEventListener('pointermove',update);
-    el.removeEventListener('lostpointercapture',finish);
-    el.removeEventListener('pointerup',finish);
-    if(ev instanceof window.PointerEvent && ev.type==='pointerup') move(ev.clientX,ev.clientY,true);
-    else cancel();
-  }
-  el.addEventListener('pointermove',update);
-  el.addEventListener('pointerup',finish);
-  el.addEventListener('lostpointercapture',finish);
-}
-const letter=(i:number)=>i<26?String.fromCharCode(65+i):String(i+1);
 const initial=(t:Target):Motion=>t.motion??{keys:[t.base],repeat:'once'};
-export function MotionTimeline({sidebar,transform,flying,scene,project,selected,select,save,close}:Props){
+export function MotionTimeline({sidebar,transform,flying,plan,scene,project,selected,select,save,close}:Props){
   const all=useMemo(()=>targets(project),[project]);
   const [time,setTime]=useState(0);
   const [playing,play]=useState(false);
@@ -75,11 +52,15 @@ export function MotionTimeline({sidebar,transform,flying,scene,project,selected,
   const key=m?.keys[index];
   const previous=m?.keys[index-1];
   const locked=current?.item.locked;
-  const duration=rows.reduce((d,t)=>{
-    const a=track(t)!;
+  const [cameraPreview,setCameraPreview]=useState<Motion>();
+  const [cameraActive,setCameraActive]=useState(false);
+  const [follow,setFollow]=useState(true);
+  const shot=cameraPreview ?? project.cameraTrack;
+  const tracks=[...rows.map(t=>track(t)!),...(shot?[shot]:[])];
+  const duration=tracks.reduce((d,a)=>{
     return Math.max(d,end(a)+(a.repeat==='bounce'?end(a)-startTime(a):0));
   },0);
-  const repeating=rows.some(t=>track(t)!.repeat!=='once' && end(track(t)!)>startTime(track(t)!));
+  const repeating=tracks.some(a=>a.repeat!=='once' && end(a)>startTime(a));
   const limit=Math.max(12,Math.ceil(Math.max(time,duration))+2);
   const scale=Math.min(62,50000/limit);
   function seek(v:number){
@@ -89,6 +70,24 @@ export function MotionTimeline({sidebar,transform,flying,scene,project,selected,
     setPreview(undefined);setDraft(undefined);play(false);
     if(!t.item.locked) save(setMotion(project,t,a));
   }
+  function commitCamera(cameraTrack?:Motion){
+    setCameraPreview(undefined);setDraft(undefined);play(false);
+    save({...project,cameraTrack});
+  }
+  function captureCamera(at:number){
+    const view=scene.viewPose();
+    if(!view) return;
+    commitCamera(addView(shot,at,view));
+    setCameraActive(true);setTime(at);
+  }
+  function chooseCamera(at:number){setCameraActive(true);seek(at);}
+  // Only a change of time or track moves the view, so it stays free while paused.
+  const viewed=useRef([time,shot,follow]);
+  useLayoutEffect(()=>{
+    if(viewed.current.every((v,i)=>v===[time,shot,follow][i])) return;
+    viewed.current=[time,shot,follow];
+    if(follow && shot) scene.showCamera(sample(shot,time));
+  },[time,shot,follow,scene]);
   function update(k:Partial<Key>){
     if(current && m && key) editLane({...m,keys:m.keys.map(p=>p===key?{...p,...k}:p)});
   }
@@ -186,7 +185,7 @@ export function MotionTimeline({sidebar,transform,flying,scene,project,selected,
   });
   function timelineDrag(e:PointerEvent,t:Target,i:number,whole=false,c?:Channel){
     const root=track(t)!, a=lane(root,c);
-    setActive(c?{id:t.id,c}:undefined);
+    setActive(c?{id:t.id,c}:undefined);setCameraActive(false);
     select(t.id);seek(a.keys[i].time);
     if(t.item.locked) return;
     const prev=a.keys[i-1],next=a.keys[i+1], k=a.keys[i];
@@ -337,8 +336,13 @@ export function MotionTimeline({sidebar,transform,flying,scene,project,selected,
             setShowPoints(!showPoints);
             localStorage.setItem('motion-show-points',String(!showPoints));
           }} />
+        <IconButton icon="addCamera" label="Kamera noktası ekle" disabled={plan || playing}
+          onClick={()=>captureCamera(shot?.keys.some(k=>k.time===time)?round(end(shot)+2):time)} />
+        {shot && <IconButton icon="followCamera" label="Kameradan izle" aria-pressed={follow} onClick={()=>setFollow(!follow)} />}
         <IconButton icon="close" style={{marginLeft:'auto'}} label="Animasyonu kapat" onClick={close} />
       </div>
+      {cameraActive && shot && <CameraBar track={shot} time={time} disabled={playing} canCapture={!plan}
+        seek={seek} capture={()=>captureCamera(time)} commit={commitCamera} />}
       <div className="motion-scroll">
         <div style={{width:140+scale*limit,minWidth:'100%',position:'relative'}}>
           <div className="motion-row"><b>Hareketler</b>
@@ -350,13 +354,15 @@ export function MotionTimeline({sidebar,transform,flying,scene,project,selected,
               {Array.from({length:Math.floor(limit/interval)+1},(_,i)=><span key={i} style={{left:i*interval*scale}}>{i*interval}s</span>)}
             </div>
           </div>
+          {shot && <CameraRow track={shot} time={time} scale={scale} active={cameraActive}
+            choose={chooseCamera} preview={setCameraPreview} commit={commitCamera} />}
           {rows.flatMap(t=>{
             const open=sameSelection(t.id,expanded);
             const list:(Channel|undefined)[]=open?[undefined,...channelIds.filter(c=>c!=='open' || track(t)!.lanes?.open)]:[undefined];
             return list.map(c=>{
             const a=lane(track(t)!,c), first=a.keys[0];
             function choose(at:number){
-              setActive(c?{id:t.id,c}:undefined);
+              setActive(c?{id:t.id,c}:undefined);setCameraActive(false);
               select(t.id);seek(at);
             }
             return <div className="motion-row" key={all.indexOf(t)+'-'+c} data-active={current===t && channel===c}>

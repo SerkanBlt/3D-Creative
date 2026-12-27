@@ -136,6 +136,7 @@ export interface ProjectView {
 }
 
 export interface Project {
+  cameraTrack?: import('./motion').Motion;
   format: 'daire-project';
   version: 7;
   units: 'm';

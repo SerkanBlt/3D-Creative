@@ -27,6 +27,7 @@ import { OpeningAnimation, type OpeningMotion } from './openingAnimation';
 import { canRebindBake, openingPoses } from './openingPose';
 
 import type { Pose, Target } from '../project/motion';
+import type { CameraView } from '../project/cameraTrack';
 import { transformTarget } from '../project/transforms';
 import { motionMatrix } from './motionMatrix';
 
@@ -799,6 +800,35 @@ export class SceneManager {
     this.renderer.shadowMap.enabled = true;
     this.sunlight.shadow.intensity = enabled ? 1 : 0;
     this.sunlight.shadow.needsUpdate = true;
+  }
+
+  // The perspective view as a camera point. The flat plan has none.
+  viewPose(): CameraView|undefined {
+    if(this.mode==='plan') return;
+    const {x,y,z}=this.camera.position;
+    const direction=this.camera.getWorldDirection(new Vector3());
+    const degrees=(radians:number)=>Math.round(radians*180000/Math.PI)/1000;
+    const metres=(value:number)=>Math.round(value*1000)/1000;
+    return {x:metres(x),y:metres(z),z:metres(y),
+      rx:degrees(Math.asin(Math.max(-1,Math.min(1,direction.y)))),
+      rz:degrees(Math.atan2(-direction.x,-direction.z))};
+  }
+
+  showCamera(view: CameraView) {
+    if(this.mode==='plan') return;
+    this.stopFocus();
+    const pitch=view.rx*Math.PI/180, yaw=view.rz*Math.PI/180;
+    if(this.mode==='flight') {
+      this.flight.place({x:view.x,y:view.z,z:view.y,yaw,pitch});
+      return;
+    }
+    // Keep the orbit distance, so that dragging continues from the shown view.
+    const distance=this.camera.position.distanceTo(this.controls.target);
+    this.camera.position.set(view.x,view.z,view.y);
+    this.camera.rotation.set(pitch,yaw,0,'YXZ');
+    this.controls.target.copy(this.camera.position)
+      .addScaledVector(this.camera.getWorldDirection(new Vector3()),distance);
+    this.draw();
   }
 
   watchProjection(listener: () => void) {

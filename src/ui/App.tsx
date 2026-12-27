@@ -555,7 +555,7 @@ export function App() {
               const position = scene.current?.placementAt(event.clientX, event.clientY);
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
-          {motionOpen && scene.current && <MotionTimeline flying={mode==='flight'} sidebar={motionSidebar} transform={transformTool && group.length<=1} key={openRevision} scene={scene.current} project={project} selected={selected}
+          {motionOpen && scene.current && <MotionTimeline flying={mode==='flight'} plan={mode==='plan'} sidebar={motionSidebar} transform={transformTool && group.length<=1} key={openRevision} scene={scene.current} project={project} selected={selected}
             select={id=>dispatch({type:'select',id})} save={applyProperties} close={()=>setMotionOpen(false)}/>}
           {!animating && moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
             && !locked && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (

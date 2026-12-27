@@ -91,6 +91,11 @@ export class FlightControls {
     this.canvas.focus({ preventScroll: true });
   }
 
+  // Follows the camera track. Recorded and automatic flights keep their own route.
+  place(pose: FlightPose) {
+    if (this.active && !this.auto && !this.playing) this.setPose(pose);
+  }
+
   private setPose({ x, y, z, yaw, pitch }: FlightPose) {
     this.camera.position.set(x, y, z);
     this.yaw = yaw;

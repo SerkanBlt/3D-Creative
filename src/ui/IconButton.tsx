@@ -12,6 +12,8 @@ const paths = {
   realistic: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM7 10a5.5 5.5 0 0 1 4-3.5M8 19a11 11 0 0 0 11-11M13 20l7-7',
   animation: 'M8 3l10 6-10 6ZM3 19h6m6 0h6M12 16l3 3-3 3-3-3Z',
   rewind: 'M5 5v14M19 5 8 12l11 7Z',
+  addCamera: 'M3 7h4l2-3h6l2 3h4v13H3zM12 10v7m-3.5-3.5h7',
+  followCamera: 'M3 7h12v10H3zM15 10l6-3v10l-6-3',
   addTrack: 'M4 3l11 7-11 7ZM17 13v8m-4-4h8',
   addKey: 'M10 3l7 7-7 7-7-7ZM18 14v8m-4-4h8',
   removeKey: 'M10 3l7 7-7 7-7-7ZM14 18h8',

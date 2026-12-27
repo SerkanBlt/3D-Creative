@@ -37,3 +37,6 @@
 .motion-bar .property-row {display:flex;gap:5px}
 .motion-bar .property-row input {width:80px}
 .stage:has(.viewport[data-flight="true"]):has(.motion) .stage-messages {bottom:calc(var(--motion-height, 0px) + 16px)}
+.motion-camera-bar {margin-top:6px}
+.motion-camera-bar select {min-width:0}
+.motion-camera-bar .property-row input[type="number"] {width:64px;flex:none}

@@ -161,6 +161,7 @@ export function migrateProject(input: unknown): Project {
   for (const item of [...floors,...walls,...objects,...doors,...windows]) {
     if ('motionTrack' in item && item.motionTrack !== undefined) validateMotion(item.motionTrack as Motion);
   }
+  if (data.cameraTrack !== undefined) validateMotion(data.cameraTrack as Motion);
   const view = isRecord(data.view) ? data.view : {};
   return {
     ...data, embedModels: data.embedModels === true || undefined, format: 'daire-project', version: 7, units: 'm', floors, walls, objects, windows, doors,
