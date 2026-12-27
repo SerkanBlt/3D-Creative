@@ -49,6 +49,40 @@ test('links to model sites and records the page of an imported model',async({pag
   await expect(page.locator('.about-models a')).toHaveAttribute('href','https://poly.pizza/m/a');
 });
 
+test('keeps the sites that the user adds',async({page})=>{
+  await openSites(page);
+  const mine=page.getByRole('region',{name:'Sitelerim'});
+  const fill=async(address:string,name='')=>{
+    await mine.getByLabel('Site adresi').fill(address);
+    await mine.getByLabel('Site adı').fill(name);
+    await mine.locator('form .primary').click();
+  };
+  await mine.getByRole('button',{name:'Site ekle'}).click();
+  await fill('http://ornek.com');
+  await expect(mine.getByRole('alert')).toHaveText('Geçerli bir https:// adresi girin.');
+  await fill('https://poly.pizza/');
+  await expect(mine.getByRole('alert')).toHaveText('Bu site listede var.');
+  await fill('www.ornek.com/modeller?tur=koltuk');
+  await expect(mine.locator('a')).toHaveAttribute('href','https://www.ornek.com/modeller?tur=koltuk');
+  await expect(mine.locator('a')).toHaveAttribute('rel','noreferrer');
+  await expect(mine.locator('a b')).toHaveText('ornek.com');
+
+  await mine.getByRole('button',{name:'ornek.com sitesini düzenle'}).click();
+  await mine.getByLabel('Site adı').fill('Örnek modeller');
+  await mine.getByLabel('Site adı').press('Enter');
+  await expect(mine.locator('a b')).toHaveText('Örnek modeller');
+  await page.reload();
+  await button(page,'Yeni Malzeme').click();
+  await button(page,'Model Siteleri').click();
+  await expect(mine.locator('a b')).toHaveText('Örnek modeller');
+  await page.locator('#new-material-panel').evaluate(panel=>panel.scrollTo(0,panel.scrollHeight));
+  await page.screenshot({path:test.info().outputPath('sitelerim.png')});
+  await mine.getByRole('button',{name:'Örnek modeller sitesini sil'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Sil',exact:true}).click();
+  await expect(mine.locator('a')).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem('frexi-model-sites'))).toBe('[]');
+});
+
 test('adds several models from one ZIP',async({page})=>{
   await openSites(page);
   const data=await glb();
@@ -110,6 +144,11 @@ test('adds models downloaded in the desktop panel',async({page})=>{
   await expect(page.locator('.model-sites a')).toHaveCount(0);
   await page.locator('.model-sites li button').filter({hasText:'Kenney'}).click();
   expect(await page.evaluate(()=>(window as unknown as {opened:string[]}).opened)).toEqual(['https://kenney.nl/assets/furniture-kit']);
+  await page.getByRole('button',{name:'Site ekle'}).click();
+  await page.getByLabel('Site adresi').fill('ornek.com');
+  await page.getByLabel('Site adresi').press('Enter');
+  await page.locator('.user-sites li button').filter({hasText:'ornek.com'}).click();
+  expect(await page.evaluate(()=>(window as unknown as {opened:string[]}).opened.at(-1))).toBe('https://ornek.com/');
   // Two downloads that finish together are both added.
   await page.evaluate(data=>{
     const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));

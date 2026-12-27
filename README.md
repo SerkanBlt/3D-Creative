@@ -98,7 +98,8 @@ Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. Sah
 - Masaüstü uygulamasında site sahnenin yanındaki panelde açılır ve indirilen model sahneye kendiliğinden eklenir. Panel ayrı bir tarayıcı profili kullanır, uygulamanın dosya işlemlerine erişemez ve yalnızca GLB, glTF, OBJ, STL ve ZIP dosyalarını kabul eder. Dosya sınırı 256 MB'tır.
 - ZIP dosyaları doğrudan açılır. İçinde birden fazla model varsa seçim listesi görünür.
 - Modelin sayfa adresi proje dosyasında ve **Hakkında** penceresinde saklanır. Tarayıcıda adresi isterseniz kendiniz girersiniz. Lisansı modelin sayfasından kontrol edin.
-- Yeni site eklemek için `src/library/modelSites.ts` dosyasını ve masaüstündeki `CreditHosts` listesini birlikte güncelleyin.
+- **Site ekle** ile kendi bulduğunuz siteleri ekleyebilirsiniz. Yalnızca `https://` adresleri kabul edilir. Liste cihazda saklanır, proje dosyasına yazılmaz.
+- Hazır listeye yeni site eklemek için `src/library/modelSites.ts` dosyasını ve masaüstündeki `CreditHosts` listesini birlikte güncelleyin.
 
 ## V7.1 modelleme
 

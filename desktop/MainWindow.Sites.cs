@@ -13,10 +13,14 @@ public partial class MainWindow
     private readonly string downloads = Path.Combine(Path.GetTempPath(), "Frexi", Guid.NewGuid().ToString("N"));
     private readonly HashSet<CoreWebView2DownloadOperation> activeDownloads = [];
     private Task? siteBrowserReady;
+    // The site being opened, until its page appears. A direct link to a file never shows a page.
+    private string? opening;
 
+    // The address comes from the site list of the app, which also holds the sites that the user added.
     private async Task OpenModelSite(string? address)
     {
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" || !CreditHosts.Contains(uri.Host))
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+            !uri.IsDefaultPort || uri.UserInfo != "" || uri.Host == Host)
             throw new InvalidOperationException("Bu site panelde açılamıyor.");
         SitePanel.Visibility = SiteSplitter.Visibility = Visibility.Visible;
         SiteColumn.MinWidth = 300;
@@ -32,7 +36,8 @@ public partial class MainWindow
             HideSitePanel();
             throw new InvalidOperationException("Site paneli açılamadı.");
         }
-        SiteBrowser.CoreWebView2.Navigate(uri.AbsoluteUri);
+        opening = uri.AbsoluteUri;
+        SiteBrowser.CoreWebView2.Navigate(opening);
     }
 
     private async Task InitializeSiteBrowser()
@@ -51,7 +56,11 @@ public partial class MainWindow
         web.NavigationStarting += (_, e) => e.Cancel = !IsWebPage(e.Uri);
         web.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
         web.LaunchingExternalUriScheme += (_, e) => e.Cancel = true;
-        web.SourceChanged += (_, _) => SiteAddress.Text = Uri.TryCreate(web.Source, UriKind.Absolute, out var uri) ? uri.Host : "";
+        web.SourceChanged += (_, _) =>
+        {
+            opening = null;
+            SiteAddress.Text = Uri.TryCreate(web.Source, UriKind.Absolute, out var uri) ? uri.Host : "";
+        };
         web.HistoryChanged += (_, _) =>
         {
             SiteBack.IsEnabled = web.CanGoBack;
@@ -99,7 +108,8 @@ public partial class MainWindow
             SiteStatus.Text = TooLarge(name);
             return;
         }
-        var page = SiteBrowser.CoreWebView2.Source;
+        var page = opening ?? SiteBrowser.CoreWebView2.Source;
+        opening = null;
         var folder = Path.Combine(downloads, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, name);

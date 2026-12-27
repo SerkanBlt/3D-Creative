@@ -139,3 +139,13 @@
 .site-page input { min-width: 0; padding: .32rem .4rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--surface); }
 .about-dialog .pack-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .3rem; max-height: 50dvh; overflow-y: auto; padding: 0; list-style: none; }
 .pack-list button { width: 100%; overflow: hidden; border-color: var(--line); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.user-sites { display: grid; gap: .4rem; }
+.user-sites :is(h3, p) { margin: 0; font-size: .8rem; }
+.user-sites > p { color: var(--muted); }
+.user-sites li { display: flex; align-items: center; gap: .25rem; }
+.user-sites li > :is(a, button):first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.model-sites .user-sites li > .icon-button { display: grid; flex: 0 0 auto; width: 2rem; padding: .3rem; }
+.user-sites form { display: grid; gap: .4rem; }
+.user-sites form label { display: grid; gap: .2rem; }
+.user-sites input { min-width: 0; padding: .32rem .4rem; border: 1px solid var(--line); border-radius: .3rem; background: var(--surface); }
+.add-site { border-color: var(--line); }
