@@ -33,7 +33,7 @@ function templates(asset:ModelAsset){
 }
 function material(p:ModelPart,item:Furniture,maps:Map<ModelImage,DataTexture>){
   const m=new MeshStandardNodeMaterial({color:new Color(p.color).multiply(new Color(item.color)),side:DoubleSide,
-    roughness:p.roughness,metalness:p.metalness,opacity:p.opacity,transparent:p.opacity<1,vertexColors:p.colors!==undefined});
+    roughness:p.roughness,metalness:p.metalness,opacity:p.opacity,transparent:p.opacity<1,alphaTest:p.cutout&&p.image?.5:0,vertexColors:p.colors!==undefined});
   const bytes=p.image&&texturePixels(p.image);
   if(p.image&&bytes){
     const shared=maps.get(p.image);
@@ -60,7 +60,7 @@ export function addAsset(plan:Group,item:Furniture,asset:ModelAsset){
     const p=asset.parts[i],g=source.clone();
     g.translate(-center.x,-center.y,-center.z);
     g.scale(item.w/(size.x||1),item.h/(size.y||1),item.d/(size.z||1));
-    const key=[p.color,p.roughness,p.metalness,p.opacity,!!p.colors,p.image?images.indexOf(p.image):''].join();
+    const key=[p.color,p.roughness,p.metalness,p.opacity,!!p.cutout,!!p.colors,p.image?images.indexOf(p.image):''].join();
     // Parts with equal materials share one, which avoids compiling it for each part.
     let m=materials.get(key);
     if(!m)materials.set(key,m=material(p,item,maps));

@@ -45,7 +45,7 @@ export function extractPart(item:Furniture,index:number,name:string):Furniture{
     }
     const source=item.studioParts?.[index].base??index;
     const asset={parts:[{name,...packMesh(weld({data,index:new Uint32Array(count).map((_,i)=>i),colors})),color:mesh.userData.partColor??'#'+mat.color.getHexString(),
-      roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity,image:typeof source==='number'?item.asset?.parts[source]?.image:undefined}]};
+      roughness:mat.roughness,metalness:mat.metalness,opacity:mat.opacity,image:typeof source==='number'?item.asset?.parts[source]?.image:undefined,...(mat.alphaTest>0&&{cutout:true})}]};
     validateAsset(asset);
     const credits=[...item.library?[item.library]:[],...item.credits??[]];
     const dims=size.toArray().map(v=>Math.min(10,Math.max(.05,v)));

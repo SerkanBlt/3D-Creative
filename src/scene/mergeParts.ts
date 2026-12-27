@@ -34,7 +34,7 @@ export function mergeParts(parts:MeshPart[],limit=maxParts):MeshPart[]{
     for(const i of order){
       const p=parts[i],color=parseInt(p.color.slice(1),16);
       const values=[color>>16,color>>8&255,color&255,p.roughness*255,p.metalness*255,p.opacity*255];
-      const key=[images.get(p.image),p.opacity<1,...values.map(v=>Math.round(v/step))].join();
+      const key=[images.get(p.image),!!p.cutout,p.opacity<1,...values.map(v=>Math.round(v/step))].join();
       const group=groups.get(key);
       if(!group){groups.set(key,[i]);continue;}
       group.push(i);

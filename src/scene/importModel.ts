@@ -175,7 +175,7 @@ export async function extractModel(root:Object3D,name:string,simplify=false,libr
         const average=(factor:number,sum:number)=>finish?Math.round(factor*sum/255/(k/8)*1000)/1000:factor;
         parts.push({name:obj.name||m.name||'Parça '+(parts.length+1),mesh:weld({data,index,colors}),
           color:'#'+(m.color??new Color()).clone().multiply(color).getHexString(),roughness:average(m.roughness??.7,rough),metalness:average(m.metalness??0,metal),
-          opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined});
+          opacity:m.opacity??1,image:m.map?images.get(m.map.image):undefined,...(m.map&&m.alphaTest>0&&{cutout:true})});
       }
     });
     if(simplify){

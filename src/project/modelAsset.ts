@@ -1,9 +1,10 @@
 // Packed vertices keep project JSON compact and preserve Float32 values. With an index, triangles share
 // vertices. It holds 16-bit values up to 65536 vertices and 32-bit values beyond. Earlier projects have none.
 // Optional vertex colours are sRGB bytes that multiply the part colour.
+// A cutout part shows only the texture pixels that are more than half opaque, such as leaves.
 // New textures are PNG or WebP data URLs. Raw RGBA remains readable for earlier projects.
 export type ModelImage={w:number;h:number}&({src:string}|{rgba:string});
-export type ModelPart={name:string;data:string;index?:string;colors?:string;color:string;roughness:number;metalness:number;opacity:number;image?:ModelImage};
+export type ModelPart={name:string;data:string;index?:string;colors?:string;color:string;roughness:number;metalness:number;opacity:number;image?:ModelImage;cutout?:boolean};
 export type ModelAsset={parts:ModelPart[]};
 export const maxParts=500;
 const maxMegabytes=192;
@@ -46,7 +47,7 @@ export function validateAsset(asset:ModelAsset){
   const images=new Set<ModelImage>();
   for(const p of asset.parts){
     if(!p||typeof p.name!=='string'||typeof p.data!=='string'||[p.index,p.colors].some(v=>v!==undefined&&typeof v!=='string')||!/^#[0-9a-f]{6}$/i.test(p.color)||
-      ![p.roughness,p.metalness,p.opacity].every(n=>Number.isFinite(n)&&n>=0&&n<=1))throw Error('Geçersiz model malzemesi.');
+      ![p.roughness,p.metalness,p.opacity].every(n=>Number.isFinite(n)&&n>=0&&n<=1)||p.cutout!==undefined&&typeof p.cutout!=='boolean')throw Error('Geçersiz model malzemesi.');
     bytes+=p.data.length+(p.index?.length??0)+(p.colors?.length??0);
     if(p.image!==undefined&&!images.has(p.image)){
       const data=p.image&&('src' in Object(p.image)?(p.image as {src:string}).src:(p.image as {rgba:string}).rgba);

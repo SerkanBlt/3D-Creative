@@ -139,7 +139,7 @@ export class BakeSurfaces {
       if(source.transparent && mesh.userData.selection?.kind!=='windows')continue;
       let mat=materials.get(source);
       if(!mat){
-        mat=source.transparent?daylight:new MeshBasicNodeMaterial({color:source.color,map:source.map,vertexColors:source.vertexColors,
+        mat=source.transparent?daylight:new MeshBasicNodeMaterial({color:source.color,map:source.map,vertexColors:source.vertexColors,alphaTest:source.alphaTest,
           lightMap:source.lightMap,lightMapIntensity:Math.PI});
         if(source.colorNode&&!source.transparent)mat.colorNode=source.colorNode;
         materials.set(source,mat);
@@ -210,7 +210,7 @@ export class BakeSurfaces {
           color:original.color,map:original.map,lightMap:original.lightMap,
           lightMapIntensity:original.lightMapIntensity,roughness:original.roughness,
           metalness:original.metalness,side:original.side,transparent:original.transparent,
-          opacity:original.opacity,depthWrite:original.depthWrite,
+          opacity:original.opacity,alphaTest:original.alphaTest,depthWrite:original.depthWrite,
         };
         m=original instanceof MeshPhysicalNodeMaterial
           ? new MeshPhysicalNodeMaterial({...properties,transmission:original.transmission,

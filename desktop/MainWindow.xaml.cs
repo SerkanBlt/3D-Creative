@@ -29,7 +29,7 @@ public partial class MainWindow : Window
 
     // Licence and source pages of the model library open in the default browser. Other addresses stay blocked.
     private static readonly HashSet<string> CreditHosts =
-        ["creativecommons.org", "amazon-berkeley-objects.s3.amazonaws.com", "research.google", "huggingface.co"];
+        ["creativecommons.org", "amazon-berkeley-objects.s3.amazonaws.com", "research.google", "huggingface.co", "polyhaven.com"];
 
     private static void OpenCreditLink(string address)
     {

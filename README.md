@@ -80,14 +80,15 @@ Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. Sah
 
 ## Model kütüphanesi
 
-**Yeni Malzeme** panelindeki **Model Kütüphanesi** sekmesi, Hugging Face üzerindeki üç açık setten 11.578 modeli arayıp sahneye eklemenizi sağlar. Modelin adına tıklayın veya modeli sahneye sürükleyin. Resmin üzerine gelince ya da resme dokununca büyük hâli açılır.
+**Yeni Malzeme** panelindeki **Model Kütüphanesi** sekmesi, Hugging Face üzerindeki üç açık setten 11.578, Poly Haven'dan 491 modeli arayıp sahneye eklemenizi sağlar. Modelin adına tıklayın veya modeli sahneye sürükleyin. Resmin üzerine gelince ya da resme dokununca büyük hâli açılır.
 
-- Model listesi `src/library/catalog.json` dosyasındadır ve sekme ilk açıldığında yüklenir. Modeller ve küçük resimler depoda bulunmaz; seçilince `codepawl/abo-glb`, `codepawl/scanned-objects-glb` ve `codepawl/simready-glb` setlerinin sabit bir sürümünden indirilir.
+- Model listesi `src/library/catalog.json` dosyasındadır ve sekme ilk açıldığında yüklenir. Modeller ve küçük resimler depoda bulunmaz; seçilince `codepawl/abo-glb`, `codepawl/scanned-objects-glb` ve `codepawl/simready-glb` setlerinin sabit bir sürümünden veya doğrudan Poly Haven'dan indirilir.
+- Poly Haven modelleri 1K dokularla iner. Ayrı dosyalar tek GLB'de birleştirilip önbelleğe alınır; yaprak ve cam saydamlığı bu sırada eklenir. Poly Haven yalnızca güncel dosyayı sunar, bu yüzden bu modellerin sürümü sabitlenemez. 10 metreden uzun veya 50 MB'tan büyük modeller listede yer almaz.
 - Listeyi yenilemek için `scripts/library-catalog.mjs` içindeki sürümleri güncelleyip `node scripts/library-catalog.mjs` çalıştırın. Eski projeler kendi sürümlerini kullanmayı sürdürür.
 - Taranmış ürünlerden markalı olanlar başlangıçta gizlidir.
 - İndirilen modeller cihazdaki önbellekte saklanır. Sınır başlangıçta 500 MB'tır; dolunca en uzun süredir kullanılmayan modeller silinir.
 - Proje dosyası yalnızca modelin kaynağını, kimliğini ve sürümünü saklar. **Modelleri projeye göm** seçeneği modelin tamamını dosyaya yazar. Parçaları Material Studio'da değiştirilen modeller her zaman tam saklanır. Yüklenemeyen modelin yerinde aynı boyutta bir kutu görünür.
-- Modeller Amazon (Amazon Berkeley Objects), Google Research (Scanned Objects) ve NVIDIA (SimReady) tarafından [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla yayımlanmış, CodePawl tarafından yeniden kodlanmıştır. Sahnedeki modellerin atıf listesi proje dosyasında ve **Hakkında** penceresindedir.
+- Modeller Amazon (Amazon Berkeley Objects), Google Research (Scanned Objects) ve NVIDIA (SimReady) tarafından [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla yayımlanmış, CodePawl tarafından yeniden kodlanmıştır. [Poly Haven](https://polyhaven.com) modelleri [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanır. Sahnedeki modellerin atıf listesi proje dosyasında ve **Hakkında** penceresindedir.
 
 ## V7.1 modelleme
 

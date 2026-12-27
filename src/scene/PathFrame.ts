@@ -74,7 +74,7 @@ export async function pathFrame(renderer:WebGPURenderer,plan:Group,camera:Camera
     }else if(surface.lightMap || surface.outputNode){
       // The export computes indirect lighting itself and uses alpha for MRT data.
       surface=new MeshPhysicalNodeMaterial({
-        color:surface.color,map:surface.map,side:surface.side,
+        color:surface.color,map:surface.map,alphaTest:surface.alphaTest,side:surface.side,
         roughness:surface.roughness,roughnessMap:surface.roughnessMap,
         metalness:surface.metalness,metalnessMap:surface.metalnessMap,
         bumpMap:surface.bumpMap,bumpScale:surface.bumpScale,normalMap:surface.normalMap,

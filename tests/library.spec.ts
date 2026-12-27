@@ -5,18 +5,20 @@ const button=(page:Page,name:string)=>page.getByRole('button',{name,exact:true})
 const model='tests/fixtures/meshopt.glb';
 const picture=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==','base64');
 
-// Every request that leaves the test server is answered here, so the tests never reach Hugging Face.
-async function openLibrary(page:Page,answer?:(url:string)=>{status:number;headers?:Record<string,string>}|'abort'|undefined){
+// Every request that leaves the test server is answered here, so the tests never reach a model server.
+type Answer={status:number;headers?:Record<string,string>;body?:Buffer};
+async function openLibrary(page:Page,answer?:(url:string)=>Answer|'abort'|undefined){
   const models:string[]=[],outside:string[]=[],glb=await readFile(model);
   await page.route(url=>!['127.0.0.1','localhost'].includes(url.hostname),async route=>{
     const url=route.request().url();
     const cors={'access-control-allow-origin':'*','access-control-expose-headers':'*'};
-    if(!url.startsWith('https://huggingface.co/datasets/codepawl/')){outside.push(url);return route.abort();}
+    if(url.startsWith('https://cdn.polyhaven.com/asset_img/thumbs/'))return route.fulfill({headers:cors,contentType:'image/png',body:picture});
+    if(!/^https:\/\/(huggingface\.co\/datasets\/codepawl|dl\.polyhaven\.org\/file\/ph-assets\/Models)\//.test(url)){outside.push(url);return route.abort();}
     if(url.endsWith('.webp'))return route.fulfill({headers:cors,contentType:'image/png',body:picture});
     models.push(url);
     const special=answer?.(url);
     if(special==='abort')return route.abort('internetdisconnected');
-    if(special)return route.fulfill({status:special.status,headers:{...cors,...special.headers},body:''});
+    if(special)return route.fulfill({status:special.status,headers:{...cors,...special.headers},body:special.body??''});
     return route.fulfill({headers:cors,contentType:'model/gltf-binary',body:glb});
   });
   await page.addInitScript(()=>{
@@ -188,6 +190,53 @@ test('metal ve pürüzlülük dokusunun ortalamasını kullanır',async({page})=
   const [part]=JSON.parse(await save(page)).objects[0].asset.parts;
   expect(part.metalness).toBeCloseTo(.5,1);
   expect(part.roughness).toBeCloseTo(.6,1);
+});
+
+test('Poly Haven modelini yaprak biçimiyle ekler ve önbellekten açar',async({page},info)=>{
+  const paint=(shape:boolean)=>page.evaluate(leaf=>{
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')!;
+    canvas.width=canvas.height=64;
+    ctx.fillStyle=leaf?'#000':'#2f7d32';ctx.fillRect(0,0,64,64);
+    if(leaf){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(32,32,30,0,7);ctx.fill();}
+    return canvas.toDataURL('image/png').split(',')[1];
+  },shape).then(text=>Buffer.from(text,'base64'));
+  const color=await paint(false),shape=await paint(true);
+  const values=new Float32Array([0,0,0,1,0,0,1,1,0,0,0,0,1,1,0,0,1,0, ...Array(6).fill([0,0,1]).flat(), 0,1,1,1,1,0,0,1,1,0,0,0]);
+  const {models,outside}=await openLibrary(page,url=>{
+    const file=url.split('/').pop()!,name=file.replace(/(_1k\.gltf|\.bin)$/,'');
+    if(file.endsWith('.bin'))return {status:200,body:Buffer.from(values.buffer)};
+    if(file.endsWith('_diff_1k.jpg'))return {status:200,body:color};
+    if(file.endsWith('_alpha_1k.jpg'))return {status:200,body:shape};
+    return {status:200,body:Buffer.from(JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+      meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},material:0}]}],
+      materials:[{name:'leaves',alphaMode:'MASK',pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0}}],
+      textures:[{source:0}],images:[{uri:`textures/${name}_diff_1k.jpg`}],
+      accessors:[{bufferView:0,componentType:5126,count:6,type:'VEC3',min:[0,0,0],max:[1,1,0]},{bufferView:0,byteOffset:72,componentType:5126,count:6,type:'VEC3'},
+        {bufferView:0,byteOffset:144,componentType:5126,count:6,type:'VEC2'}],bufferViews:[{buffer:0,byteLength:values.byteLength}],
+      buffers:[{byteLength:values.byteLength,uri:name+'.bin'}]}))};
+  });
+  await page.getByLabel('Kütüphane kaynağı').selectOption('polyhaven');
+  await page.getByLabel('Kütüphanede ara').fill('potted plant 01');
+  await expect(rows(page)).toHaveCount(1);
+  await rows(page).click();
+  await expect(button(page,'Potted Plant 01 · Adı düzenle')).toBeVisible();
+  expect(models).toHaveLength(4);
+  const text=await save(page),saved=JSON.parse(text);
+  expect(saved.objects[0].library).toMatchObject({source:'polyhaven',id:'potted_plant_01'});
+  expect(saved.objects[0].asset).toBeUndefined();
+  expect(saved.attributions[0]).toMatchObject({author:'Poly Haven',license:'CC0 1.0',source:'https://polyhaven.com/a/potted_plant_01'});
+  await page.waitForTimeout(500);
+  await page.screenshot({path:info.outputPath('leaf.png')});
+
+  await page.reload();
+  await open(page,text);
+  await expect(page.getByText('Proje açıldı.')).toBeVisible();
+  await showLibrary(page);
+  await expect(page.getByRole('link',{name:'Powered by Poly Haven'})).toHaveAttribute('href','https://polyhaven.com/models');
+  await page.getByLabel('Modelleri projeye göm').check();
+  await expect.poll(async()=>JSON.parse(await save(page)).objects[0].asset?.parts[0].cutout).toBe(true);
+  expect(models).toHaveLength(4);
+  expect(outside).toEqual([]);
 });
 
 for(const touch of [false,true])test.describe(touch?'dokunmatik':'fare',()=>{

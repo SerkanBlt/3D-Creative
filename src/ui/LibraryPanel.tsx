@@ -1,7 +1,7 @@
 import {createPortal} from 'react-dom';
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ButtonHTMLAttributes,type DragEvent} from 'react';
 import {isBranded,loadCatalog,searchCatalog,type LibraryItem} from '../library/catalog';
-import {license,reencoded} from '../library/credits';
+import {reencoded} from '../library/credits';
 import {cacheKey,sources,type LibraryRef,type Source} from '../library/sources';
 import {cacheLimit,cacheLimits,cacheUsage,clearCache,fetchThumb,setCacheLimit} from '../library/store';
 import {Icon} from './IconButton';
@@ -155,6 +155,6 @@ export function LibraryPanel({active,full,busy,embed,setEmbed,add,showAbout}:{
       <input type="checkbox" checked={embed} onChange={e=>setEmbed(e.target.checked)}/>Modelleri projeye göm
     </label>
     <CacheSettings active={active}/>
-    <p className="library-credit">Modeller: {Object.values(sources).map(s=>s.author+' ('+s.dataset+')').join(', ')} · <a href={license.url} target="_blank" rel="noreferrer">{license.name}</a> · {reencoded}. <button type="button" className="message-action" onClick={showAbout}>Kaynaklar</button></p>
+    <p className="library-credit">Modeller: {[sources.abo,sources.scanned,sources.simready].map(s=>s.author).join(', ')} · <a href={sources.abo.license.url} target="_blank" rel="noreferrer">{sources.abo.license.name}</a> · {reencoded}. <a href={sources.polyhaven.url} target="_blank" rel="noreferrer">Powered by Poly Haven</a> · <a href={sources.polyhaven.license.url} target="_blank" rel="noreferrer">{sources.polyhaven.license.name}</a>. <button type="button" className="message-action" onClick={showAbout}>Kaynaklar</button></p>
   </div>;
 }

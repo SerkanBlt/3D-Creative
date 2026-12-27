@@ -3,15 +3,16 @@ import catalogUrl from './catalog.json?url';
 import type {LibraryRef,Source} from './sources';
 
 export interface LibraryItem extends LibraryRef{category:string;brand?:string;triangles:number}
-// Each row holds id, name, category index, brand index or -1, triangles and an optional lod.
+// Each row holds id, name, category index, brand index or -1, triangles, an optional lod
+// and an optional revision. Without its own revision a model uses that of the source.
 export interface CatalogFile{
   categories:string[];brands:string[];
-  sources:Record<Source,{revision:string;items:[string,string,number,number,number,number?][]}>;
+  sources:Record<Source,{revision?:string;items:[string,string,number,number,number,number?,string?][]}>;
 }
 
 export function readCatalog({categories,brands,sources}:CatalogFile):LibraryItem[]{
-  return (Object.keys(sources) as Source[]).flatMap(source=>sources[source].items.map(([id,title,category,brand,triangles,lod])=>
-    ({source,id,revision:sources[source].revision,title,category:categories[category],...(brand>=0&&{brand:brands[brand]}),triangles,...(lod&&{lod})})));
+  return (Object.keys(sources) as Source[]).flatMap(source=>sources[source].items.map(([id,title,category,brand,triangles,lod,revision=sources[source].revision??''])=>
+    ({source,id,revision,title,category:categories[category],...(brand>=0&&{brand:brands[brand]}),triangles,...(lod&&{lod})})));
 }
 
 let loading:Promise<LibraryItem[]>|undefined;

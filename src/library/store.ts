@@ -1,3 +1,4 @@
+import {addAlpha,packPolyHaven} from './polyhaven';
 import {cacheKey,modelUrl,thumbUrl,type LibraryRef} from './sources';
 
 const modelCache='frexi-library-models',thumbCache='frexi-library-thumbs';
@@ -85,7 +86,13 @@ async function request(url:string,signal?:AbortSignal,report?:(p:Progress)=>void
       pausedUntil=Math.max(pausedUntil,Date.now()+retryDelay(response.headers,attempt));
       continue;
     }
-    throw Error(response.status===404?'Model sunucuda bulunamadı.':response.status===429?'Sunucu çok yoğun. Biraz sonra yeniden deneyin.':'Sunucu yanıt vermedi. Kod: '+response.status);
+    // A server can fail for a moment without being busy.
+    if(response.status>=500&&attempt<2){
+      await sleep(1000*2**attempt,signal);
+      continue;
+    }
+    if(response.status===404)throw new Error('Model sunucuda bulunamadı.',{cause:404});
+    throw Error(response.status===429?'Sunucu çok yoğun. Biraz sonra yeniden deneyin.':'Sunucu yanıt vermedi. Kod: '+response.status);
   }
 }
 
@@ -102,6 +109,32 @@ async function receive(response:Response,report?:(p:Progress)=>void){
   }
 }
 
+async function download(url:string,signal?:AbortSignal,report?:(p:Progress)=>void){
+  const response=await request(url,signal,report);
+  try{return await receive(response,report);}
+  catch(cause){
+    signal?.throwIfAborted();
+    throw new Error('İndirme yarıda kesildi. Yeniden deneyin.',{cause});
+  }
+}
+// Several files report their progress as one.
+async function downloadPolyHaven(ref:LibraryRef,signal?:AbortSignal,report?:(p:Progress)=>void){
+  const stop=new AbortController(),parts=new Map<string,number>();
+  try{
+    return await packPolyHaven(ref,url=>download(url,AbortSignal.any([stop.signal,...signal?[signal]:[]]),p=>{
+      if(p.phase==='download'){
+        parts.set(url,p.loaded);
+        p={...p,loaded:[...parts.values()].reduce((sum,n)=>sum+n,0),total:0};
+      }
+      report?.(p);
+    }),addAlpha);
+  }catch(cause){
+    // The other files are of no use once one is missing.
+    stop.abort();
+    throw cause;
+  }
+}
+
 export async function fetchModel(ref:LibraryRef,signal?:AbortSignal,report?:(p:Progress)=>void):Promise<Blob>{
   const key=cacheKey(ref),cache=await opened(modelCache);
   const hit=await quiet(async()=>(await cache?.match(key))?.blob());
@@ -110,13 +143,7 @@ export async function fetchModel(ref:LibraryRef,signal?:AbortSignal,report?:(p:P
     return hit;
   }
   report?.({phase:'download',loaded:0,total:0});
-  const response=await request(modelUrl(ref),signal,report);
-  let blob:Blob;
-  try{blob=await receive(response,report);}
-  catch(cause){
-    signal?.throwIfAborted();
-    throw new Error('İndirme yarıda kesildi. Yeniden deneyin.',{cause});
-  }
+  const blob=ref.source==='polyhaven'?await downloadPolyHaven(ref,signal,report):await download(modelUrl(ref),signal,report);
   // A proxy or login page can answer with something else.
   if(await blob.slice(0,4).text()!=='glTF')throw Error('Sunucudan geçerli bir model gelmedi.');
   if(cache&&blob.size<=cacheLimit()*megabyte&&await quiet(async()=>{
