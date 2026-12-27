@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { drag, field, letter } from './timeline';
 import { CameraBar, CameraRow } from './CameraTrack';
+import { VideoExport } from './VideoExport';
+import { videoFormat } from '../scene/videoRecorder';
 import { addView } from '../project/cameraTrack';
 import { sameSelection, type Selection } from '../project/architecture';
 import type { Project } from '../project/schema';
@@ -56,6 +58,9 @@ export function MotionTimeline({sidebar,transform,flying,plan,scene,project,sele
   const [cameraActive,setCameraActive]=useState(false);
   const [follow,setFollow]=useState(true);
   const shot=cameraPreview ?? project.cameraTrack;
+  const [exporting,setExporting]=useState(false);
+  const [exportError,setExportError]=useState('');
+  const format=useMemo(videoFormat,[]);
   const tracks=[...rows.map(t=>track(t)!),...(shot?[shot]:[])];
   const duration=tracks.reduce((d,a)=>{
     return Math.max(d,end(a)+(a.repeat==='bounce'?end(a)-startTime(a):0));
@@ -82,12 +87,14 @@ export function MotionTimeline({sidebar,transform,flying,plan,scene,project,sele
   }
   function chooseCamera(at:number){setCameraActive(true);seek(at);}
   // Only a change of time or track moves the view, so it stays free while paused.
-  const viewed=useRef([time,shot,follow]);
+  const viewed=useRef([time,shot,follow,exporting]);
   useLayoutEffect(()=>{
-    if(viewed.current.every((v,i)=>v===[time,shot,follow][i])) return;
-    viewed.current=[time,shot,follow];
-    if(follow && shot) scene.showCamera(sample(shot,time));
-  },[time,shot,follow,scene]);
+    const next=[time,shot,follow,exporting];
+    if(viewed.current.every((v,i)=>v===next[i])) return;
+    viewed.current=next;
+    // The video always shows the camera animation.
+    if((follow || exporting) && shot) scene.showCamera(sample(shot,time));
+  },[time,shot,follow,exporting,scene]);
   function update(k:Partial<Key>){
     if(current && m && key) editLane({...m,keys:m.keys.map(p=>p===key?{...p,...k}:p)});
   }
@@ -141,13 +148,14 @@ export function MotionTimeline({sidebar,transform,flying,plan,scene,project,sele
     if(!playing) return;
     let frame=0, last=performance.now(), cursor=time;
     function tick(now:number){
-      cursor+=(now-last)*speed/1000;last=now;
-      if(!repeating && cursor>=duration){setTime(round(duration));play(false);return;}
+      cursor+=(now-last)*(exporting?1:speed)/1000;last=now;
+      // A video holds one full run, also of repeating animations.
+      if((!repeating || exporting) && cursor>=duration){setTime(round(duration));play(false);return;}
       setTime(round(cursor));frame=requestAnimationFrame(tick);
     }
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
-  },[playing,speed,duration,repeating]);
+  },[playing,speed,duration,repeating,exporting]);
   // Flight only plays the animation: the editing overlays stay out of the camera's way.
   useLayoutEffect(()=>{
     if(!flying) return scene.watchProjection(()=>redraw(n=>n+1));
@@ -339,8 +347,14 @@ export function MotionTimeline({sidebar,transform,flying,plan,scene,project,sele
         <IconButton icon="addCamera" label="Kamera noktası ekle" disabled={plan || playing}
           onClick={()=>captureCamera(shot?.keys.some(k=>k.time===time)?round(end(shot)+2):time)} />
         {shot && <IconButton icon="followCamera" label="Kameradan izle" aria-pressed={follow} onClick={()=>setFollow(!follow)} />}
+        {format && <IconButton icon="download" label="Video olarak indir" disabled={!duration || playing} onClick={()=>{
+          setExportError('');setDraft(undefined);setTime(0);setExporting(true);
+        }} />}
         <IconButton icon="close" style={{marginLeft:'auto'}} label="Animasyonu kapat" onClick={close} />
       </div>
+      {exportError && <small role="alert">{exportError}</small>}
+      {exporting && format && <VideoExport scene={scene} format={format} time={time} duration={round(duration)} playing={playing}
+        play={()=>play(true)} done={error=>{setExporting(false);play(false);setExportError(error??'');}} />}
       {cameraActive && shot && <CameraBar track={shot} time={time} disabled={playing} canCapture={!plan}
         seek={seek} capture={()=>captureCamera(time)} commit={commitCamera} />}
       <div className="motion-scroll">

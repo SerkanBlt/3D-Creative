@@ -72,6 +72,8 @@ Uçuş zaman çizelgesinde kaydı başlatın, hareket edin ve kaydı durdurun. *
 
 **Kamera animasyonu** için Orbit veya uçuşta istediğiniz görünümü kurup çizelgedeki **Kamera noktası ekle** düğmesine basın; görünümü değiştirip yeniden basmak 2 saniye sonrasına yeni nokta koyar. **Kamera** satırındaki noktaların süresini, beklemesini, rotasını ve hız geçişini ayarlayabilirsiniz. **Kameradan izle** açıkken oynatmak ve zamanda gezinmek görünümü kamera yolunda taşır. Kamera noktaları proje dosyasında saklanır; 2D planda nokta alınamaz. Kamera yolu duvarlarda durmaz.
 
+**Video olarak indir** düğmesi zaman çizelgesini baştan sona bir kez 1× hızda oynatıp kaydeder; tarayıcı destekliyorsa MP4, yoksa WebM dosyası iner. Kamera noktaları varsa video kamera yolunu kullanır, yoksa o anki görünümü kaydeder. Videoda rota çizgileri, tutamaçlar ve seçim çerçevesi yer almaz. Çözünürlük görünüm alanının boyutudur (en uzun kenar en fazla 1920 piksel). Kayıt sırasında pencereyi gizlemeyin; gizlenirse kayıt iptal edilir.
+
 **Animasyon** zaman çizelgesi uçuşta da açık kalır ve oynatmayı sürdürür; kamera hareket eden öğeleri çizildikleri yerde engel sayar. Otomatik uçuş rotası ise başladığı andaki konumlara göre hesaplanır. Hareket noktalarını sağ panelden düzenlemek için Plan veya Orbit görünümüne dönün.
 
 Kapı, pencere ve kapaklı öğelerde sağ paneldeki **Açıklık (%)** alanı seçili zamana bir açılma noktası ekler; 0 kapalı, 100 tam açıktır. Örneğin zamanı 3 saniyeye getirip 100 yazmak, kapıyı tasarımdaki durumundan 3 saniyede açar. Noktalar **Açıklık** satırında düzenlenir; bir süre kapalı beklemesi için ilk noktaya **Bekle** verin. Öğenin tüm kanatları birlikte hareket eder. Açıklık animasyonu olan öğede çift tıklama görüntüyü değiştirmez.

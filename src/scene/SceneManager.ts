@@ -831,6 +831,20 @@ export class SceneManager {
     this.draw();
   }
 
+  private frameListener?: (canvas: HTMLCanvasElement) => void;
+
+  // Hands every drawn frame to the listener, without the selection outline.
+  captureFrames(listener: (canvas: HTMLCanvasElement) => void) {
+    this.frameListener=listener;
+    this.outlineMaterial.visible=false;
+    this.draw();
+    return ()=>{
+      this.frameListener=undefined;
+      this.outlineMaterial.visible=true;
+      this.draw();
+    };
+  }
+
   watchProjection(listener: () => void) {
     this.projectionListener = listener;
     return () => {
@@ -1416,6 +1430,8 @@ export class SceneManager {
         if(this.mode==='plan')this.renderer.render(this.scene,this.top);
         else this.levels.render(this.shadows && !!this.plan?.children.length);
       }
+      // Copy before the browser presents and clears the drawing buffer.
+      this.frameListener?.(this.renderer.domElement);
     }catch(error){
       if('device' in this.renderer.backend){console.warn(error);void this.fallbackToWebGL();}else throw error;
     }finally{

@@ -40,3 +40,6 @@
 .motion-camera-bar {margin-top:6px}
 .motion-camera-bar select {min-width:0}
 .motion-camera-bar .property-row input[type="number"] {width:64px;flex:none}
+.video-export {margin:auto; padding:14px 18px; border:1px solid #47584e; border-radius:10px; background:#1c231f; color:#eef6ef; text-align:center; font-variant-numeric:tabular-nums}
+.video-export::backdrop {background:#0000}
+.video-export button {padding:5px 14px; cursor:pointer}

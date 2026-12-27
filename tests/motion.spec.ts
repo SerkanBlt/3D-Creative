@@ -273,3 +273,60 @@ test('kamera noktaları görünümden alınır ve oynatılır',async({page})=>{
   await expect(panel.locator('.motion-camera')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('animasyon video olarak iner',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const key={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:0,wait:0,curve:false,ease:'linear'};
+  // Looping, with a camera path and a still tail that must also be recorded.
+  const view={...key,y:6,z:5,rx:-35};
+  const data={...fixture,objects:fixture.objects.map(o=>({...o,motionTrack:{keys:[key,{...key,x:1.5,time:1}],repeat:'loop'}})),
+    cameraTrack:{keys:[{...view,x:0},{...view,x:3,time:1,wait:1}],repeat:'once'}};
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'video.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await page.locator('[data-scene-shortcut="3"]').click();
+  await page.getByRole('button',{name:'Animasyon',exact:true}).click();
+  const button=page.getByRole('button',{name:'Video olarak indir'});
+  const dialog=page.getByRole('dialog',{name:'Video dışa aktarma'});
+  await button.click();
+  await dialog.getByRole('button',{name:'İptal'}).click();
+  await expect(dialog).toHaveCount(0);
+  const download=page.waitForEvent('download');
+  await button.click();
+  await expect(dialog).toBeVisible();
+  const file=await download;
+  expect(file.suggestedFilename()).toMatch(/^daire-animasyon\.(mp4|webm)$/);
+  await expect(dialog).toHaveCount(0);
+  const {readFile}=await import('node:fs/promises');
+  const base64=(await readFile(await file.path())).toString('base64');
+  const type=file.suggestedFilename().endsWith('mp4')?'video/mp4':'video/webm';
+  const video=await page.evaluate(async url=>{
+    const video=document.createElement('video');
+    video.muted=true;
+    const event=(name:string)=>new Promise(resolve=>video.addEventListener(name,resolve,{once:true}));
+    const loaded=event('loadeddata');
+    video.src=URL.createObjectURL(await (await fetch(url)).blob());
+    await loaded;
+    async function frame(time:number){
+      const seeked=event('seeked');video.currentTime=time;await seeked;
+      const canvas=document.createElement('canvas');canvas.width=64;canvas.height=48;
+      const context=canvas.getContext('2d')!;context.drawImage(video,0,0,64,48);
+      return context.getImageData(0,0,64,48).data;
+    }
+    const first=await frame(0.01);
+    // Recorded files may not state their length until the end has been sought.
+    await frame(1e6);
+    const length=video.duration;
+    const last=await frame(length-.05);
+    let difference=0;
+    for(let i=0;i<first.length;i++) difference+=Math.abs(first[i]-last[i]);
+    return {width:video.videoWidth,length,difference:difference/first.length};
+  },'data:'+type+';base64,'+base64);
+  expect(video.width).toBeGreaterThan(300);
+  expect(video.length).toBeGreaterThan(1.7);
+  expect(video.length).toBeLessThan(3.5);
+  expect(video.difference).toBeGreaterThan(1);
+  console.log(file.suggestedFilename(),JSON.stringify(video));
+  expect(errors).toEqual([]);
+});
