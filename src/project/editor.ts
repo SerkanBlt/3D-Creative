@@ -62,7 +62,7 @@ type Action =
   | { type: 'select'; id: Selection; extend?: boolean; preserve?: boolean }
   | { type: 'edit'; project: Project }
   | { type: 'move'; id: Selection; delta: PlanDelta; snap: Snap; cling?: boolean; group?: Selection[] }
-  | { type: 'add'; imported?: Pick<Furniture,'asset'|'library'|'name'|'color'|'w'|'d'|'h'>; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
+  | { type: 'add'; imported?: Pick<Furniture,'asset'|'library'|'origins'|'name'|'color'|'w'|'d'|'h'>; model?: FurnitureModel; shape?: 'box' | 'cylinder'; position?: { x: number; y: number; z: number } }
   | { type: 'paste'; items: SceneClipboard; offset: number }
   | { type: 'addArchitecture'; kind: ArchitectureKind }
   | { type: 'rename'; id: Selection; name: string }

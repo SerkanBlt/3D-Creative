@@ -6,10 +6,11 @@ interface Reply {
 
 interface DesktopWebView extends EventTarget {
   postMessage(message: object): void;
+  releaseBuffer?(buffer: ArrayBuffer): void;
 }
 
 let nextRequest = 0;
-function invoke<T>(webView: DesktopWebView, command: string, args: object = {}): Promise<T> {
+export function invoke<T>(webView: DesktopWebView, command: string, args: object = {}): Promise<T> {
   const requestId = ++nextRequest;
   return new Promise((resolve, reject) => {
     const receive = (event: Event) => {
@@ -52,7 +53,7 @@ function fileHandle(webView: DesktopWebView, target: Target, contents?: string) 
   };
 }
 
-function desktopView() {
+export function desktopView() {
   const host = window as Window & { daireDesktop?: boolean; chrome?: { webview?: DesktopWebView } };
   return host.daireDesktop ? host.chrome?.webview : undefined;
 }

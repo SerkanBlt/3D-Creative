@@ -42,6 +42,8 @@ export interface Furniture extends Footprint {
   library?: import('../library/sources').LibraryRef;
   // Library models that parts of this item were taken from.
   credits?: import('../library/sources').LibraryRef[];
+  // Pages of the downloaded models that this item or its parts were taken from.
+  origins?: import('../library/modelSites').ModelOrigin[];
   hidden?: boolean;
   locked?: boolean;
   id: number;

@@ -29,12 +29,17 @@ public partial class MainWindow : Window
 
     // Licence and source pages of the model library open in the default browser. Other addresses stay blocked.
     private static readonly HashSet<string> CreditHosts =
-        ["creativecommons.org", "amazon-berkeley-objects.s3.amazonaws.com", "research.google", "huggingface.co", "polyhaven.com"];
+        ["creativecommons.org", "amazon-berkeley-objects.s3.amazonaws.com", "research.google", "huggingface.co", "polyhaven.com",
+         "sketchfab.com", "poly.pizza", "kenney.nl"];
 
     private static void OpenCreditLink(string address)
     {
-        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
-            !uri.IsDefaultPort || uri.UserInfo != "" || !CreditHosts.Contains(uri.Host)) return;
+        if (Uri.TryCreate(address, UriKind.Absolute, out var uri) && CreditHosts.Contains(uri.Host)) OpenInBrowser(uri);
+    }
+
+    private static void OpenInBrowser(Uri uri)
+    {
+        if (uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo != "") return;
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception) { /* No default browser is set. */ }
     }
@@ -89,6 +94,7 @@ public partial class MainWindow : Window
     {
         if (Browser.CoreWebView2.ContainsFullScreenElement)
         {
+            HideSitePanel();
             priorWindowState = WindowState;
             priorWindowStyle = WindowStyle;
             WindowStyle = WindowStyle.None;
@@ -144,6 +150,9 @@ public partial class MainWindow : Window
                 case "release_project":
                     if (request.Id is int released) paths.Remove(released);
                     break;
+                case "open_model_site":
+                    await OpenModelSite(request.Url);
+                    break;
                 default:
                     throw new InvalidOperationException("Desteklenmeyen dosya işlemi.");
             }
@@ -181,5 +190,5 @@ public partial class MainWindow : Window
         finally { File.Delete(temporary); }
     }
 
-    private sealed record Request(int RequestId, string Command, int? Id, string? Contents, string? SuggestedName);
+    private sealed record Request(int RequestId, string Command, int? Id, string? Contents, string? SuggestedName, string? Url);
 }

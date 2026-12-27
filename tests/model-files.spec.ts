@@ -38,7 +38,7 @@ const image={name:'Kırmızı renk.png',mimeType:'image/png',buffer:png};
 test('birlikte seçilen glTF, bin ve doku dosyalarını açar',async({page})=>{
   const errors=await start(page),input=page.getByLabel('3D model dosyası');
   await input.setInputFiles([image,bin]);
-  await expect(page.getByRole('alert')).toHaveText('GLB, glTF, OBJ veya STL seçin.');
+  await expect(page.getByRole('alert')).toHaveText('GLB, glTF, OBJ, STL veya ZIP seçin.');
   await input.setInputFiles([main,{...main,name:'other.gltf'}]);
   await expect(page.getByRole('alert')).toHaveText('Tek seferde bir model seçin.');
   await input.setInputFiles([image,bin,main]);

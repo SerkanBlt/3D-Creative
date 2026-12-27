@@ -5,8 +5,40 @@
         Title="Frexi" Width="1280" Height="800" MinWidth="640" MinHeight="480"
         Icon="App.ico" Background="#2c2c2c" Loaded="InitializeBrowser">
     <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition MinWidth="300" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition x:Name="SiteColumn" Width="0" />
+        </Grid.ColumnDefinitions>
         <wv:WebView2 x:Name="Browser" />
-        <StackPanel x:Name="StartupError" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="480">
+        <GridSplitter x:Name="SiteSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Center" Background="#46524a" Visibility="Collapsed"
+                      ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Panel genişliği" />
+        <DockPanel x:Name="SitePanel" Grid.Column="2" Visibility="Collapsed">
+            <DockPanel.Resources>
+                <Style TargetType="Button">
+                    <Setter Property="Foreground" Value="#e7ede8" />
+                    <Setter Property="Background" Value="#3a443d" />
+                    <Setter Property="BorderBrush" Value="#56635a" />
+                    <Setter Property="Padding" Value="9,4" />
+                    <Setter Property="Margin" Value="0,0,5,0" />
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#14201a" /></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45" /></Trigger>
+                    </Style.Triggers>
+                </Style>
+            </DockPanel.Resources>
+            <DockPanel DockPanel.Dock="Top" Margin="6">
+                <Button x:Name="SiteBack" Content="←" ToolTip="Geri" AutomationProperties.Name="Geri" Click="GoSiteBack" IsEnabled="False" />
+                <Button x:Name="SiteForward" Content="→" ToolTip="İleri" AutomationProperties.Name="İleri" Click="GoSiteForward" IsEnabled="False" />
+                <Button Content="Kapat" DockPanel.Dock="Right" Margin="0" Click="CloseSitePanel" />
+                <Button Content="Tarayıcıda aç" DockPanel.Dock="Right" Click="OpenSiteInBrowser" />
+                <TextBlock x:Name="SiteAddress" Foreground="#e7ede8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,0,8,0" />
+            </DockPanel>
+            <TextBlock x:Name="SiteStatus" DockPanel.Dock="Top" Foreground="#aebbb0" TextWrapping="Wrap" Margin="8,0,8,6"
+                       AutomationProperties.LiveSetting="Polite" />
+            <wv:WebView2 x:Name="SiteBrowser" />
+        </DockPanel>
+        <StackPanel x:Name="StartupError" Grid.ColumnSpan="3" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="480">
             <TextBlock Text="Uygulama açılamadı" Foreground="#e7ede8" FontSize="20" FontWeight="SemiBold" />
             <TextBlock x:Name="StartupErrorText" Foreground="#aebbb0" FontSize="14" TextWrapping="Wrap" Margin="0,10,0,18" />
             <Button Content="Kapat" Click="CloseWindow" HorizontalAlignment="Left" Padding="18,7" Foreground="#d8f7dd" Background="#294b36" BorderBrush="#497154" />

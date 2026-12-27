@@ -50,7 +50,7 @@ export function extractPart(item:Furniture,index:number,name:string):Furniture{
     const credits=[...item.library?[item.library]:[],...item.credits??[]];
     const dims=size.toArray().map(v=>Math.min(10,Math.max(.05,v)));
     const scale=size.toArray().map((v,i)=>v?v/dims[i]:1);
-    return {name,id:1,x:0,y:0,z:0,a:0,w:dims[0],h:dims[1],d:dims[2],asset,...(credits.length&&{credits}),color:'#ffffff',covering:item.covering,
+    return {name,id:1,x:0,y:0,z:0,a:0,w:dims[0],h:dims[1],d:dims[2],asset,...(credits.length&&{credits}),...(item.origins&&{origins:item.origins}),color:'#ffffff',covering:item.covering,
       components:{0:{kind:'original',scale,faceImages:item.components?.[index]?.faceImages,faceCoverings:item.components?.[index]?.faceCoverings,faceColors:item.components?.[index]?.faceColors}}};
   }finally{disposePlan(plan);}
 }

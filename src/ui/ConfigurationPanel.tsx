@@ -2,6 +2,7 @@ import {useState} from 'react';
 import type {Furniture,Project} from '../project/schema';
 import {choices,configurationError,dimensions,slots,type Component,type Kind,type Rule} from '../project/configuration';
 import {IconButton} from './IconButton';
+import {mergeOrigins} from '../library/modelSites';
 import {cacheKey} from '../library/sources';
 
 interface Props {project:Project;item:Furniture;children:React.ReactNode;apply:(next:Furniture)=>void;locked:boolean;slot:number;select:(index:number)=>void}
@@ -12,7 +13,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
   const labels=slots(item),rules=item.rules??[];
   const index=slot<labels.length?slot:0;
   const current=item.components?.[index];
-  const sources=project.objects.flatMap(o=>o.asset?.parts.map((part,i)=>({part,credits:[...o.library&&o.id!==item.id?[o.library]:[],...o.credits??[]],title:o.name+' · '+(i+1)+' '+part.name}))??[]);
+  const sources=project.objects.flatMap(o=>o.asset?.parts.map((part,i)=>({part,credits:[...o.library&&o.id!==item.id?[o.library]:[],...o.credits??[]],origins:o.origins,title:o.name+' · '+(i+1)+' '+part.name}))??[]);
   const save=(next:Furniture)=>{
     const error=configurationError(next);
     warn(error??'');
@@ -22,11 +23,12 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
   };
   function replace(value:string){
     const components={...item.components};
-    let credits=item.credits;
+    let {credits,origins}=item;
     if(value==='original')components[index]={...current,kind:'original',source:undefined};
     else if(value.startsWith('asset-')){
-      const {part:source,credits:used}=sources[Number(value.slice(6))];
+      const {part:source,credits:used,origins:pages}=sources[Number(value.slice(6))];
       if(used.length)credits=[...new Map([...credits??[],...used].map(ref=>[cacheKey(ref),ref])).values()];
+      if(pages)origins=mergeOrigins(origins,pages);
       components[index]={...current,kind:'custom',source:{...source,image:undefined}};
     }else components[index]={...current,source:undefined,kind:value as Component['kind']};
     delete components[index].edge;
@@ -35,7 +37,7 @@ export function ConfigurationPanel({item,project,apply,locked,slot,select,childr
     delete components[index].faceCoverings;
     delete components[index].faceImages;
     delete components[index].beforeBevel;
-    save({...item,...(credits&&{credits}),components:Object.keys(components).length?components:undefined});
+    save({...item,...(credits&&{credits}),...(origins&&{origins}),components:Object.keys(components).length?components:undefined});
   }
   const options=labels.map((label,i)=><option key={i} value={i}>{label}</option>);
   const shapes=Object.entries(choices).map(([key,name])=><option key={key} value={key}>{name}</option>);

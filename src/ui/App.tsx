@@ -7,6 +7,11 @@ import {loadModel} from '../project/studioCatalog';
 const MaterialStudio=lazy(()=>import('./MaterialStudio'));
 const LibraryPanel=lazy(()=>import('./LibraryPanel').then(module=>({default:module.LibraryPanel})));
 import {ModelImport} from './ModelImport';
+import {useModelImport} from './useModelImport';
+import {ModelPack} from './ModelPack';
+import {ModelSites} from './ModelSites';
+import {desktopSites} from './desktopSites';
+import {pageAddress} from '../library/modelSites';
 import './library.css';
 import {AboutDialog} from './AboutDialog';
 import {LibraryStatus} from './LibraryStatus';
@@ -88,7 +93,8 @@ export function App() {
   const [studio,openStudio]=useState<{item:Furniture;scene:boolean;blank?:boolean}>();
   const [catalogRevision,refreshCatalog]=useReducer((v:number)=>v+1,0);
   const [openPanel, setOpenPanel] = useState<'new' | 'content' | null>(null);
-  const [newTab, setNewTab] = useState<'catalog' | 'library'>('catalog');
+  const [newTab, setNewTab] = useState<'catalog' | 'library' | 'sites'>('catalog');
+  const [modelPage, setModelPage] = useState('');
   const [libraryOpened, setLibraryOpened] = useState(false);
   const [embedModels, setEmbedModels] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
@@ -110,6 +116,15 @@ export function App() {
     (imported, position) => dispatch({ type: 'add', imported, position }), assets => send({ type: 'hydrate', assets }));
   const libraryBusy = new Set(library.downloads.filter(item => !item.error).map(item => cacheKey(item.model)));
   const full = project.objects.length + libraryBusy.size >= 500;
+  const imports = useModelImport({ revision: openRevision, full,
+    add: (imported, notice, position) => {
+      dispatch({ type: 'add', imported, position });
+      setOpenPanel(null);
+      setModelPage('');
+      if (notice) files.setStatus(notice);
+    },
+    // The import button shows the message.
+    failed: () => { setOpenPanel('new'); setNewTab(tab => tab === 'library' ? 'catalog' : tab); } });
   const appliedRevision = useRef(-1);
   const [mode, setMode] = useState<'plan' | 'orbit' | 'flight'>(project.view.is2D ? 'plan' : 'orbit');
   const [sceneError, setSceneError] = useState('');
@@ -282,6 +297,35 @@ export function App() {
       document.removeEventListener('keydown', dismissOnEscape);
     };
   }, [openPanel]);
+
+  const loadFiles = useRef(imports.load);
+  loadFiles.current = imports.load;
+  useEffect(() => desktopSites()?.listen(({ file, page }) => void loadFiles.current([file], { page })), []);
+
+  // Dropping a file anywhere else would make the browser leave the page.
+  const dropFiles = useRef<(event: DragEvent) => void>(undefined);
+  dropFiles.current = event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    const target = event.target;
+    const allowed = target instanceof Node && !!stage.current?.contains(target) && mode !== 'flight' && !studio && !full
+      && !document.querySelector('dialog[open]');
+    event.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
+    if (event.type !== 'drop' || !allowed) return;
+    let page: string | undefined;
+    try { if (newTab === 'sites' && modelPage.trim()) page = pageAddress(modelPage); } catch { /* The field shows the problem. */ }
+    const position = viewport.current?.contains(target) ? scene.current?.placementAt(event.clientX, event.clientY) ?? undefined : undefined;
+    void imports.load([...event.dataTransfer.files], { page, position });
+  };
+  useEffect(() => {
+    const handle = (event: DragEvent) => dropFiles.current?.(event);
+    window.addEventListener('dragover', handle);
+    window.addEventListener('drop', handle);
+    return () => {
+      window.removeEventListener('dragover', handle);
+      window.removeEventListener('drop', handle);
+    };
+  }, []);
 
   useEffect(() => {
     const isSceneTarget = (target: EventTarget | null) => target instanceof Node && stage.current?.contains(target);
@@ -456,26 +500,25 @@ export function App() {
               <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
               <IconButton icon="redo" label="Yinele" disabled={!editor.future.length} onClick={() => dispatch({ type: 'redo' })} />
             </div>
-            <aside id="new-material-panel" className="scene-popup" data-library={newTab === 'library'} tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
+            <aside id="new-material-panel" className="scene-popup" data-library={newTab !== 'catalog'} tabIndex={-1} aria-label="Yeni Malzeme" hidden={openPanel !== 'new'}>
               <h2>Yeni Malzeme</h2>
               <div className="panel-tabs" role="group" aria-label="Malzeme kaynağı">
                 <button type="button" aria-pressed={newTab === 'catalog'} onClick={() => setNewTab('catalog')}>Katalog</button>
                 <button type="button" aria-pressed={newTab === 'library'} onClick={() => { setNewTab('library'); setLibraryOpened(true); }}>Model Kütüphanesi</button>
+                <button type="button" aria-pressed={newTab === 'sites'} onClick={() => setNewTab('sites')}>Model Siteleri</button>
               </div>
               {libraryOpened && <div hidden={newTab !== 'library'}><Suspense fallback={<p role="status">Kütüphane açılıyor…</p>}>
                 <LibraryPanel active={openPanel === 'new' && newTab === 'library'} full={full} busy={libraryBusy} embed={embedModels} setEmbed={setEmbedModels}
                   add={model => library.start(model)} showAbout={() => setShowAbout(true)} />
               </Suspense></div>}
+              {newTab === 'sites' && <ModelSites imports={imports} full={full} page={modelPage} setPage={setModelPage} />}
               <div hidden={newTab !== 'catalog'}>
               <div className="actions quick-add" role="group" aria-label="Temel öğeler">
                 <IconButton icon="studio" label="Yeni Material Studio tasarımı" onClick={()=>{
                   setOpenPanel(null);
                   openStudio({scene:false,blank:true,item:{id:1,name:'Yeni malzeme',x:0,y:0,z:0,a:0,w:1,h:.75,d:.6,color:'#668975',shape:'box'}});
                 }}/>
-                <ModelImport key={openRevision} full={project.objects.length>=500} add={(imported,notice)=>{
-                  dispatch({type:'add',imported});setOpenPanel(null);
-                  if(notice)files.setStatus(notice);
-                }}/>
+                {newTab !== 'sites' && <ModelImport imports={imports} full={project.objects.length>=500}/>}
                 {architectureKinds.map(kind => (
                   <IconButton key={kind} icon={kind} label={architectureNames[kind] + ' ekle'} disabled={project[kind].length >= 500}
                     onClick={() => dispatch({ type: 'addArchitecture', kind })} />
@@ -601,7 +644,8 @@ export function App() {
           onToggleVisibility={id => dispatch({ type: 'toggleVisibility', id })}
           onToggleLock={id => dispatch({ type: 'toggleLock', id })} />
       </aside>
-      {showAbout && <AboutDialog project={project} close={() => setShowAbout(false)} />}
+      <ModelPack imports={imports} full={full} />
+        {showAbout && <AboutDialog project={project} close={() => setShowAbout(false)} />}
       {showTour && <WelcomeTour close={() => setShowTour(false)} />}
     </main>
   );

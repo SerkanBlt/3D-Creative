@@ -90,6 +90,16 @@ Ahşap, seramik, halı ve taş zeminlerin metre ölçekli dokuları bulunur. Sah
 - Proje dosyası yalnızca modelin kaynağını, kimliğini ve sürümünü saklar. **Modelleri projeye göm** seçeneği modelin tamamını dosyaya yazar. Parçaları Material Studio'da değiştirilen modeller her zaman tam saklanır. Yüklenemeyen modelin yerinde aynı boyutta bir kutu görünür.
 - Modeller Amazon (Amazon Berkeley Objects), Google Research (Scanned Objects) ve NVIDIA (SimReady) tarafından [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) lisansıyla yayımlanmış, CodePawl tarafından yeniden kodlanmıştır. [Poly Haven](https://polyhaven.com) modelleri [CC0](https://creativecommons.org/publicdomain/zero/1.0/) ile yayımlanır. Sahnedeki modellerin atıf listesi proje dosyasında ve **Hakkında** penceresindedir.
 
+## Model siteleri
+
+**Yeni Malzeme** panelindeki **Model Siteleri** sekmesi Sketchfab, Poly Pizza, Kenney ve Poly Haven'a bağlantı verir. Frexi bu sitelerin modellerini listelemez veya barındırmaz; modeli kullanıcı sitenin kendisinden indirir.
+
+- Tarayıcıda site yeni sekmede açılır. İndirilen dosyayı sahneye sürükleyin veya **3D model içe aktar** ile seçin.
+- Masaüstü uygulamasında site sahnenin yanındaki panelde açılır ve indirilen model sahneye kendiliğinden eklenir. Panel ayrı bir tarayıcı profili kullanır, uygulamanın dosya işlemlerine erişemez ve yalnızca GLB, glTF, OBJ, STL ve ZIP dosyalarını kabul eder. Dosya sınırı 256 MB'tır.
+- ZIP dosyaları doğrudan açılır. İçinde birden fazla model varsa seçim listesi görünür.
+- Modelin sayfa adresi proje dosyasında ve **Hakkında** penceresinde saklanır. Tarayıcıda adresi isterseniz kendiniz girersiniz. Lisansı modelin sayfasından kontrol edin.
+- Yeni site eklemek için `src/library/modelSites.ts` dosyasını ve masaüstündeki `CreditHosts` listesini birlikte güncelleyin.
+
 ## V7.1 modelleme
 
 V7.1 modelleme çalışmasının ilk adımı, mobilyaları eklemeyi, listeden veya 2D/3D sahneden seçmeyi, sayısal konum ve boyut girmeyi, döndürmeyi, silmeyi ve değişiklikleri geri almayı veya yinelemeyi sağlar. Açıkken konum ızgarası X, Y ve Z değerlerini en yakın 5 cm adımına taşır. Duvar, zemin, kapı ve pencere ekleme, seçme ve sayısal düzenleme aynı işlem geçmişini kullanır. Duvar seçiliyken eklenen pencere duvara bağlanır ve duvarla birlikte konumlanır. Duvar silindiğinde pencere mevcut konumuyla sahnede kalır. 2D Plan veya 3D Orbit'te **Taşı** aracını açıp öğeyi yatay düzlemde sürükleyin. Ctrl hizalamayı geçici olarak kapatır, Esc sürüklemeyi iptal eder. Bir duvar taşınırsa bağlı pencereleri de taşınır. Bağlı bir pencere kendi duvarı boyunca kayar ve açıklık fare bırakıldığında güncellenir.

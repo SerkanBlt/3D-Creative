@@ -9,6 +9,7 @@ import defaults from './legacy-defaults.json';
 import { attachedDoor, wallOpeningArea } from './architecture';
 import type { Furniture, Project } from './schema';
 import { minSize } from './precision';
+import { readOrigin } from '../library/modelSites';
 import { readRef } from '../library/sources';
 import { attributions } from '../library/credits';
 
@@ -109,6 +110,7 @@ export function migrateProject(input: unknown): Project {
     return { ...row, ...footprint(row, minSize, 10), id: row.id, name: row.name, color: row.color,
       ...(row.library !== undefined && { library: readRef(row.library) }),
       ...(row.credits !== undefined && { credits: rows(row.credits, 'credits').map(readRef) }),
+      ...(row.origins !== undefined && { origins: rows(row.origins, 'origins').map(readOrigin) }),
       h: required(row, 'h', minSize, 10), a: required(row, 'a'), z: number(row.z, 0, -10, 10),
       tvStand: typeof row.tvStand === 'boolean' ? row.tvStand : undefined,
       showerType: row.showerType === 'curved' || row.showerType === 'oval' ? 'oval' : row.showerType === 'square' ? 'square' : undefined,
