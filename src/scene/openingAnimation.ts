@@ -13,6 +13,8 @@ export class OpeningAnimation {
 
   constructor(private render: () => void) {}
 
+  value(key: string) { return this.values.get(key); }
+
   apply(motions: OpeningMotion[], animate: boolean) {
     cancelAnimationFrame(this.request);
     this.complete = undefined;

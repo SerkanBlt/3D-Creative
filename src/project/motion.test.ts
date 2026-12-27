@@ -62,3 +62,20 @@ test('scaling respects a rotated item’s local width and keeps the selected piv
     expect(new Vector3(2.5,z,3).applyMatrix4(matrix).distanceTo(anchor)).toBeCloseTo(.5);
   }
 });
+
+test('opening lane animates a door without changing its design state',()=>{
+  const p=newProject();
+  p.doors.push({id:'d',name:'Kapı',x:0,y:0,len:.9,closed:0,open:90,isOpen:false});
+  const t=targets(p)[0];
+  expect(t.opening).toBe(0);
+  expect(t.base.open).toBeUndefined();
+  const motion:Motion={keys:[t.base],repeat:'once',lanes:{open:[{...t.base,open:0,wait:1},{...t.base,time:3,open:1}]}};
+  const restored=parseProject(serializeProject(setMotion(p,t,motion)));
+  const m=targets(restored)[0].motion!;
+  expect(sample(m,.5).open).toBe(0);
+  expect(sample(m,2).open).toBe(.5);
+  expect(sample(m,9).open).toBe(1);
+  expect(sample({...m,lanes:{}},2).open).toBeUndefined();
+  expect(restored.doors[0].isOpen).toBe(false);
+  expect(()=>validateMotion({...m,lanes:{open:[{...t.base,open:2}]}})).toThrow();
+});

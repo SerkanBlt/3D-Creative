@@ -493,8 +493,8 @@ export function App() {
                 onClick={() => { setMeasuring(false); setTransformTool(!transformTool); setMoveTool(true); }} />
               <IconButton icon="measure" label="Ölçüm" aria-pressed={measuring && mode!=='flight'} disabled={mode==='flight'}
                 onClick={()=>{setMeasuring(!measuring);setMoveTool(false);setTransformTool(false);}} />
-              <IconButton icon="animation" label="Animasyon" disabled={mode === 'flight' || !!sceneError}
-                aria-pressed={animating} onClick={() => setMotionOpen(!motionOpen)} />
+              <IconButton icon="animation" label="Animasyon" disabled={!!sceneError}
+                aria-pressed={motionOpen} onClick={() => setMotionOpen(!motionOpen)} />
               <IconButton icon="copy" label="Kopyala" disabled={!group.length} onClick={copy} />
               <IconButton icon="paste" label="Yapıştır" disabled={!canPaste} onClick={paste} />
               <IconButton icon="undo" label="Geri al" disabled={!editor.past.length} onClick={() => dispatch({ type: 'undo' })} />
@@ -555,7 +555,7 @@ export function App() {
               const position = scene.current?.placementAt(event.clientX, event.clientY);
               if (mode !== 'flight' && position && isFurnitureModel(model)) dispatch({ type: 'add', model, position });
             }} />
-          {animating && scene.current && <MotionTimeline sidebar={motionSidebar} transform={transformTool && group.length<=1} key={openRevision} scene={scene.current} project={project} selected={selected}
+          {motionOpen && scene.current && <MotionTimeline flying={mode==='flight'} sidebar={motionSidebar} transform={transformTool && group.length<=1} key={openRevision} scene={scene.current} project={project} selected={selected}
             select={id=>dispatch({type:'select',id})} save={applyProperties} close={()=>setMotionOpen(false)}/>}
           {!animating && moveTool && mode !== 'flight' && scene.current && selected !== null && group.length <= 1
             && !locked && !furniture?.hidden && !(architecture && project[architecture.kind][architecture.index]?.hidden) && (

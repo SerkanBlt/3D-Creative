@@ -1,18 +1,19 @@
 import { architectureKinds, architectureTitle, type Selection } from './architecture';
+import { openingIsOpen } from './openingState';
 import type { Project } from './schema';
 import { transformTarget } from './transforms';
 
 export const sizes = ['w','d','h'] as const;
 export type Size = typeof sizes[number];
 export const channels = {
-  position: ['x','y','z'], rotation: ['rx','ry','rz'], w:['w'], d:['d'], h:['h'],
+  position: ['x','y','z'], rotation: ['rx','ry','rz'], w:['w'], d:['d'], h:['h'], open:['open'],
 } as const;
 export type Channel = keyof typeof channels;
 export const channelNames: Record<Channel,string> = {
-  position:'Konum', rotation:'Dönüş', w:'Genişlik', d:'Derinlik', h:'Yükseklik',
+  position:'Konum', rotation:'Dönüş', w:'Genişlik', d:'Derinlik', h:'Yükseklik', open:'Açıklık',
 };
 export const channelIds = Object.keys(channels) as Channel[];
-export type Pose = Record<'x'|'y'|'z'|'rx'|'ry'|'rz', number> & Partial<Record<Size, number>>;
+export type Pose = Record<'x'|'y'|'z'|'rx'|'ry'|'rz', number> & Partial<Record<Size|'open', number>>;
 export interface Key extends Pose {
   time: number;
   wait: number;
@@ -39,6 +40,7 @@ export function validateMotion(m: Motion) {
     if (!Array.isArray(keys) || !keys.length ||
     !keys.every((k,i) => k && [...axes,'time','wait'].every(a => Number.isFinite(k[a as keyof Key]) && Math.abs(Number(k[a as keyof Key])) <= 1e8)
       && sizes.every(s=>k[s]===undefined || (Number.isFinite(k[s]) && k[s]>0 && k[s]<=1e8))
+      && (k.open===undefined || (Number.isFinite(k.open) && k.open>=0 && k.open<=1))
       && typeof k.curve === 'boolean' && ['linear','in','out','smooth'].includes(k.ease)
       && k.wait >= 0 && k.time >= (i ? round(keys[i-1].time + keys[i-1].wait + .001) : 0)))
     throw new Error('Geçersiz hareket noktaları.');
@@ -62,7 +64,9 @@ export function targets(p: Project) {
         rx:0,ry:0,rz:0,time:0,wait:0,ease:'linear',curve:false};
       const motion=item.motionTrack;
       const fill=(keys:Key[])=>keys.map(k=>({...base,...k}));
-      return {...t,base,frame,motion:motion && {...motion,keys:fill(motion.keys),
+      // Kept out of base: only the opening lane may override the designed door state.
+      const open=openingIsOpen(p,t.id);
+      return {...t,base,frame,opening:open===undefined?undefined:Number(open),motion:motion && {...motion,keys:fill(motion.keys),
         lanes:Object.fromEntries(Object.entries(motion.lanes??{}).map(([id,keys])=>[id,fill(keys)]))} as Motion|undefined};
     });
 }
@@ -94,7 +98,7 @@ export function translateTime(m:Motion,delta:number):Motion {
 export function segment(keys:Key[], i:number, u:number):Pose {
   const a=keys[i-1], b=keys[i], prev=keys[i-2] ?? a, next=keys[i+1] ?? b;
   const pose:Pose = {...a};
-  for(const s of sizes) if(a[s]!==undefined && b[s]!==undefined) pose[s]=a[s]+(b[s]-a[s])*u;
+  for(const s of [...sizes,'open'] as const) if(a[s]!==undefined && b[s]!==undefined) pose[s]=a[s]+(b[s]-a[s])*u;
   for (const axis of axes) {
     const x=a[axis], y=b[axis];
     pose[axis]=b.curve && axis.length===1

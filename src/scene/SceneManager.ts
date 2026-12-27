@@ -595,19 +595,25 @@ export class SceneManager {
   };
 
   private updateColliders() {
+    const restoreOpenings=this.poseOpenings();
     this.colliders = this.plan?.children.flatMap(mesh => {
       if (!(mesh instanceof Mesh)) return [];
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       const bounds = mesh.geometry.boundingBox;
       if (!bounds) return [];
       mesh.updateWorldMatrix(true, false);
-      const inverse = new Matrix4().copy(mesh.matrixWorld).invert();
-      const scale = new Vector3().setFromMatrixScale(mesh.matrixWorld);
+      // Collide with animated items where they are drawn, not where they were designed.
+      const world = mesh.matrixWorld.clone();
+      const motion = this.transforms.get(this.motionId(mesh.userData.selection));
+      if (motion && mesh.matrixAutoUpdate) world.premultiply(motion);
+      const inverse = world.clone().invert();
+      const scale = new Vector3().setFromMatrixScale(world);
       return [{
-        bounds, scale, worldBounds: bounds.clone().applyMatrix4(mesh.matrixWorld),
+        bounds, scale, worldBounds: bounds.clone().applyMatrix4(world),
         worldToLocal: (point: Vector3) => point.applyMatrix4(inverse),
       }];
     }) ?? [];
+    restoreOpenings();
     this.flight.setColliders(this.colliders);
   }
 
@@ -1140,6 +1146,7 @@ export class SceneManager {
   }
 
   private transforms = new Map<string, Matrix4>();
+  private openPoses = new Map<string, number>();
   alignMotion(target:Target,pose:Pose,all:Target[],at:(t:Target)=>Pose,x:number,y:number,free:boolean,done:boolean){
     const delta={x,y};
     if(this.snap && !free){
@@ -1175,11 +1182,28 @@ export class SceneManager {
     // The bake belongs to the design geometry. Animate its existing meshes
     // and refresh only live shadows, even while a bake is still in progress.
     this.transforms.clear();
+    this.openPoses.clear();
     for (const [target,p] of poses) {
+      if(p.open!==undefined) this.openPoses.set(this.motionId(target.id),p.open);
       this.transforms.set(this.motionId(target.id),motionMatrix(target,p));
     }
+    if(this.mode==='flight')this.updateColliders();
     this.refreshShadows();
     this.draw();
+  }
+
+  // Shows animated doors and leaves without touching the design state.
+  // The returned function puts them back.
+  private poseOpenings() {
+    const restore:(()=>void)[]=[];
+    if(this.openPoses.size) for(const mesh of this.plan?.children ?? []) {
+      const opening=mesh.userData.opening as OpeningMotion|undefined;
+      const value=this.openPoses.get(this.motionId(mesh.userData.selection));
+      if(!opening || value===undefined) continue;
+      opening.apply(value);
+      restore.push(()=>opening.apply(this.openings.value(opening.key) ?? opening.target));
+    }
+    return ()=>restore.forEach(undo=>undo());
   }
 
   private motionId(id: Selection) {
@@ -1343,6 +1367,7 @@ export class SceneManager {
     this.updateResolution();
     // Compose with current door/leaf poses without modifying design transforms.
     const changed = [];
+    const restoreOpenings=this.poseOpenings();
     if(this.edit || this.transforms.size) for(const mesh of this.plan?.children ?? []) {
       const key=this.motionId(mesh.userData.selection);
       const matrix=this.edit?.key===key?this.edit.matrix:this.transforms.get(key);
@@ -1369,6 +1394,7 @@ export class SceneManager {
         mesh.matrixAutoUpdate=true;
         mesh.updateMatrix();
       }
+      restoreOpenings();
     }
     const canvas=this.renderer.domElement;
     if(canvas.hasAttribute("data-profile")){

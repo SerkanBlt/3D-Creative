@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { sameSelection, type Selection } from '../project/architecture';
 import type { Project } from '../project/schema';
 import { MotionHandles, resizePose } from './MotionHandles';
@@ -12,6 +12,7 @@ import { propertyLabels, type MotionSlots } from './PropertyPanel';
 interface Props {
   sidebar:MotionSlots|null;
   transform:boolean;
+  flying:boolean;
   scene: SceneManager;
   project:Project;
   selected:Selection;
@@ -47,7 +48,7 @@ function drag(e:PointerEvent, move:(x:number,y:number,done:boolean)=>void, cance
 }
 const letter=(i:number)=>i<26?String.fromCharCode(65+i):String(i+1);
 const initial=(t:Target):Motion=>t.motion??{keys:[t.base],repeat:'once'};
-export function MotionTimeline({sidebar,transform,scene,project,selected,select,save,close}:Props){
+export function MotionTimeline({sidebar,transform,flying,scene,project,selected,select,save,close}:Props){
   const all=useMemo(()=>targets(project),[project]);
   const [time,setTime]=useState(0);
   const [playing,play]=useState(false);
@@ -61,7 +62,8 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   const [expanded,setExpanded]=useState<Selection>(null);
   const [active,setActive]=useState<{id:Selection,c:Channel}>();
   const full=current && track(current);
-  const channel=active && full && sameSelection(active.id,selected)?active.c:undefined;
+  const channel=active && full && sameSelection(active.id,selected)
+    && (active.c!=='open' || full.lanes?.open)?active.c:undefined;
   const m=full && lane(full,channel);
   const route=full && lane(full,'position');
   const displayed=current && (draft?.target===current?draft.pose:sample(initial(current),time));
@@ -107,13 +109,15 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   function record(t:Target,pose:Pose,at:number,allFields=false){
     const root=initial(t);
     const old=sample(root,at);
-    const changed=channelIds.filter(c=>channels[c].some(axis=>pose[axis]!==old[axis]));
+    // Opening has its own lane, written only by editOpening.
+    const {open:_,...placed}=pose;
+    const changed=channelIds.filter(c=>c!=='open' && channels[c].some(axis=>pose[axis]!==old[axis]));
     let next=root;
     // Editing an expanded property must not split the other interpolation curves.
-    const independent=(c:Channel)=>root.lanes?.[c] || (channel && t===current && !allFields);
-    if(allFields || changed.some(c=>!independent(c))) next=insertPose(root,at,pose);
+    const independent=(c:Channel)=>root.lanes?.[c] || (channel && channel!=='open' && t===current && !allFields);
+    if(allFields || changed.some(c=>!independent(c))) next=insertPose(root,at,placed);
     for(const c of changed){
-      if(independent(c)) next=withLane(next,c,insertPose(lane(root,c),at,pose));
+      if(independent(c)) next=withLane(next,c,insertPose(lane(root,c),at,placed));
     }
     commit(t,next);
   }
@@ -126,6 +130,14 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   function editPose(pose:Pose){
     if(current) record(current,pose,time);
   }
+  function editOpening(open:number){
+    if(!current || !displayed) return;
+    const root=initial(current);
+    // A first key later than zero animates from the designed state.
+    const keys=root.lanes?.open ?? (time>0?[{...current.base,open:current.opening}]:[]);
+    commit(current,withLane(root,'open',insertPose({keys,repeat:'once'},time,{...displayed,open})));
+    setActive({id:current.id,c:'open'});setExpanded(current.id);
+  }
   useEffect(()=>{
     if(!playing) return;
     let frame=0, last=performance.now(), cursor=time;
@@ -137,10 +149,19 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
   },[playing,speed,duration,repeating]);
+  // Flight only plays the animation: the editing overlays stay out of the camera's way.
   useLayoutEffect(()=>{
-    const stop=scene.watchProjection(()=>redraw(n=>n+1));
-    return ()=>{stop();scene.motionDrag=undefined;scene.showMotion([]);};
-  },[scene]);
+    if(!flying) return scene.watchProjection(()=>redraw(n=>n+1));
+  },[scene,flying]);
+  useLayoutEffect(()=>()=>{scene.motionDrag=undefined;scene.showMotion([]);},[scene]);
+  const panel=useRef<HTMLElement>(null);
+  // Lets the flight controls sit above this panel instead of underneath it.
+  useLayoutEffect(()=>{
+    const element=panel.current!, stage=element.parentElement!;
+    const observer=new ResizeObserver(()=>stage.style.setProperty('--motion-height',element.offsetHeight+'px'));
+    observer.observe(element);
+    return ()=>{observer.disconnect();stage.style.removeProperty('--motion-height');};
+  },[]);
   useLayoutEffect(()=>{
     scene.showMotion(all.flatMap<[Target,Pose]>(t=>{
       const a=track(t);
@@ -149,7 +170,8 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
     }));
   },[all,time,draft,preview,scene,selected]);
   useLayoutEffect(()=>{
-    scene.motionDrag=(id,x,y,done,free=false)=>{
+    // Without a drag handler, double-click opens doors in flight as usual.
+    scene.motionDrag=flying?undefined:(id,x,y,done,free=false)=>{
       const t=all.find(t=>sameSelection(t.id,id));
       if(!t || t.item.locked) return;
       if(!x && !y){setDraft(undefined);return;}
@@ -192,7 +214,7 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
   }
   const interval=Math.max(1,Math.ceil(50/scale));
   return <>
-    {sidebar && current && <>
+    {!flying && sidebar && current && <>
       {createPortal(<>{time.toFixed(3)} sn</>,sidebar.clock)}
       {displayed && createPortal(
         <fieldset className="motion-fields" disabled={playing || locked}>
@@ -214,8 +236,13 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
           {full && m && <>
             <IconButton icon={full.proportional?'lock':'unlock'} label="Orantılı ölçekle" aria-pressed={!!full.proportional}
               onClick={()=>commit(current,{...full,proportional:!full.proportional})} />
-            {key && m.keys.length>1 && <IconButton icon="removeKey" label="Noktayı sil" onClick={()=>{
+            {key && (m.keys.length>1 || channel==='open') && <IconButton icon="removeKey" label="Noktayı sil" onClick={()=>{
               const keys=m.keys.filter(p=>p!==key);
+              if(!keys.length){
+                const {open:_,...lanes}=full.lanes!;
+                commit(current,{...full,lanes});
+                return;
+              }
               editLane({...m,keys});
               seek(keys[Math.max(0,index-1)].time);
             }} />}
@@ -223,6 +250,7 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
           </>}
         </div>
         {locked && <small>Öğe kilitli.</small>}
+      {current.opening!==undefined && field('Açıklık (%)',(displayed?.open ?? current.opening)*100,v=>editOpening(v/100),0,100)}
       {full && m && <>
         {channel && <strong>{channelNames[channel]}</strong>}
         <label className="property-row"><span>Sabit nokta</span><select value={full.pivot??'origin'} onChange={e=>commit(current,{...full,pivot:e.target.value as Motion['pivot']})}>
@@ -257,7 +285,7 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
       </>}
       </fieldset>,sidebar.animation)}
     </>}
-    {current && route && full && showPoints && !current.item.hidden && <svg className="motion-route">
+    {!flying && current && route && full && showPoints && !current.item.hidden && <svg className="motion-route">
       {route.keys.slice(1).map((k,i)=>{
         const points=Array.from({length:25},(_,j)=>projectPoint(segment(route.keys,i+1,j/24)));
         return <path key={i} d={points.map((p,j)=>p?((points[j-1]?'L':'M')+p.x+' '+p.y):'').join(' ')}/>;
@@ -290,9 +318,9 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
         </g>;
       })}
     </svg>}
-    {transform && current && displayed && !locked && !playing && !current.item.hidden &&
+    {!flying && transform && current && displayed && !locked && !playing && !current.item.hidden &&
       <MotionHandles scene={scene} target={current} pose={displayed} change={applyHandle} cancel={()=>setDraft(undefined)} />}
-    <section className="motion" aria-label="Animasyon zaman çizelgesi">
+    <section ref={panel} className="motion" aria-label="Animasyon zaman çizelgesi">
       <div className="motion-bar">
         <IconButton icon="rewind" label="Başa sar" onClick={()=>seek(0)} />
         <IconButton icon={playing?'pause':'play'} label={playing?'Duraklat':'Oynat'} disabled={!duration} onClick={()=>{
@@ -324,7 +352,7 @@ export function MotionTimeline({sidebar,transform,scene,project,selected,select,
           </div>
           {rows.flatMap(t=>{
             const open=sameSelection(t.id,expanded);
-            const list:(Channel|undefined)[]=open?[undefined,...channelIds]:[undefined];
+            const list:(Channel|undefined)[]=open?[undefined,...channelIds.filter(c=>c!=='open' || track(t)!.lanes?.open)]:[undefined];
             return list.map(c=>{
             const a=lane(track(t)!,c), first=a.keys[0];
             function choose(at:number){

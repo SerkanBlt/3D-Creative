@@ -160,3 +160,70 @@ test('silindir ölçülerini kaydeder ve yükseklik süresini bağımsız düzen
   await button('Animasyonu kapat').click();
   await expect(page.getByLabel('Genişlik (m)',{exact:true})).toHaveValue('1.00');
 });
+
+test('animasyon uçuşta da oynar',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const key={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:0,wait:0,curve:false,ease:'linear'};
+  const motionTrack={keys:[key,{...key,x:1,time:2}],repeat:'loop'};
+  const data={...fixture,objects:fixture.objects.map(o=>({...o,motionTrack}))};
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'anim.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  const toggle=page.getByRole('button',{name:'Animasyon',exact:true});
+  await toggle.click();
+  const panel=page.locator('.motion');
+  const time=panel.getByLabel('Zaman (sn)');
+  await panel.getByText('Deneme masası').click();
+  await panel.getByRole('button',{name:'Oynat',exact:true}).click();
+  await page.locator('[data-scene-shortcut="4"]').click();
+  const flight=page.locator('.flight-timeline');
+  await expect(flight).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-pressed','true');
+  const before=await time.inputValue();
+  await expect.poll(()=>time.inputValue()).not.toBe(before);
+  await expect(page.locator('.motion-route')).toHaveCount(0);
+  await expect(page.locator('.motion-sidebar')).toHaveCount(0);
+  // The flight controls must not be covered by the timeline.
+  await expect.poll(async()=>{
+    const a=(await flight.boundingBox())!,b=(await panel.boundingBox())!;
+    return a.y+a.height<=b.y;
+  }).toBe(true);
+  await page.locator('[data-scene-shortcut="3"]').click();
+  await expect(page.locator('.motion-route g')).toHaveCount(2);
+  expect(errors).toEqual([]);
+});
+
+test('kapı açıklığı zaman çizelgesinde canlanır',async({page})=>{
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>localStorage.setItem('frexi-welcome-tour-v1','dismissed'));
+  await page.goto('/');
+  const key={x:0,y:0,z:0,rx:0,ry:0,rz:0,time:0,wait:0,curve:false,ease:'linear'};
+  const data={version:4,floors:[{x:-2,y:-2,z:0,w:4,d:4}],walls:[],objects:[],windows:[],labels:[],
+    doors:[{id:'d1',name:'Deneme kapısı',x:0,y:0,len:.9,closed:0,open:90,isOpen:false,motionTrack:{keys:[key],repeat:'once'}}]};
+  await page.getByLabel('Proje dosyası').setInputFiles({name:'door.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await page.getByRole('button',{name:'2D Plan'}).click();
+  await page.getByRole('button',{name:'Animasyon',exact:true}).click();
+  const panel=page.locator('.motion'),time=panel.getByLabel('Zaman (sn)');
+  await panel.getByText('Deneme kapısı').click();
+  async function seek(value:string){await time.fill(value);await time.press('Enter');}
+  // The area above the timeline holds the door and its swing.
+  const view=async()=>page.screenshot({clip:{...(await page.locator('.viewport canvas').boundingBox())!,height:320}});
+  await seek('3');
+  const closed=await view();
+  const amount=page.locator('.motion-sidebar').getByLabel('Açıklık (%)');
+  await amount.fill('100');
+  await amount.press('Enter');
+  await expect(panel.getByTitle('Açıklık B · 3 sn')).toBeVisible();
+  await expect.poll(async()=>(await view()).equals(closed)).toBe(false);
+  const opened=await view();
+  await seek('0');
+  await expect(amount).toHaveValue('0');
+  await expect.poll(async()=>(await view()).equals(opened)).toBe(false);
+  await panel.getByTitle('Açıklık B · 3 sn').click();
+  await page.locator('.motion-sidebar').getByRole('button',{name:'Noktayı sil'}).click();
+  await page.locator('.motion-sidebar').getByRole('button',{name:'Noktayı sil'}).click();
+  await expect(panel.locator('.motion-channel').filter({hasText:'Açıklık'})).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

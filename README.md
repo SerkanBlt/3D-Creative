@@ -70,6 +70,10 @@ Pencere kanatları, grup bilgileri, oda etiketleri ve ek görünüm alanları JS
 
 Uçuş zaman çizelgesinde kaydı başlatın, hareket edin ve kaydı durdurun. **Oynat** ve **Duraklat** ile izleyebilir veya imleci sürükleyip istediğiniz zamana gidebilirsiniz. Rota dosyası kameranın konumunu ve bakışını içerir. Aynı sahneyle oynatmak için proje JSON'unu ve uçuş JSON'unu ayrı ayrı açın.
 
+**Animasyon** zaman çizelgesi uçuşta da açık kalır ve oynatmayı sürdürür; kamera hareket eden öğeleri çizildikleri yerde engel sayar. Otomatik uçuş rotası ise başladığı andaki konumlara göre hesaplanır. Hareket noktalarını sağ panelden düzenlemek için Plan veya Orbit görünümüne dönün.
+
+Kapı, pencere ve kapaklı öğelerde sağ paneldeki **Açıklık (%)** alanı seçili zamana bir açılma noktası ekler; 0 kapalı, 100 tam açıktır. Örneğin zamanı 3 saniyeye getirip 100 yazmak, kapıyı tasarımdaki durumundan 3 saniyede açar. Noktalar **Açıklık** satırında düzenlenir; bir süre kapalı beklemesi için ilk noktaya **Bekle** verin. Öğenin tüm kanatları birlikte hareket eder. Açıklık animasyonu olan öğede çift tıklama görüntüyü değiştirmez.
+
 Kapı ve pencereleri sahnede çift tıklayarak veya özellik panelindeki **Aç / Kapat** simgesiyle çalıştırın. Duvar seçiliyken kapı veya pencere ekleyin. Açıklık duvardaki boş alana yerleşir ve duvarla taşınır. Kapı ve pencerede sürgülü veya menteşeli hareket seçilebilir. Kapıların açılma tarafını ve pencerenin hangi hücrelerinin sabit veya açılır olacağını ayarlayabilirsiniz. Her açılır kanat kendi tarafını kullanır. Satır ve sütun sayısını, her bölümün oranını ayrı ayrı ayarlayabilirsiniz. Örneğin 2 ve 1 oranındaki iki sütun, genişliği üçte iki ve üçte bir olarak paylaşır. Satırlar yukarıdan aşağıya numaralanır. Dolapta her kapağı tek tıklamayla ayrı ayrı açıp kapatabilirsiniz. Model ayarlarında dolap için 1–4 kapı, yatak için tek veya çift kişilik boyut seçebilirsiniz. Tarayıcınız azaltılmış hareket tercihine ayarlıysa değişiklik anında uygulanır.
 
 ## V7.2 görüntüleme

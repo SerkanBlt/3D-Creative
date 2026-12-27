@@ -36,3 +36,4 @@
 .motion-sidebar select {min-width:0}
 .motion-bar .property-row {display:flex;gap:5px}
 .motion-bar .property-row input {width:80px}
+.stage:has(.viewport[data-flight="true"]):has(.motion) .stage-messages {bottom:calc(var(--motion-height, 0px) + 16px)}
